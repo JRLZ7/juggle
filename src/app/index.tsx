@@ -50,6 +50,7 @@ export default function HomeScreen() {
   const menuGoal = goals.find((goal) => goal.id === menuId) ?? null;
   const onDelete = (id: string) => {
     remove(id);
+    setMenuId((current) => (current === id ? null : current));
     setSelectedId((current) => (current === id ? null : current));
   };
 

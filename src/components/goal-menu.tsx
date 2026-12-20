@@ -10,7 +10,12 @@ import {
   View,
 } from 'react-native';
 
-import { type Goal, MAX_GOAL_LENGTH, validateGoalText } from '@/goals/goals';
+import {
+  type Goal,
+  goalTextError,
+  MAX_GOAL_LENGTH,
+  validateGoalText,
+} from '@/goals/goals';
 import { useTheme } from '@/theme/tokens';
 
 /** How long a press must last on a bubble or list row to open its menu. */
@@ -86,11 +91,7 @@ function MenuCard({
   const save = () => {
     const result = validateGoalText(text);
     if (!result.ok) {
-      setError(
-        result.reason === 'empty'
-          ? 'Type a goal first'
-          : `Keep it under ${MAX_GOAL_LENGTH} characters`,
-      );
+      setError(goalTextError(result.reason));
       return;
     }
     onRename(goal.id, result.text);

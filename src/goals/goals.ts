@@ -70,6 +70,13 @@ export function validateGoalText(
   return { ok: true, text };
 }
 
+/** The message shown under a goal field when its text is rejected. */
+export function goalTextError(reason: 'empty' | 'too-long'): string {
+  return reason === 'empty'
+    ? 'Type a goal first'
+    : `Keep it under ${MAX_GOAL_LENGTH} characters`;
+}
+
 function addMonthsClamped(date: Date, months: number): Date {
   const result = new Date(date.getTime());
   const day = result.getDate();

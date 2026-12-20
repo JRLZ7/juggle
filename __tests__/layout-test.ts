@@ -93,9 +93,16 @@ describe('layoutBubbles', () => {
   });
 
   it('lays out 25 bubbles quickly', () => {
-    const start = performance.now();
-    layoutBubbles(items(25, 110), 360, 420);
-    expect(performance.now() - start).toBeLessThan(50);
+    // The median of several runs, so one GC pause or busy CPU moment on a
+    // loaded machine cannot fail the test; real slowness shifts every run.
+    const times: number[] = [];
+    for (let run = 0; run < 7; run++) {
+      const start = performance.now();
+      layoutBubbles(items(25, 110), 360, 420);
+      times.push(performance.now() - start);
+    }
+    times.sort((a, b) => a - b);
+    expect(times[3]).toBeLessThan(50);
   });
 
   it('returns nothing for a field with no width or height', () => {

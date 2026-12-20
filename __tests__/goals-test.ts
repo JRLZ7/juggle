@@ -4,6 +4,7 @@ import {
   deadlineFromPreset,
   deleteGoal,
   type Goal,
+  goalTextError,
   isOverdue,
   MAX_GOAL_LENGTH,
   matchesQuery,
@@ -217,5 +218,14 @@ describe('newGoalId', () => {
     const ids = new Set(Array.from({ length: 50 }, () => newGoalId()));
     expect(ids.size).toBe(50);
     for (const id of ids) expect(id.length).toBeGreaterThan(0);
+  });
+});
+
+describe('goalTextError', () => {
+  it('words the two rejection reasons', () => {
+    expect(goalTextError('empty')).toBe('Type a goal first');
+    expect(goalTextError('too-long')).toBe(
+      `Keep it under ${MAX_GOAL_LENGTH} characters`,
+    );
   });
 });

@@ -11,6 +11,7 @@ import {
 
 import {
   type DeadlinePreset,
+  goalTextError,
   MAX_GOAL_LENGTH,
   validateGoalText,
 } from '@/goals/goals';
@@ -49,11 +50,7 @@ export function CreateForm({
   const submit = () => {
     const result = validateGoalText(text);
     if (!result.ok) {
-      setError(
-        result.reason === 'empty'
-          ? 'Type a goal first'
-          : `Keep it under ${MAX_GOAL_LENGTH} characters`,
-      );
+      setError(goalTextError(result.reason));
       return;
     }
     onCreate(result.text, preset);

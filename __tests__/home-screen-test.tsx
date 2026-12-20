@@ -310,6 +310,25 @@ describe('HomeScreen', () => {
       expect(screen.getByTestId('goal-menu-rename')).toBeOnTheScreen();
     });
 
+    it('opens the menu on a faded bubble during a search without selecting it', async () => {
+      jest.replaceProperty(Platform, 'OS', 'web');
+      await localGoalStore.save(pair);
+      await renderHome();
+      await fireEvent.changeText(screen.getByTestId('search-input'), 'cuda');
+      const preventDefault = jest.fn();
+      await fireEvent(screen.getByTestId('bubble-run'), 'contextMenu', {
+        preventDefault,
+      });
+      expect(preventDefault).toHaveBeenCalled();
+      expect(screen.getByTestId('goal-menu-rename')).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId('goal-menu-backdrop'));
+      await fireEvent(screen.getByTestId('bubble-run'), 'longPress');
+      expect(screen.getByTestId('goal-menu-rename')).toBeOnTheScreen();
+      expect(
+        screen.getByTestId('bubble-run').props.accessibilityState.selected,
+      ).toBe(false);
+    });
+
     it('removes a deleted selected goal and leaves nothing selected', async () => {
       await localGoalStore.save(pair);
       await renderHome();
