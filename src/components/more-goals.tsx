@@ -5,6 +5,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { type Goal, isOverdue } from '@/goals/goals';
 import { layout, useTheme } from '@/theme/tokens';
 
+import { menuTriggerProps } from './goal-menu';
+
 function deadlineLabel(goal: Goal, now: Date): string {
   if (goal.deadline === null) return 'No deadline';
   const date = new Date(goal.deadline);
@@ -58,7 +60,7 @@ export function MoreGoals({
                     onSelect(goal.id);
                     setOpen(false);
                   }}
-                  onLongPress={() => onOpenMenu(goal.id)}
+                  {...menuTriggerProps(() => onOpenMenu(goal.id))}
                   style={({ pressed, hovered }) => [
                     styles.row,
                     (pressed || hovered || goal.id === selectedId) && {

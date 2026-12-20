@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { getAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
 import HomeScreen from '@/app/index';
+import { BUBBLE_OVERHANG } from '@/components/bubble';
 import { type Goal, MAX_GOAL_LENGTH, TINT_ORDER } from '@/goals/goals';
 import { localGoalStore } from '@/goals/storage';
 
@@ -280,6 +281,144 @@ describe('HomeScreen', () => {
     await renderHome(1240, 420);
     expect(bubbleStyle('calm').width).toBeGreaterThan(84 * 1.4);
     expect(bubbleStyle('calm').width).toBeLessThanOrEqual(84 * 1.6);
+  });
+
+  describe('rename and delete', () => {
+    const pair = [
+      goal('cuda', 'Learn CUDA'),
+      goal('run', 'Run a half marathon', { tint: 'teal' }),
+    ];
+
+    it('opens the goal menu on a 450ms long-press', async () => {
+      await localGoalStore.save(pair);
+      await renderHome();
+      expect(screen.queryByTestId('goal-menu-rename')).toBeNull();
+      await fireEvent(screen.getByTestId('bubble-cuda'), 'longPress');
+      expect(screen.getByTestId('goal-menu-rename')).toBeOnTheScreen();
+      expect(screen.getByTestId('goal-menu-delete')).toBeOnTheScreen();
+    });
+
+    it('opens the goal menu on right-click and keeps the browser menu away', async () => {
+      jest.replaceProperty(Platform, 'OS', 'web');
+      await localGoalStore.save(pair);
+      await renderHome();
+      const preventDefault = jest.fn();
+      await fireEvent(screen.getByTestId('bubble-cuda'), 'contextMenu', {
+        preventDefault,
+      });
+      expect(preventDefault).toHaveBeenCalled();
+      expect(screen.getByTestId('goal-menu-rename')).toBeOnTheScreen();
+    });
+
+    it('removes a deleted selected goal and leaves nothing selected', async () => {
+      await localGoalStore.save(pair);
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('bubble-cuda'));
+      expect(
+        screen.getByTestId('bubble-cuda').props.accessibilityState.selected,
+      ).toBe(true);
+      await fireEvent(screen.getByTestId('bubble-cuda'), 'longPress');
+      await fireEvent.press(screen.getByTestId('goal-menu-delete'));
+      await fireEvent.press(screen.getByTestId('confirm-delete'));
+      expect(screen.queryByTestId('bubble-cuda')).toBeNull();
+      expect(screen.queryByTestId('goal-menu-rename')).toBeNull();
+      expect(
+        screen.getByTestId('bubble-run').props.accessibilityState.selected,
+      ).toBe(false);
+      expect((await localGoalStore.load()).map((g) => g.id)).toEqual(['run']);
+    });
+
+    it('keeps the search filter when a goal is renamed', async () => {
+      await localGoalStore.save(pair);
+      await renderHome();
+      await fireEvent.changeText(screen.getByTestId('search-input'), 'cuda');
+      await fireEvent(screen.getByTestId('bubble-cuda'), 'longPress');
+      await fireEvent.press(screen.getByTestId('goal-menu-rename'));
+      await fireEvent.changeText(screen.getByTestId('rename-input'), 'Run');
+      await fireEvent.press(screen.getByTestId('rename-save'));
+      expect(
+        screen.getByTestId('bubble-cuda').props.accessibilityState.disabled,
+      ).toBe(true);
+      expect(screen.getByLabelText('Run')).toBeOnTheScreen();
+      expect((await localGoalStore.load())[0]?.text).toBe('Run');
+    });
+
+    async function renderWithHiddenGoal() {
+      const now = Date.now();
+      const goals = Array.from({ length: 9 }, (_, i) =>
+        goal(`g${i}`, `Goal number ${i}`, {
+          createdAt: new Date(now - (i + 1) * DAY).toISOString(),
+        }),
+      );
+      await localGoalStore.save(goals);
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('more-goals'));
+    }
+
+    it('selecting a hidden goal from the list shows it as a bubble', async () => {
+      await renderWithHiddenGoal();
+      expect(screen.queryByTestId('bubble-g8')).toBeNull();
+      await fireEvent.press(screen.getByTestId('more-goal-g8'));
+      expect(
+        screen.getByTestId('bubble-g8').props.accessibilityState.selected,
+      ).toBe(true);
+      expect(bubbleIds()).toHaveLength(8);
+      expect(screen.getByTestId('more-goals')).toHaveTextContent(
+        /^1 more goal/,
+      );
+    });
+
+    it('opens the goal menu from a row in the hidden list', async () => {
+      await renderWithHiddenGoal();
+      await fireEvent(screen.getByTestId('more-goal-g8'), 'longPress');
+      expect(screen.getByTestId('goal-menu-rename')).toBeOnTheScreen();
+    });
+  });
+
+  it('keeps drifting bubbles and selection rings clear of each other', async () => {
+    const goals = Array.from({ length: 6 }, (_, i) =>
+      goal(`g${i}`, `Goal number ${i}`, {
+        createdAt: new Date(Date.now() - (i + 1) * DAY).toISOString(),
+      }),
+    );
+    await localGoalStore.save(goals);
+    await renderHome(305, 450);
+    const boxes = goals.map((g) => {
+      const style = StyleSheet.flatten(
+        screen.getByTestId(`bubble-${g.id}`).parent?.props.style,
+      ) as { left: number; top: number; width: number };
+      const r = style.width / 2;
+      return { x: style.left + r, y: style.top + r, r };
+    });
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+        if (!a || !b) throw new Error('missing bubble');
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(
+          a.r + b.r + 2 * BUBBLE_OVERHANG - 1e-6,
+        );
+      }
+    }
+  });
+
+  it('centers two bubbles in a phone-width field', async () => {
+    await localGoalStore.save([
+      goal('late', 'File taxes', {
+        deadline: new Date(Date.now() - DAY).toISOString(),
+      }),
+      goal('calm', 'Read more'),
+    ]);
+    await renderHome(393, 480);
+    const edges = ['late', 'calm'].map((id) => {
+      const style = StyleSheet.flatten(
+        screen.getByTestId(`bubble-${id}`).parent?.props.style,
+      ) as { left: number; width: number };
+      return { left: style.left, right: style.left + style.width };
+    });
+    const left = Math.min(...edges.map((e) => e.left));
+    const right = Math.max(...edges.map((e) => e.right));
+    expect((left + right) / 2).toBeCloseTo(393 / 2, 3);
   });
 
   describe('motion', () => {

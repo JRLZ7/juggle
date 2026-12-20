@@ -1,0 +1,293 @@
+import { useState } from 'react';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  type PressableProps,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+import { type Goal, MAX_GOAL_LENGTH, validateGoalText } from '@/goals/goals';
+import { useTheme } from '@/theme/tokens';
+
+/** How long a press must last on a bubble or list row to open its menu. */
+export const LONG_PRESS_MS = 450;
+
+/**
+ * Props that open a goal's menu: long-press (iPhone, touch browsers) and
+ * right-click (web). react-native-web's Pressable passes `onContextMenu`
+ * through, but React Native's types do not list it.
+ */
+export function menuTriggerProps(open: () => void): PressableProps {
+  const props = {
+    delayLongPress: LONG_PRESS_MS,
+    onLongPress: open,
+    onContextMenu: (event: { preventDefault?: () => void }) => {
+      event.preventDefault?.();
+      open();
+    },
+  };
+  return props;
+}
+
+type Mode = 'menu' | 'rename' | 'delete';
+
+/** A small centered card to rename or delete a goal, over a dimmed backdrop. */
+export function GoalMenu({
+  goal,
+  onRename,
+  onDelete,
+  onClose,
+}: {
+  goal: Goal | null;
+  onRename(id: string, text: string): void;
+  onDelete(id: string): void;
+  onClose(): void;
+}) {
+  return (
+    <Modal
+      transparent
+      visible={goal !== null}
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      {goal ? (
+        <MenuCard
+          key={goal.id}
+          goal={goal}
+          onRename={onRename}
+          onDelete={onDelete}
+          onClose={onClose}
+        />
+      ) : null}
+    </Modal>
+  );
+}
+
+function MenuCard({
+  goal,
+  onRename,
+  onDelete,
+  onClose,
+}: {
+  goal: Goal;
+  onRename(id: string, text: string): void;
+  onDelete(id: string): void;
+  onClose(): void;
+}) {
+  const theme = useTheme();
+  const [mode, setMode] = useState<Mode>('menu');
+  const [text, setText] = useState(goal.text);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = () => {
+    const result = validateGoalText(text);
+    if (!result.ok) {
+      setError(
+        result.reason === 'empty'
+          ? 'Type a goal first'
+          : `Keep it under ${MAX_GOAL_LENGTH} characters`,
+      );
+      return;
+    }
+    onRename(goal.id, result.text);
+    onClose();
+  };
+
+  return (
+    <View style={styles.overlay}>
+      <Pressable
+        testID="goal-menu-backdrop"
+        accessibilityLabel="Close menu"
+        onPress={onClose}
+        style={[StyleSheet.absoluteFill, styles.backdrop]}
+      />
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: theme.surface, borderColor: theme.border },
+        ]}
+      >
+        <Text
+          numberOfLines={2}
+          style={[styles.title, { color: theme.textPrimary }]}
+        >
+          {goal.text}
+        </Text>
+
+        {mode === 'menu' ? (
+          <View style={styles.actions}>
+            <ActionButton
+              testID="goal-menu-rename"
+              label="Rename"
+              onPress={() => setMode('rename')}
+            />
+            <ActionButton
+              testID="goal-menu-delete"
+              label="Delete"
+              onPress={() => setMode('delete')}
+            />
+          </View>
+        ) : null}
+
+        {mode === 'rename' ? (
+          <View style={styles.actions}>
+            <TextInput
+              testID="rename-input"
+              value={text}
+              onChangeText={(next) => {
+                setText(next);
+                if (error) setError(null);
+              }}
+              onSubmitEditing={save}
+              maxLength={MAX_GOAL_LENGTH}
+              autoFocus
+              selectTextOnFocus
+              accessibilityLabel="Goal name"
+              returnKeyType="done"
+              submitBehavior="submit"
+              placeholderTextColor={theme.textMuted}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.surfaceMuted,
+                  color: theme.textPrimary,
+                },
+              ]}
+            />
+            {error ? (
+              <Text
+                testID="rename-error"
+                accessibilityRole="alert"
+                style={[styles.error, { color: theme.danger }]}
+              >
+                {error}
+              </Text>
+            ) : null}
+            <ActionButton
+              testID="rename-save"
+              label="Save"
+              filled
+              onPress={save}
+            />
+          </View>
+        ) : null}
+
+        {mode === 'delete' ? (
+          <View style={styles.actions}>
+            <Text style={[styles.question, { color: theme.textSecondary }]}>
+              Delete this goal?
+            </Text>
+            <ActionButton
+              testID="confirm-delete"
+              label="Delete"
+              danger
+              onPress={() => {
+                onDelete(goal.id);
+                onClose();
+              }}
+            />
+            <ActionButton
+              testID="cancel-delete"
+              label="Cancel"
+              onPress={onClose}
+            />
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function ActionButton({
+  testID,
+  label,
+  onPress,
+  filled = false,
+  danger = false,
+}: {
+  testID: string;
+  label: string;
+  onPress(): void;
+  filled?: boolean;
+  danger?: boolean;
+}) {
+  const theme = useTheme();
+  const background = filled
+    ? theme.primaryFill
+    : danger
+      ? theme.danger
+      : theme.surfaceMuted;
+  const color = filled || danger ? theme.onPrimary : theme.textPrimary;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: background, opacity: pressed ? 0.7 : 1 },
+      ]}
+    >
+      <Text style={[styles.buttonText, { color }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  backdrop: {
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+  },
+  card: {
+    width: '100%',
+    maxWidth: 320,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 20,
+    gap: 16,
+    boxShadow: '0 12px 40px rgba(0, 0, 0, 0.18)',
+  },
+  title: {
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  actions: {
+    gap: 10,
+  },
+  question: {
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  input: {
+    height: 48,
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    fontSize: 16,
+    ...Platform.select({ web: { outlineStyle: 'none' } as object }),
+  },
+  error: {
+    fontSize: 13,
+    paddingHorizontal: 4,
+  },
+  button: {
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+});

@@ -14,6 +14,8 @@ import Animated, {
 import type { Goal } from '@/goals/goals';
 import { useTheme } from '@/theme/tokens';
 
+import { menuTriggerProps } from './goal-menu';
+
 const DRIFT = 7;
 const DRIFT_PERIOD_MS = 6000;
 const PHASE_STEP_MS = 1300;
@@ -146,7 +148,7 @@ export function Bubble({
         accessibilityState={{ disabled: !matches, selected }}
         disabled={!matches}
         onPress={() => onSelect(goal.id)}
-        onLongPress={() => onOpenMenu(goal.id)}
+        {...menuTriggerProps(() => onOpenMenu(goal.id))}
         style={({ pressed }) => [
           styles.circle,
           {
