@@ -1,0 +1,167 @@
+import Feather from '@expo/vector-icons/Feather';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { type Goal, isOverdue } from '@/goals/goals';
+import { layout, useTheme } from '@/theme/tokens';
+
+function deadlineLabel(goal: Goal, now: Date): string {
+  if (goal.deadline === null) return 'No deadline';
+  const date = new Date(goal.deadline);
+  if (Number.isNaN(date.getTime())) return 'No deadline';
+  if (isOverdue(goal, now)) return 'Overdue';
+  return `Due ${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+}
+
+/** A quiet "N more goals" pill that opens a list of the goals not shown as bubbles. */
+export function MoreGoals({
+  goals,
+  selectedId,
+  onSelect,
+  onOpenMenu,
+}: {
+  goals: readonly Goal[];
+  selectedId: string | null;
+  onSelect(id: string): void;
+  onOpenMenu(id: string): void;
+}) {
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  if (goals.length === 0) return null;
+  const now = new Date();
+
+  return (
+    <View style={styles.root}>
+      {open ? (
+        <View
+          style={[
+            styles.list,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}
+        >
+          <ScrollView contentContainerStyle={styles.listContent}>
+            {goals.map((goal) => {
+              const tint = theme.tints[goal.tint];
+              return (
+                <Pressable
+                  key={goal.id}
+                  testID={`more-goal-${goal.id}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={goal.text}
+                  accessibilityState={{ selected: goal.id === selectedId }}
+                  onPress={() => {
+                    onSelect(goal.id);
+                    setOpen(false);
+                  }}
+                  onLongPress={() => onOpenMenu(goal.id)}
+                  style={({ pressed, hovered }) => [
+                    styles.row,
+                    (pressed || hovered || goal.id === selectedId) && {
+                      backgroundColor: theme.surfaceMuted,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.dot,
+                      { backgroundColor: tint.fill, borderColor: tint.text },
+                    ]}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.rowText, { color: theme.textPrimary }]}
+                  >
+                    {goal.text}
+                  </Text>
+                  <Text style={[styles.rowMeta, { color: theme.textMuted }]}>
+                    {deadlineLabel(goal, now)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+      <Pressable
+        testID="more-goals"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        style={({ pressed, hovered }) => [
+          styles.pill,
+          {
+            borderColor: theme.border,
+            backgroundColor:
+              pressed || hovered || open ? theme.surfaceMuted : 'transparent',
+          },
+        ]}
+      >
+        <Text style={[styles.pillText, { color: theme.textSecondary }]}>
+          {goals.length} more {goals.length === 1 ? 'goal' : 'goals'}
+        </Text>
+        <Feather
+          name={open ? 'chevron-down' : 'chevron-up'}
+          size={14}
+          color={theme.textMuted}
+        />
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    alignItems: 'center',
+    alignSelf: 'stretch',
+  },
+  list: {
+    position: 'absolute',
+    bottom: 44,
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    maxHeight: 280,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    zIndex: 2,
+    boxShadow: '0 8px 28px rgba(0, 0, 0, 0.10)',
+  },
+  listContent: {
+    padding: 6,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+  },
+  dot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  rowText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  rowMeta: {
+    fontSize: 12,
+  },
+  pill: {
+    height: 32,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pillText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+});
