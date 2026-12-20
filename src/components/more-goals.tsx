@@ -1,5 +1,4 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { type Goal, isOverdue } from '@/goals/goals';
@@ -15,27 +14,32 @@ function deadlineLabel(goal: Goal, now: Date): string {
   return `Due ${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 }
 
-/** A quiet "N more goals" pill that opens a list of the goals not shown as bubbles. */
+const PILL_HEIGHT = 32;
+
+/**
+ * A quiet "N more goals" pill that opens a list of the goals not shown as
+ * bubbles. Its row is kept even when nothing is hidden, so the pill coming
+ * and going never resizes the bubble field (which would move every bubble).
+ */
 export function MoreGoals({
   goals,
+  now,
+  open,
+  onOpenChange,
   selectedId,
   onSelect,
   onOpenMenu,
 }: {
   goals: readonly Goal[];
+  now: Date;
+  open: boolean;
+  onOpenChange(open: boolean): void;
   selectedId: string | null;
   onSelect(id: string): void;
   onOpenMenu(id: string): void;
 }) {
   const theme = useTheme();
-  const [open, setOpen] = useState(false);
-  const none = goals.length === 0;
-  // Start closed the next time hidden goals appear.
-  useEffect(() => {
-    if (none) setOpen(false);
-  }, [none]);
-  if (none) return null;
-  const now = new Date();
+  if (goals.length === 0) return <View style={styles.root} />;
 
   return (
     <View style={styles.root}>
@@ -58,7 +62,7 @@ export function MoreGoals({
                   accessibilityState={{ selected: goal.id === selectedId }}
                   onPress={() => {
                     onSelect(goal.id);
-                    setOpen(false);
+                    onOpenChange(false);
                   }}
                   {...menuTriggerProps(() => onOpenMenu(goal.id))}
                   style={({ pressed, hovered }) => [
@@ -93,7 +97,7 @@ export function MoreGoals({
         testID="more-goals"
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((value) => !value)}
+        onPress={() => onOpenChange(!open)}
         style={({ pressed, hovered }) => [
           styles.pill,
           {
@@ -118,6 +122,7 @@ export function MoreGoals({
 
 const styles = StyleSheet.create({
   root: {
+    height: PILL_HEIGHT,
     alignItems: 'center',
     alignSelf: 'stretch',
   },
@@ -159,7 +164,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   pill: {
-    height: 32,
+    height: PILL_HEIGHT,
     paddingHorizontal: 14,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,

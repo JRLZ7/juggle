@@ -191,4 +191,67 @@ describe('layoutBubbles', () => {
       expect(b.x + b.diameter / 2).toBeLessThanOrEqual(360 + 1e-6);
     }
   });
+
+  describe('with the previous layout', () => {
+    const W = 325;
+    const H = 472;
+    const GAP_WIDE = 26;
+
+    function centers(bubbles: readonly PlacedBubble[]) {
+      return Object.fromEntries(bubbles.map((b) => [b.id, [b.x, b.y]]));
+    }
+
+    it('keeps existing bubbles in place when one is added', () => {
+      const before = layoutBubbles(items(3, 84), W, H, GAP_WIDE);
+      const after = layoutBubbles(
+        [...items(3, 84), { id: 'new', diameter: 84 }],
+        W,
+        H,
+        GAP_WIDE,
+        before.bubbles,
+      );
+      expect(after.bubbles).toHaveLength(4);
+      const moved = centers(after.bubbles);
+      for (const b of before.bubbles) expect(moved[b.id]).toEqual([b.x, b.y]);
+      expectNoOverlap(after.bubbles);
+    });
+
+    it('keeps the other bubbles in place when one is removed', () => {
+      const before = layoutBubbles(items(4, 84), W, H, GAP_WIDE);
+      const remaining = items(4, 84).filter((item) => item.id !== 'b0');
+      const after = layoutBubbles(remaining, W, H, GAP_WIDE, before.bubbles);
+      const was = centers(before.bubbles);
+      for (const b of after.bubbles) expect([b.x, b.y]).toEqual(was[b.id]);
+    });
+
+    it('lays out afresh when bubbles can grow again', () => {
+      const crowded = layoutBubbles(items(12, 110), W, H, GAP_WIDE);
+      expect(crowded.bubbles[0]?.diameter).toBeLessThan(110);
+      const after = layoutBubbles(
+        items(2, 110),
+        W,
+        H,
+        GAP_WIDE,
+        crowded.bubbles,
+      );
+      expect(after).toEqual(layoutBubbles(items(2, 110), W, H, GAP_WIDE));
+      expect(after.bubbles[0]?.diameter).toBe(110);
+    });
+
+    it('lays out afresh when a new bubble no longer fits around the others', () => {
+      const before = layoutBubbles(items(6, 100), 300, 300, GAP_WIDE);
+      const more = items(9, 100);
+      const after = layoutBubbles(more, 300, 300, GAP_WIDE, before.bubbles);
+      expect(after).toEqual(layoutBubbles(more, 300, 300, GAP_WIDE));
+    });
+
+    it('lays out afresh when a kept bubble grew into a neighbour', () => {
+      const before = layoutBubbles(items(4, 84), W, H, GAP_WIDE);
+      const grown = items(4, 84).map((item) =>
+        item.id === 'b0' ? { ...item, diameter: 128 } : item,
+      );
+      const after = layoutBubbles(grown, W, H, GAP_WIDE, before.bubbles);
+      expect(after).toEqual(layoutBubbles(grown, W, H, GAP_WIDE));
+    });
+  });
 });

@@ -7,12 +7,18 @@ import { useTheme } from '@/theme/tokens';
 export function SearchBar({
   value,
   onChange,
+  onFocusChange,
 }: {
   value: string;
   onChange(v: string): void;
+  onFocusChange?(focused: boolean): void;
 }) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
+  const focus = (next: boolean) => {
+    setFocused(next);
+    onFocusChange?.(next);
+  };
 
   return (
     <View
@@ -29,8 +35,8 @@ export function SearchBar({
         testID="search-input"
         value={value}
         onChangeText={onChange}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={() => focus(true)}
+        onBlur={() => focus(false)}
         placeholder="Search your goals"
         placeholderTextColor={theme.textMuted}
         accessibilityLabel="Search your goals"

@@ -110,3 +110,45 @@ test('Escape closes the goal menu', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('goal-menu-rename')).toHaveCount(0);
 });
+
+/** Where a bubble's wrapper sits, ignoring its drift (a transform). */
+function spotOf(page: Page, name: string) {
+  return page.getByRole('button', { name }).evaluate((el) => {
+    const style = (el.parentElement as HTMLElement).style;
+    return `${style.left} ${style.top}`;
+  });
+}
+
+test('creating a goal leaves the other bubbles where they were', async ({
+  page,
+}) => {
+  const names = ['Learn CUDA basics', 'Run a half marathon', 'Read more'];
+  for (const name of names) await createGoal(page, name);
+  // Let any glide from the last create settle.
+  await page.waitForTimeout(600);
+  const before = await Promise.all(names.map((name) => spotOf(page, name)));
+
+  await createGoal(page, 'Call grandma');
+  await page.waitForTimeout(600);
+  const after = await Promise.all(names.map((name) => spotOf(page, name)));
+  expect(after).toEqual(before);
+});
+
+test('clicking empty field space clears the selection', async ({ page }) => {
+  await createGoal(page, 'Learn CUDA basics');
+  const bubble = page.getByRole('button', { name: 'Learn CUDA basics' });
+  // The selection ring sits next to the bubble's button.
+  const ring = page.locator('[data-testid^="ring-"]');
+  // Drifting bubbles never hold still, so skip the stability wait.
+  await bubble.click({ force: true });
+  await expect(ring).toHaveCount(1);
+  await bubble.click({ force: true });
+  await expect(ring).toHaveCount(0);
+
+  await bubble.click({ force: true });
+  await expect(ring).toHaveCount(1);
+  const field = await page.getByTestId('bubble-field').boundingBox();
+  if (!field) throw new Error('No bubble field');
+  await page.mouse.click(field.x + 8, field.y + 8);
+  await expect(ring).toHaveCount(0);
+});

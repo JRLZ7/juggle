@@ -20,6 +20,8 @@ const DRIFT = 7;
 const DRIFT_PERIOD_MS = 6000;
 const PHASE_STEP_MS = 1300;
 const FADE_MS = 350;
+/** How long a bubble takes to glide to a new spot in the layout. */
+const MOVE_MS = 450;
 const FADED_OPACITY = 0.08;
 const RING_WIDTH = 2;
 const RING_OFFSET = 4;
@@ -31,6 +33,8 @@ const MAX_FONT_SIZE = 17;
 const FULL_FONT_DIAMETER = 80;
 /** Share of the diameter the label may use, so short words stay whole. */
 const TEXT_WIDTH_RATIO = 0.84;
+/** Unshrunk diameter of an overdue bubble (before field scaling). */
+const OVERDUE_DIAMETER = 128;
 
 /** Room a bubble can take beyond its circle: drift plus the selection ring. */
 export const BUBBLE_OVERHANG = DRIFT + RING_WIDTH + RING_OFFSET;
@@ -71,8 +75,28 @@ export function Bubble({
     MIN_FONT_SIZE,
     Math.min(MAX_FONT_SIZE, FONT_SIZE * textScale * shrink),
   );
+  // Three full-width lines plus "Overdue" only clear the circle's curve at
+  // full size; a shrunk overdue bubble gets two lines so no corner clips.
+  const shrunk = diameter < OVERDUE_DIAMETER * textScale - 0.5;
+  const labelLines = overdue && shrunk ? 2 : 3;
   const drift = useSharedValue(0);
   const opacity = useSharedValue(matches ? 1 : FADED_OPACITY);
+  // The center glides when the layout changes; a new bubble starts in place.
+  const centerX = useSharedValue(x);
+  const centerY = useSharedValue(y);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      cancelAnimation(centerX);
+      cancelAnimation(centerY);
+      centerX.value = x;
+      centerY.value = y;
+      return;
+    }
+    const move = { duration: MOVE_MS, easing: Easing.inOut(Easing.cubic) };
+    centerX.value = withTiming(x, move);
+    centerY.value = withTiming(y, move);
+  }, [centerX, centerY, x, y, reducedMotion]);
 
   useEffect(() => {
     if (reducedMotion) {
@@ -111,26 +135,28 @@ export function Bubble({
         });
   }, [matches, opacity, reducedMotion]);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: drift.value }],
-  }));
+  const radius = diameter / 2;
+  const animatedStyle = useAnimatedStyle(
+    () => ({
+      left: centerX.value - radius,
+      top: centerY.value - radius,
+      opacity: opacity.value,
+      transform: [{ translateY: drift.value }],
+    }),
+    [radius],
+  );
 
   return (
     <Animated.View
       style={[
         styles.root,
-        {
-          left: x - diameter / 2,
-          top: y - diameter / 2,
-          width: diameter,
-          height: diameter,
-        },
+        { width: diameter, height: diameter },
         animatedStyle,
       ]}
     >
       {selected ? (
         <View
+          testID={`ring-${goal.id}`}
           pointerEvents="none"
           style={[
             styles.ring,
@@ -160,7 +186,7 @@ export function Bubble({
         ]}
       >
         <Text
-          numberOfLines={3}
+          numberOfLines={labelLines}
           style={[
             styles.label,
             {

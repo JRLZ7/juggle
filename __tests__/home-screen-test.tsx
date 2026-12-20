@@ -6,7 +6,7 @@ import {
   screen,
   within,
 } from '@testing-library/react-native';
-import { Platform, StyleSheet } from 'react-native';
+import { AppState, Keyboard, Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { getAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
@@ -67,6 +67,35 @@ function motion(id: string): { opacity: number; translateY: number } {
   return {
     opacity: style.opacity ?? 1,
     translateY: style.transform?.[0]?.translateY ?? 0,
+  };
+}
+
+/** A bubble's current center, from its animated position. */
+function center(id: string): { x: number; y: number } {
+  const wrapper = screen.getByTestId(`bubble-${id}`).parent;
+  if (!wrapper) throw new Error(`No wrapper for bubble ${id}`);
+  const readStyle = getAnimatedStyle as unknown as (node: unknown) => unknown;
+  const { left, top } = readStyle(wrapper) as { left: number; top: number };
+  const { width } = StyleSheet.flatten(wrapper.props.style) as {
+    width: number;
+  };
+  return { x: left + width / 2, y: top + width / 2 };
+}
+
+/** Calls every keyboard listener the screen registered for an event. */
+function keyboardListeners() {
+  const handlers = new Map<string, ((event: unknown) => void)[]>();
+  jest.spyOn(Keyboard, 'addListener').mockImplementation(((
+    name: string,
+    handler: (event: unknown) => void,
+  ) => {
+    handlers.set(name, [...(handlers.get(name) ?? []), handler]);
+    return { remove: jest.fn() };
+  }) as unknown as typeof Keyboard.addListener);
+  return async (name: string, event: unknown = {}) => {
+    await act(async () => {
+      for (const handler of handlers.get(name) ?? []) handler(event);
+    });
   };
 }
 
@@ -177,6 +206,34 @@ describe('HomeScreen', () => {
     expect(screen.queryByText('Goal number 12')).toBeNull();
     await fireEvent.press(screen.getByTestId('more-goals'));
     expect(screen.getByText('Goal number 12')).toBeOnTheScreen();
+  });
+
+  it('gives a shrunk overdue bubble two lines so its corners stay clear', async () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+    const text = 'Finish the quarterly tax forms';
+    await localGoalStore.save(
+      Array.from({ length: 12 }, (_, i) =>
+        goal(`g${i}`, text, {
+          deadline: new Date(Date.now() - (i + 1) * DAY).toISOString(),
+        }),
+      ),
+    );
+    await renderHome(353, 480);
+    expect(bubbleStyle('g0').width).toBeLessThan(128 * 0.85);
+    const label = within(screen.getByTestId('bubble-g0')).getByText(text);
+    expect(label.props.numberOfLines).toBe(2);
+  });
+
+  it('keeps three lines for a full-size overdue bubble', async () => {
+    const text = 'Finish the quarterly tax forms';
+    await localGoalStore.save([
+      goal('late', text, {
+        deadline: new Date(Date.now() - DAY).toISOString(),
+      }),
+    ]);
+    await renderHome(353, 480);
+    const label = within(screen.getByTestId('bubble-late')).getByText(text);
+    expect(label.props.numberOfLines).toBe(3);
   });
 
   it('labels an overdue goal', async () => {
@@ -486,6 +543,277 @@ describe('HomeScreen', () => {
       await advance(3000);
       expect(motion('cuda').translateY).toBe(0);
       expect(motion('run').translateY).toBe(0);
+    });
+  });
+
+  describe('steady bubbles', () => {
+    it('keeps existing bubbles in place when a goal is created', async () => {
+      jest.mocked(useReducedMotion).mockReturnValue(true);
+      const now = Date.now();
+      await localGoalStore.save(
+        ['g1', 'g2', 'g3'].map((id, i) =>
+          goal(id, `Goal ${id}`, {
+            createdAt: new Date(now - (3 - i) * DAY).toISOString(),
+          }),
+        ),
+      );
+      await renderHome(353, 500);
+      const before = ['g1', 'g2', 'g3'].map(center);
+
+      await fireEvent.press(screen.getByTestId('sheet-handle'));
+      await fireEvent.changeText(
+        screen.getByTestId('create-input'),
+        'A newer goal',
+      );
+      await fireEvent.press(screen.getByTestId('create-submit'));
+
+      expect(screen.getByLabelText('A newer goal')).toBeOnTheScreen();
+      expect(['g1', 'g2', 'g3'].map(center)).toEqual(before);
+    });
+
+    it('keeps the other bubbles in place when a goal is deleted', async () => {
+      const now = Date.now();
+      await localGoalStore.save(
+        ['g1', 'g2', 'g3'].map((id, i) =>
+          goal(id, `Goal ${id}`, {
+            createdAt: new Date(now - (3 - i) * DAY).toISOString(),
+          }),
+        ),
+      );
+      await renderHome(353, 500);
+      const before = ['g2', 'g3'].map(center);
+      await fireEvent(screen.getByTestId('bubble-g1'), 'longPress');
+      await fireEvent.press(screen.getByTestId('goal-menu-delete'));
+      await fireEvent.press(screen.getByTestId('confirm-delete'));
+      expect(screen.queryByTestId('bubble-g1')).toBeNull();
+      expect(['g2', 'g3'].map(center)).toEqual(before);
+    });
+
+    describe('moving to a new layout', () => {
+      beforeEach(() => {
+        jest.useFakeTimers();
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      async function twoBubblesThenResize() {
+        await localGoalStore.save([goal('a', 'Read more')]);
+        await renderHome(400, 400);
+        const start = center('a');
+        await fireEvent.layout(screen.getByTestId('bubble-field'), {
+          x: 0,
+          y: 0,
+          width: 400,
+          height: 200,
+        });
+        return start;
+      }
+
+      it('glides to its new spot', async () => {
+        const start = await twoBubblesThenResize();
+        await act(async () => {
+          jest.advanceTimersByTime(100);
+        });
+        const mid = center('a');
+        expect(mid.y).toBeLessThan(start.y);
+        expect(mid.y).toBeGreaterThan(100 + 1);
+        await act(async () => {
+          jest.advanceTimersByTime(1000);
+        });
+        expect(center('a').y).toBeCloseTo(100, 3);
+      });
+
+      it('jumps at once with reduced motion', async () => {
+        jest.mocked(useReducedMotion).mockReturnValue(true);
+        await twoBubblesThenResize();
+        await act(async () => {
+          jest.advanceTimersByTime(16);
+        });
+        expect(center('a').y).toBeCloseTo(100, 3);
+      });
+    });
+  });
+
+  describe('selection', () => {
+    const pair = [
+      goal('cuda', 'Learn CUDA'),
+      goal('run', 'Run a half marathon', { tint: 'teal' }),
+    ];
+
+    const selected = (id: string) =>
+      screen.getByTestId(`bubble-${id}`).props.accessibilityState.selected;
+
+    it('clears when the selected bubble is tapped again', async () => {
+      await localGoalStore.save(pair);
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('bubble-cuda'));
+      expect(selected('cuda')).toBe(true);
+      await fireEvent.press(screen.getByTestId('bubble-cuda'));
+      expect(selected('cuda')).toBe(false);
+    });
+
+    it('clears when empty field space is tapped', async () => {
+      await localGoalStore.save(pair);
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('bubble-run'));
+      expect(selected('run')).toBe(true);
+      await fireEvent.press(screen.getByTestId('field-background'));
+      expect(selected('run')).toBe(false);
+    });
+
+    it('sends a hidden goal back to the list when it is deselected', async () => {
+      const now = Date.now();
+      await localGoalStore.save(
+        Array.from({ length: 9 }, (_, i) =>
+          goal(`g${i}`, `Goal number ${i}`, {
+            createdAt: new Date(now - (i + 1) * DAY).toISOString(),
+          }),
+        ),
+      );
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('more-goals'));
+      await fireEvent.press(screen.getByTestId('more-goal-g8'));
+      expect(screen.getByTestId('bubble-g8')).toBeOnTheScreen();
+      expect(screen.queryByTestId('bubble-g7')).toBeNull();
+
+      await fireEvent.press(screen.getByTestId('field-background'));
+      expect(screen.queryByTestId('bubble-g8')).toBeNull();
+      expect(screen.getByTestId('bubble-g7')).toBeOnTheScreen();
+      expect(screen.getByTestId('more-goals')).toHaveTextContent(
+        /^1 more goal/,
+      );
+    });
+
+    it('closes the hidden list when empty field space is tapped', async () => {
+      const now = Date.now();
+      await localGoalStore.save(
+        Array.from({ length: 9 }, (_, i) =>
+          goal(`g${i}`, `Goal number ${i}`, {
+            createdAt: new Date(now - (i + 1) * DAY).toISOString(),
+          }),
+        ),
+      );
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('more-goals'));
+      expect(screen.getByTestId('more-goal-g8')).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId('field-background'));
+      expect(screen.queryByTestId('more-goal-g8')).toBeNull();
+    });
+
+    it('closes the menu of a deleted goal', async () => {
+      await localGoalStore.save(pair);
+      await renderHome();
+      await fireEvent(screen.getByTestId('bubble-cuda'), 'longPress');
+      expect(screen.getByTestId('goal-menu-backdrop')).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId('goal-menu-delete'));
+      await fireEvent.press(screen.getByTestId('confirm-delete'));
+      expect(screen.queryByTestId('goal-menu-backdrop')).toBeNull();
+      // A new long-press opens a fresh menu for the goal pressed.
+      await fireEvent(screen.getByTestId('bubble-run'), 'longPress');
+      expect(screen.getByTestId('goal-menu-rename')).toBeOnTheScreen();
+      expect(
+        within(screen.getByTestId('goal-menu-card')).getByText(
+          'Run a half marathon',
+        ),
+      ).toBeOnTheScreen();
+    });
+  });
+
+  describe('keyboard', () => {
+    it('shrinks the field above the keyboard while searching', async () => {
+      const emit = keyboardListeners();
+      await renderHome();
+      const middle = screen.getByTestId('home-middle');
+      await fireEvent.layout(middle, {
+        x: 20,
+        y: 139,
+        width: 353,
+        height: 547,
+      });
+      const marginBottom = () =>
+        (StyleSheet.flatten(middle.props.style) as { marginBottom: number })
+          .marginBottom;
+      expect(marginBottom()).toBe(12);
+
+      await fireEvent(screen.getByTestId('search-input'), 'focus');
+      await emit('keyboardWillShow', {
+        endCoordinates: { screenX: 0, screenY: 516, width: 393, height: 336 },
+      });
+      // 686 - 516 of field is under the keyboard, plus a 12 pt gap above it.
+      expect(marginBottom()).toBe(12 + 170 + 12);
+
+      await emit('keyboardWillHide');
+      expect(marginBottom()).toBe(12);
+    });
+
+    it('leaves the field alone for keyboards of other inputs', async () => {
+      const emit = keyboardListeners();
+      await renderHome();
+      const middle = screen.getByTestId('home-middle');
+      await fireEvent.layout(middle, {
+        x: 20,
+        y: 139,
+        width: 353,
+        height: 547,
+      });
+      await emit('keyboardWillShow', {
+        endCoordinates: { screenX: 0, screenY: 516, width: 393, height: 336 },
+      });
+      expect(
+        (StyleSheet.flatten(middle.props.style) as { marginBottom: number })
+          .marginBottom,
+      ).toBe(12);
+    });
+  });
+
+  describe('clock', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const soon = () =>
+      goal('soon', 'Send the draft', {
+        deadline: new Date(Date.now() + 30_000).toISOString(),
+      });
+
+    it('marks a goal overdue when its deadline passes while open', async () => {
+      await localGoalStore.save([soon()]);
+      await renderHome();
+      const bubble = screen.getByTestId('bubble-soon');
+      expect(within(bubble).queryByText('Overdue')).toBeNull();
+      await act(async () => {
+        jest.advanceTimersByTime(61_000);
+      });
+      expect(
+        within(screen.getByTestId('bubble-soon')).getByText('Overdue'),
+      ).toBeOnTheScreen();
+    });
+
+    it('catches up when the app comes back to the foreground', async () => {
+      const listeners: ((state: string) => void)[] = [];
+      jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+        _type: string,
+        handler: (state: string) => void,
+      ) => {
+        listeners.push(handler);
+        return { remove: jest.fn() };
+      }) as unknown as typeof AppState.addEventListener);
+      await localGoalStore.save([soon()]);
+      await renderHome();
+      // Time moves on while the app sits in the background, timers paused.
+      jest.setSystemTime(Date.now() + 5 * 60_000);
+      await act(async () => {
+        for (const listener of listeners) listener('active');
+      });
+      expect(
+        within(screen.getByTestId('bubble-soon')).getByText('Overdue'),
+      ).toBeOnTheScreen();
     });
   });
 });

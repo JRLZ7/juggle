@@ -32,6 +32,7 @@ import type { DeadlinePreset } from '@/goals/goals';
 import { layout, useTheme } from '@/theme/tokens';
 
 import { CARD_PADDING, CreateForm } from './create-form';
+import type { CreateHostProps } from './create-host-props';
 
 /** How far a swipe must travel, as a share of the card, to open or close. */
 const SWIPE_SHARE = 0.25;
@@ -41,7 +42,7 @@ const SWIPE_VELOCITY = 500;
 const ESTIMATED_CARD_HEIGHT = 240;
 const FLY_MS = 450;
 const FADE_MS = 200;
-/** Size of the circle the card shrinks into, close to a new bubble. */
+/** Size of the circle the card shrinks into when no target is known. */
 const FLY_DIAMETER = 96;
 const CARD_RADIUS = 24;
 const HANDLE_HEIGHT = 56;
@@ -61,13 +62,8 @@ interface Rect {
 export function CreateSheet({
   onCreate,
   emptyState,
-  flyTargetY,
-}: {
-  onCreate(text: string, preset: DeadlinePreset): void;
-  emptyState: boolean;
-  /** Window y of the bubble field center, where the card flies on submit. */
-  flyTargetY?: number;
-}) {
+  flyTarget,
+}: CreateHostProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
@@ -181,7 +177,13 @@ export function CreateSheet({
       close();
       return;
     }
-    const targetY = flyTargetY ?? window.height / 2;
+    // Into the spot the new bubble will take, or the screen center.
+    const target = flyTarget?.(text, preset) ?? {
+      x: window.width / 2,
+      y: window.height / 2,
+      diameter: FLY_DIAMETER,
+    };
+    const size = target.diameter;
     ghostX.value = rect.x;
     ghostY.value = rect.y;
     ghostW.value = rect.width;
@@ -193,11 +195,11 @@ export function CreateSheet({
     setFlying(rect);
 
     const timing = { duration: FLY_MS, easing: Easing.inOut(Easing.cubic) };
-    ghostX.value = withTiming(window.width / 2 - FLY_DIAMETER / 2, timing);
-    ghostY.value = withTiming(targetY - FLY_DIAMETER / 2, timing);
-    ghostW.value = withTiming(FLY_DIAMETER, timing);
-    ghostH.value = withTiming(FLY_DIAMETER, timing);
-    ghostRadius.value = withTiming(FLY_DIAMETER / 2, timing);
+    ghostX.value = withTiming(target.x - size / 2, timing);
+    ghostY.value = withTiming(target.y - size / 2, timing);
+    ghostW.value = withTiming(size, timing);
+    ghostH.value = withTiming(size, timing);
+    ghostRadius.value = withTiming(size / 2, timing);
     ghostOpacity.value = withTiming(
       0,
       { duration: FLY_MS, easing: Easing.in(Easing.quad) },

@@ -10,7 +10,7 @@ import {
   fireGestureHandler,
   getByGestureTestId,
 } from 'react-native-gesture-handler/jest-utils';
-import { useReducedMotion } from 'react-native-reanimated';
+import { getAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
 import { CreateSheet as Sheet } from '@/components/create-sheet';
 
@@ -141,6 +141,40 @@ test('submitting runs onCreate after the fly-up and collapses the sheet', async 
   expect(onCreate).toHaveBeenCalledWith('Ship Juggle v1', 'none');
   expect(screen.queryByTestId('create-input')).toBeNull();
   expect(screen.getByTestId('sheet-handle')).toBeTruthy();
+});
+
+test('the card flies into the spot the new bubble will take', async () => {
+  const onCreate = jest.fn();
+  const flyTarget = jest.fn(() => ({ x: 100, y: 200, diameter: 84 }));
+  await render(
+    <CreateSheet
+      onCreate={onCreate}
+      emptyState={false}
+      flyTarget={flyTarget}
+    />,
+  );
+  await fireEvent.press(screen.getByTestId('sheet-handle'));
+  await layoutCard();
+
+  await submit('Ship Juggle v1');
+  expect(flyTarget).toHaveBeenCalledWith('Ship Juggle v1', 'none');
+  // Just before the end of the 450 ms fly-up.
+  await act(async () => {
+    jest.advanceTimersByTime(440);
+  });
+  const readStyle = getAnimatedStyle as unknown as (node: unknown) => unknown;
+  const ghost = readStyle(screen.getByTestId('sheet-ghost')) as {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  };
+  expect(ghost.left).toBeCloseTo(100 - 42, 0);
+  expect(ghost.top).toBeCloseTo(200 - 42, 0);
+  expect(ghost.width).toBeCloseTo(84, 0);
+  expect(ghost.height).toBeCloseTo(84, 0);
+  await finishAnimations();
+  expect(onCreate).toHaveBeenCalledTimes(1);
 });
 
 test('with reduced motion onCreate runs at once', async () => {

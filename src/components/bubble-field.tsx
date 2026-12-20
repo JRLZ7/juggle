@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   type LayoutChangeEvent,
+  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -42,77 +43,142 @@ const INSET = BUBBLE_OVERHANG + 1;
  */
 const BUBBLE_GAP = BUBBLE_OVERHANG * 2;
 
+export interface FieldBubble {
+  id: string;
+  /** Center in field coordinates. */
+  x: number;
+  y: number;
+  diameter: number;
+  goal: Goal;
+  overdue: boolean;
+}
+
+export interface FieldLayout {
+  /** How much bubbles were enlarged for a roomy field. */
+  scale: number;
+  contentHeight: number;
+  bubbles: FieldBubble[];
+}
+
+/**
+ * Places goals (in layout order) in a field of the given size. Pass the
+ * field's previous layout to keep bubbles that stay exactly where they were.
+ */
+export function layoutField(
+  goals: readonly Goal[],
+  size: { width: number; height: number },
+  now: Date,
+  previous?: FieldLayout,
+): FieldLayout {
+  const byId = new Map(goals.map((goal) => [goal.id, goal]));
+  const width = size.width - INSET * 2;
+  const height = size.height - INSET * 2;
+  const scale = fieldScale(width, height);
+  const { bubbles, contentHeight } = layoutBubbles(
+    goals.map((goal) => ({
+      id: goal.id,
+      diameter: bubbleDiameter(goal, now) * scale,
+    })),
+    width,
+    height,
+    BUBBLE_GAP,
+    previous?.bubbles.map((b) => ({
+      id: b.id,
+      x: b.x - INSET,
+      y: b.y - INSET,
+      diameter: b.diameter,
+    })),
+  );
+  return {
+    scale,
+    contentHeight: contentHeight + INSET * 2,
+    bubbles: bubbles.flatMap((bubble) => {
+      const goal = byId.get(bubble.id);
+      return goal
+        ? [
+            {
+              ...bubble,
+              x: bubble.x + INSET,
+              y: bubble.y + INSET,
+              goal,
+              overdue: isOverdue(goal, now),
+            },
+          ]
+        : [];
+    }),
+  };
+}
+
+export interface Frame {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Draws a layout from layoutField. The field reports its frame so the screen
+ * can lay bubbles out for its size; tapping empty space calls
+ * onBackgroundPress.
+ */
 export function BubbleField({
-  goals,
+  layout,
   query,
   selectedId,
   onSelect,
   onOpenMenu,
+  onBackgroundPress,
+  onFrame,
 }: {
-  goals: readonly Goal[];
+  layout: FieldLayout;
   query: string;
   selectedId: string | null;
   onSelect(id: string): void;
   onOpenMenu(id: string): void;
+  onBackgroundPress(): void;
+  onFrame(frame: Frame): void;
 }) {
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [height, setHeight] = useState(0);
 
   const onLayout = (event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
-    setSize((prev) =>
-      prev.width === width && prev.height === height ? prev : { width, height },
-    );
+    const frame = event.nativeEvent.layout;
+    setHeight(frame.height);
+    onFrame(frame);
   };
 
-  const placed = useMemo(() => {
-    const now = new Date();
-    const byId = new Map(goals.map((goal) => [goal.id, goal]));
-    const width = size.width - INSET * 2;
-    const height = size.height - INSET * 2;
-    const scale = fieldScale(width, height);
-    const { bubbles, contentHeight } = layoutBubbles(
-      goals.map((goal) => ({
-        id: goal.id,
-        diameter: bubbleDiameter(goal, now) * scale,
-      })),
-      width,
-      height,
-      BUBBLE_GAP,
-    );
-    return {
-      scale,
-      contentHeight: contentHeight + INSET * 2,
-      bubbles: bubbles.flatMap((bubble) => {
-        const goal = byId.get(bubble.id);
-        return goal ? [{ ...bubble, goal, overdue: isOverdue(goal, now) }] : [];
-      }),
-    };
-  }, [goals, size]);
-
-  const scrolls = placed.contentHeight > size.height + 0.5;
+  const scrolls = layout.contentHeight > height + 0.5;
 
   return (
     <View testID="bubble-field" style={styles.field} onLayout={onLayout}>
       <ScrollView
         style={StyleSheet.absoluteFill}
         contentContainerStyle={{
-          height: Math.max(placed.contentHeight, size.height),
+          height: Math.max(layout.contentHeight, height),
         }}
         scrollEnabled={scrolls}
         showsVerticalScrollIndicator={scrolls}
       >
-        {placed.bubbles.map((bubble, index) => (
+        {/* Behind the bubbles, so only taps on empty space reach it. */}
+        <Pressable
+          testID="field-background"
+          accessible={false}
+          focusable={false}
+          importantForAccessibility="no"
+          onPress={onBackgroundPress}
+          style={[StyleSheet.absoluteFill, styles.background]}
+        />
+        {layout.bubbles.map((bubble, index) => (
           <Bubble
             key={bubble.id}
             goal={bubble.goal}
-            x={bubble.x + INSET}
-            y={bubble.y + INSET}
+            x={bubble.x}
+            y={bubble.y}
             diameter={bubble.diameter}
             index={index}
             matches={matchesQuery(bubble.goal, query)}
             selected={bubble.id === selectedId}
             overdue={bubble.overdue}
-            textScale={placed.scale}
+            textScale={layout.scale}
             onSelect={onSelect}
             onOpenMenu={onOpenMenu}
           />
@@ -126,5 +192,9 @@ const styles = StyleSheet.create({
   field: {
     flex: 1,
     alignSelf: 'stretch',
+  },
+  background: {
+    // A plain arrow: empty space is not a button.
+    cursor: 'auto',
   },
 });

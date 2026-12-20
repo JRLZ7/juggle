@@ -147,22 +147,103 @@ function centered(
 }
 
 /**
+ * Keeps every bubble that was already on screen at its previous center, at
+ * the previous scale, and places new ones around them. Returns null when that
+ * is not possible: a kept bubble now leaves the field or touches another
+ * (its size changed), or a new one finds no free spot.
+ */
+function anchoredLayout(
+  items: readonly BubbleInput[],
+  previous: readonly PlacedBubble[],
+  scale: number,
+  width: number,
+  height: number,
+  gap: number,
+): PlacedBubble[] | null {
+  const before = new Map(previous.map((b) => [b.id, b]));
+  const kept: PlacedBubble[] = [];
+  for (const item of items) {
+    const old = before.get(item.id);
+    if (!old) continue;
+    const diameter = item.diameter * scale;
+    const r = diameter / 2;
+    const inside =
+      old.x >= r - EPSILON &&
+      old.x <= width - r + EPSILON &&
+      old.y >= r - EPSILON &&
+      old.y <= height - r + EPSILON;
+    if (!inside || !fitsAround(old.x, old.y, r, kept, gap)) return null;
+    kept.push({ id: item.id, x: old.x, y: old.y, diameter });
+  }
+  const placed = [...kept];
+  for (const item of items) {
+    if (before.has(item.id)) continue;
+    const diameter = item.diameter * scale;
+    const spot = findSpot(diameter / 2, width, height, placed, false, gap);
+    if (!spot) return null;
+    placed.push({ id: item.id, x: spot.x, y: spot.y, diameter });
+  }
+  const byId = new Map(placed.map((b) => [b.id, b]));
+  return items.flatMap((item) => {
+    const b = byId.get(item.id);
+    return b ? [b] : [];
+  });
+}
+
+/** The scale the previous layout used, read from a bubble still present. */
+function previousScale(
+  items: readonly BubbleInput[],
+  previous: readonly PlacedBubble[],
+): number | null {
+  const before = new Map(previous.map((b) => [b.id, b]));
+  for (const item of items) {
+    const old = before.get(item.id);
+    if (old && item.diameter > 0) return old.diameter / item.diameter;
+  }
+  return null;
+}
+
+/**
  * Places bubbles in a width x height field. `gap` is the minimum clear space
  * between two circles; callers whose bubbles drift or draw rings pass more.
+ *
+ * With `previous` (the last layout of the same field), bubbles that stay keep
+ * their exact centers and new ones fill in around them, so adding or removing
+ * a goal never shuffles the others. A fresh layout is used instead when the
+ * bubbles could grow again or the kept spots no longer work.
  */
 export function layoutBubbles(
   items: readonly BubbleInput[],
   width: number,
   height: number,
   gap: number = DEFAULT_GAP,
+  previous: readonly PlacedBubble[] = [],
 ): BubbleLayout {
+  const fresh = freshLayout(items, width, height, gap);
+  if (fresh.grew || previous.length === 0) return fresh.layout;
+  const scale = previousScale(items, previous);
+  if (scale === null || fresh.scale > scale + EPSILON) return fresh.layout;
+  const anchored = anchoredLayout(items, previous, scale, width, height, gap);
+  return anchored ? { bubbles: anchored, contentHeight: height } : fresh.layout;
+}
+
+function freshLayout(
+  items: readonly BubbleInput[],
+  width: number,
+  height: number,
+  gap: number,
+): { layout: BubbleLayout; scale: number; grew: boolean } {
   if (!(width > 0) || !(height > 0)) {
+    const contentHeight = Math.max(Number.isFinite(height) ? height : 0, 0);
+    return { layout: { bubbles: [], contentHeight }, scale: 1, grew: false };
+  }
+  if (items.length === 0) {
     return {
-      bubbles: [],
-      contentHeight: Math.max(Number.isFinite(height) ? height : 0, 0),
+      layout: { bubbles: [], contentHeight: height },
+      scale: 1,
+      grew: false,
     };
   }
-  if (items.length === 0) return { bubbles: [], contentHeight: height };
 
   let scale = 1;
   let bubbles: PlacedBubble[] | null = null;
@@ -186,7 +267,11 @@ export function layoutBubbles(
       contentHeight = Math.max(contentHeight, bottom + gap);
   }
   return {
-    bubbles: centered(placed, width, height, !grew),
-    contentHeight: grew ? contentHeight : height,
+    layout: {
+      bubbles: centered(placed, width, height, !grew),
+      contentHeight: grew ? contentHeight : height,
+    },
+    scale: grew ? MIN_SCALE : scale,
+    grew,
   };
 }

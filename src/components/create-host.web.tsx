@@ -1,17 +1,12 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { DeadlinePreset } from '@/goals/goals';
 import { layout, useTheme } from '@/theme/tokens';
 
 import { CARD_PADDING, CreateForm } from './create-form';
+import type { CreateHostProps } from './create-host-props';
 
-export function CreateHost({
-  onCreate,
-  emptyState,
-}: {
-  onCreate(text: string, preset: DeadlinePreset): void;
-  emptyState: boolean;
-}) {
+/** Web: the form sits in a card under the field; nothing flies. */
+export function CreateHost({ onCreate, emptyState }: CreateHostProps) {
   const theme = useTheme();
   return (
     <View style={styles.root}>
