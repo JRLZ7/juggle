@@ -23,6 +23,14 @@
   - Creating a goal lives in the bottom half of the screen. Build this layout first.
   - Keep the icons and minimalism of the first sketch.
 
+- Idea (2026-12-20), candidate for v2: a Juggle connector (MCP) plus a plugin with skills, so users plan goals with their own Claude or ChatGPT instead of an API key we'd pay for. A "concrete milestones" skill researches the field and writes back real milestones and obstacles (databases, skills to learn, experts to contact). Example: ML search over Calabi-Yau manifolds. Requires cloud save and sign-in first, since the AI can't reach on-device data.
+- Decided (2026-12-20): v2 = cloud save + the AI connector. Principles from the owner:
+  - Juggle is the day-to-day app (add updates, check progress); AI is a (re)evaluation tool, roughly once a month or when refining a goal.
+  - Keep AI interactions rare (once or twice per goal) and the switch to and from the AI as seamless as possible.
+  - Flow: user connects their AI once; a goal offers "Refine with AI"; a preset skill prompts the AI precisely; the AI returns the result into Juggle so the user continues there.
+  - Juggle keeps the visual advantage over a chat window.
+- Research follow-up (docs/research/goal-follow-through.md section 6): suggests a soft cap of about 3 active goals, the rest parked in a "someday" spot, and asking for the biggest obstacle when an idea becomes a goal. Conflicts with v1's 8/12 visible bubbles; revisit after the demo.
+
 ## Open
 
 - AI likely means a pay-per-use API key, not a Claude subscription. Confirm details.
