@@ -7,6 +7,7 @@ import {
   within,
 } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { getAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
 import HomeScreen from '@/app/index';
@@ -34,7 +35,12 @@ function goal(id: string, text: string, overrides: Partial<Goal> = {}): Goal {
 
 /** Renders home and gives the bubble field a size, as onLayout would. */
 async function renderHome(width = 900, height = 600) {
-  await render(<HomeScreen />);
+  // The app layout provides the gesture root the create sheet needs.
+  await render(
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <HomeScreen />
+    </GestureHandlerRootView>,
+  );
   const field = await screen.findByTestId('bubble-field');
   await fireEvent.layout(field, { x: 0, y: 0, width, height });
 }

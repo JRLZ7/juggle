@@ -16,6 +16,8 @@ export default function HomeScreen() {
   const { goals, ready, add } = useGoals();
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Center of the bubble area, where the iPhone create card flies on submit.
+  const [fieldCenterY, setFieldCenterY] = useState<number | undefined>();
   const limit =
     Platform.OS === 'web' ? VISIBLE_BUBBLES.web : VISIBLE_BUBBLES.native;
 
@@ -58,7 +60,13 @@ export default function HomeScreen() {
       <View style={styles.search}>
         <SearchBar value={query} onChange={setQuery} />
       </View>
-      <View style={styles.middle}>
+      <View
+        style={styles.middle}
+        onLayout={(event) => {
+          const { y, height } = event.nativeEvent.layout;
+          setFieldCenterY(y + height / 2);
+        }}
+      >
         <BubbleField
           goals={shown}
           query={query}
@@ -73,7 +81,11 @@ export default function HomeScreen() {
           onOpenMenu={onOpenMenu}
         />
       </View>
-      <CreateHost onCreate={onCreate} emptyState={goals.length === 0} />
+      <CreateHost
+        onCreate={onCreate}
+        emptyState={goals.length === 0}
+        flyTargetY={fieldCenterY}
+      />
     </View>
   );
 }
