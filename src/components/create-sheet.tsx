@@ -1,6 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   type LayoutChangeEvent,
   Modal,
@@ -43,6 +44,11 @@ const FADE_MS = 200;
 /** Size of the circle the card shrinks into, close to a new bubble. */
 const FLY_DIAMETER = 96;
 const CARD_RADIUS = 24;
+const HANDLE_HEIGHT = 56;
+/** Space between the card and the screen bottom (or the keyboard). */
+const CARD_GAP = 12;
+/** Share of the finger's travel the collapsed handle follows. */
+const HANDLE_FOLLOW = 0.35;
 const SPRING = { damping: 26, stiffness: 260, mass: 1 } as const;
 
 interface Rect {
@@ -68,6 +74,25 @@ export function CreateSheet({
   const reducedMotion = useReducedMotion();
   const [open, setOpen] = useState(emptyState);
   const [flying, setFlying] = useState<Rect | null>(null);
+  const [keyboardShown, setKeyboardShown] = useState(false);
+  // Read synchronously by submit and close, which can arrive before a render.
+  const flyingRef = useRef(false);
+
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const shown = Keyboard.addListener(
+      ios ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setKeyboardShown(true),
+    );
+    const hidden = Keyboard.addListener(
+      ios ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardShown(false),
+    );
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
 
   // Collapsed handle follows the finger while it is dragged up.
   const handleDrag = useSharedValue(0);
@@ -85,22 +110,26 @@ export function CreateSheet({
   const ghostRadius = useSharedValue(CARD_RADIUS);
   const ghostOpacity = useSharedValue(1);
 
-  const show = (fromDrag: number) => {
+  /** Opens the sheet; `lift` is how far the handle was dragged up (<= 0). */
+  const show = (lift: number) => {
     placed.current = false;
     cardOpacity.value = 1;
     // Where the card starts is decided once it is measured, see onCardLayout.
-    cardY.value = window.height + fromDrag;
+    cardY.value = window.height + lift;
     handleDrag.value = 0;
     setOpen(true);
   };
 
   const hide = () => {
+    flyingRef.current = false;
     setOpen(false);
     setFlying(null);
     handleDrag.value = 0;
   };
 
   const close = () => {
+    if (flyingRef.current) return;
+    Keyboard.dismiss();
     if (reducedMotion) {
       cardOpacity.value = withTiming(0, { duration: FADE_MS }, (done) => {
         'worklet';
@@ -108,9 +137,10 @@ export function CreateSheet({
       });
       return;
     }
+    // All the way off screen, wherever the keyboard left the card.
     cardY.value = withTiming(
-      cardHeight.value + insets.bottom,
-      { duration: 220, easing: Easing.in(Easing.quad) },
+      window.height,
+      { duration: 260, easing: Easing.in(Easing.quad) },
       (done) => {
         'worklet';
         if (done) scheduleOnRN(hide);
@@ -128,9 +158,11 @@ export function CreateSheet({
       cardY.value = 0;
       return;
     }
-    // Continue from where the swipe left off, or slide in from below.
-    const dragged = cardY.value - window.height;
-    cardY.value = Math.max(0, height + dragged);
+    // Start with the card's top where the lifted handle's top is, so a swipe
+    // hands over without a jump. The handle rests CARD_GAP higher than the
+    // card's bottom edge (home pads the handle by insets.bottom + 24).
+    const lift = cardY.value - window.height;
+    cardY.value = Math.max(0, height - HANDLE_HEIGHT - CARD_GAP + lift);
     cardY.value = withSpring(0, SPRING);
   };
 
@@ -140,6 +172,9 @@ export function CreateSheet({
   };
 
   const handleCreate = (text: string, preset: DeadlinePreset) => {
+    // A second submit during the fly-up would cancel the first one's timing.
+    if (flyingRef.current) return;
+    Keyboard.dismiss();
     const rect = cardRect.current;
     if (reducedMotion || !rect) {
       onCreate(text, preset);
@@ -154,6 +189,7 @@ export function CreateSheet({
     ghostRadius.value = CARD_RADIUS;
     ghostOpacity.value = 1;
     cardOpacity.value = 0;
+    flyingRef.current = true;
     setFlying(rect);
 
     const timing = { duration: FLY_MS, easing: Easing.inOut(Easing.cubic) };
@@ -179,7 +215,7 @@ export function CreateSheet({
     onUpdate: (event) => {
       'worklet';
       // Rubber band: the handle lifts a little, then resists.
-      handleDrag.value = Math.min(0, event.translationY) * 0.35;
+      handleDrag.value = Math.min(0, event.translationY) * HANDLE_FOLLOW;
     },
     onDeactivate: (event) => {
       'worklet';
@@ -188,7 +224,7 @@ export function CreateSheet({
         travel > ESTIMATED_CARD_HEIGHT * SWIPE_SHARE ||
         event.velocityY < -SWIPE_VELOCITY
       ) {
-        scheduleOnRN(show, Math.min(0, event.translationY));
+        scheduleOnRN(show, handleDrag.value);
       } else {
         handleDrag.value = withSpring(0, SPRING);
       }
@@ -197,6 +233,7 @@ export function CreateSheet({
 
   const cardPan = usePanGesture({
     testID: 'sheet-card-pan',
+    enabled: flying === null,
     activeOffsetY: 10,
     failOffsetX: [-20, 20],
     onUpdate: (event) => {
@@ -296,8 +333,14 @@ export function CreateSheet({
                   surface,
                   {
                     width: cardWidth,
-                    marginBottom: insets.bottom + 12,
+                    // KeyboardAvoidingView already lifts the card above the
+                    // keyboard, which covers the home indicator area.
+                    marginBottom: keyboardShown
+                      ? CARD_GAP
+                      : insets.bottom + CARD_GAP,
                   },
+                  // Touches pass through the hidden card during the fly-up.
+                  flying ? styles.inert : null,
                   cardStyle,
                 ]}
               >
@@ -312,14 +355,14 @@ export function CreateSheet({
                     What do you want to pursue?
                   </Text>
                 ) : null}
-                <CreateForm onCreate={handleCreate} />
+                <CreateForm onCreate={handleCreate} showLabel={!emptyState} />
               </Animated.View>
             </GestureDetector>
           </KeyboardAvoidingView>
           {flying ? (
             <Animated.View
-              pointerEvents="none"
-              style={[styles.ghost, surface, ghostStyle]}
+              testID="sheet-ghost"
+              style={[styles.ghost, styles.inert, surface, ghostStyle]}
             />
           ) : null}
         </GestureHandlerRootView>
@@ -335,7 +378,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   handle: {
-    height: 56,
+    height: HANDLE_HEIGHT,
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
@@ -379,6 +422,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: -0.3,
     textAlign: 'center',
+  },
+  inert: {
+    pointerEvents: 'none',
   },
   ghost: {
     position: 'absolute',

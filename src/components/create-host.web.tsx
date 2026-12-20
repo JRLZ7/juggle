@@ -29,7 +29,7 @@ export function CreateHost({
           { backgroundColor: theme.surface, borderColor: theme.border },
         ]}
       >
-        <CreateForm onCreate={onCreate} />
+        <CreateForm onCreate={onCreate} showLabel={!emptyState} />
       </View>
     </View>
   );

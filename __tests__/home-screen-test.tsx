@@ -16,7 +16,8 @@ import { localGoalStore } from '@/goals/storage';
 
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
-  // Reset by restoreMocks to return undefined, which reads as motion allowed.
+  // Jest 30's restoreMocks leaves plain jest.fn() mocks alone, so each test
+  // sets this in beforeEach.
   return { ...actual, __esModule: true, useReducedMotion: jest.fn() };
 });
 
@@ -75,6 +76,7 @@ function bubbleIds(): string[] {
 }
 
 beforeEach(async () => {
+  jest.mocked(useReducedMotion).mockReturnValue(false);
   await AsyncStorage.clear();
 });
 

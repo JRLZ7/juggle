@@ -30,8 +30,11 @@ export const CARD_PADDING = 16;
 
 export function CreateForm({
   onCreate,
+  showLabel = true,
 }: {
   onCreate(text: string, preset: DeadlinePreset): void;
+  /** Hide the small "New goal" label when a heading already titles the card. */
+  showLabel?: boolean;
 }) {
   const theme = useTheme();
   const [text, setText] = useState('');
@@ -41,6 +44,7 @@ export function CreateForm({
 
   const left = MAX_GOAL_LENGTH - text.length;
   const blank = text.trim().length === 0;
+  const showCounter = left <= COUNTER_FROM;
 
   const submit = () => {
     const result = validateGoalText(text);
@@ -60,16 +64,22 @@ export function CreateForm({
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <Text style={[styles.label, { color: theme.textSecondary }]}>
-          New goal
-        </Text>
-        {left <= COUNTER_FROM ? (
-          <Text style={[styles.counter, { color: theme.textMuted }]}>
-            {left} left
-          </Text>
-        ) : null}
-      </View>
+      {showLabel || showCounter ? (
+        <View style={styles.header}>
+          {showLabel ? (
+            <Text style={[styles.label, { color: theme.textSecondary }]}>
+              New goal
+            </Text>
+          ) : (
+            <View />
+          )}
+          {showCounter ? (
+            <Text style={[styles.counter, { color: theme.textMuted }]}>
+              {left} left
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       <View
         style={[
@@ -210,20 +220,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     marginTop: -4,
   },
+  // Sized so all four chips share one row on a 375 pt wide phone; narrower
+  // screens wrap.
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 6,
   },
   chip: {
-    height: 32,
-    paddingHorizontal: 14,
-    borderRadius: 16,
+    height: 36,
+    paddingHorizontal: 8,
+    borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
     justifyContent: 'center',
   },
   chipText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '500',
   },
 });
