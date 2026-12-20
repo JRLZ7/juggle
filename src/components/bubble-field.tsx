@@ -36,6 +36,12 @@ export function fieldScale(width: number, height: number): number {
 /** Keeps drifting bubbles and the selection ring inside the field. */
 const INSET = BUBBLE_OVERHANG + 1;
 
+/**
+ * Clear space between circles. Each side may drift and wear a ring, so two
+ * overhangs keep neighbours' circles and rings from ever touching.
+ */
+const BUBBLE_GAP = BUBBLE_OVERHANG * 2;
+
 export function BubbleField({
   goals,
   query,
@@ -71,6 +77,7 @@ export function BubbleField({
       })),
       width,
       height,
+      BUBBLE_GAP,
     );
     return {
       scale,

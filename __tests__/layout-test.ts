@@ -124,4 +124,64 @@ describe('layoutBubbles', () => {
     }
     expect(Number.isFinite(contentHeight)).toBe(true);
   });
+
+  it('keeps the requested gap between every pair of circles', () => {
+    const gap = 26;
+    for (const count of [2, 6, 12]) {
+      const { bubbles } = layoutBubbles(items(count, 100), 360, 480, gap);
+      for (let i = 0; i < bubbles.length; i++) {
+        for (let j = i + 1; j < bubbles.length; j++) {
+          const a = bubbles[i] as PlacedBubble;
+          const b = bubbles[j] as PlacedBubble;
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(
+            (a.diameter + b.diameter) / 2 + gap - 1e-6,
+          );
+        }
+      }
+    }
+  });
+
+  it('keeps a wide gap for 25 bubbles while they grow downward', () => {
+    const gap = 26;
+    const { bubbles } = layoutBubbles(items(25, 110), 360, 420, gap);
+    expect(bubbles).toHaveLength(25);
+    for (let i = 0; i < bubbles.length; i++) {
+      for (let j = i + 1; j < bubbles.length; j++) {
+        const a = bubbles[i] as PlacedBubble;
+        const b = bubbles[j] as PlacedBubble;
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(
+          (a.diameter + b.diameter) / 2 + gap - 1e-6,
+        );
+      }
+    }
+  });
+
+  it('centers the group sideways and up and down when it fits', () => {
+    const { bubbles } = layoutBubbles(
+      [
+        { id: 'a', diameter: 128 },
+        { id: 'b', diameter: 84 },
+      ],
+      393,
+      500,
+      26,
+    );
+    const left = Math.min(...bubbles.map((b) => b.x - b.diameter / 2));
+    const right = Math.max(...bubbles.map((b) => b.x + b.diameter / 2));
+    const top = Math.min(...bubbles.map((b) => b.y - b.diameter / 2));
+    const bottom = Math.max(...bubbles.map((b) => b.y + b.diameter / 2));
+    expect((left + right) / 2).toBeCloseTo(393 / 2, 6);
+    expect((top + bottom) / 2).toBeCloseTo(250, 6);
+  });
+
+  it('centers sideways when the content grows past the field height', () => {
+    const { bubbles } = layoutBubbles(items(25, 110), 360, 420, 26);
+    const left = Math.min(...bubbles.map((b) => b.x - b.diameter / 2));
+    const right = Math.max(...bubbles.map((b) => b.x + b.diameter / 2));
+    expect((left + right) / 2).toBeCloseTo(180, 6);
+    for (const b of bubbles) {
+      expect(b.x - b.diameter / 2).toBeGreaterThanOrEqual(-1e-6);
+      expect(b.x + b.diameter / 2).toBeLessThanOrEqual(360 + 1e-6);
+    }
+  });
 });
