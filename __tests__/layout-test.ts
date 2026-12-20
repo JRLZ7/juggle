@@ -1,0 +1,115 @@
+import {
+  type BubbleInput,
+  layoutBubbles,
+  type PlacedBubble,
+} from '@/bubbles/layout';
+
+const GAP = 12;
+
+function items(count: number, diameter: number): BubbleInput[] {
+  return Array.from({ length: count }, (_, i) => ({ id: `b${i}`, diameter }));
+}
+
+function expectNoOverlap(bubbles: PlacedBubble[]) {
+  for (let i = 0; i < bubbles.length; i++) {
+    for (let j = i + 1; j < bubbles.length; j++) {
+      const a = bubbles[i] as PlacedBubble;
+      const b = bubbles[j] as PlacedBubble;
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      expect(distance).toBeGreaterThanOrEqual(
+        (a.diameter + b.diameter) / 2 + GAP - 1e-6,
+      );
+    }
+  }
+}
+
+describe('layoutBubbles', () => {
+  it('returns no bubbles and the field height for empty input', () => {
+    expect(layoutBubbles([], 680, 290)).toEqual({
+      bubbles: [],
+      contentHeight: 290,
+    });
+  });
+
+  it('places a single bubble at the field center', () => {
+    const { bubbles } = layoutBubbles(items(1, 100), 400, 300);
+    expect(bubbles).toEqual([{ id: 'b0', x: 200, y: 150, diameter: 100 }]);
+  });
+
+  it('lays out 6 bubbles in 680x290 without overlap, fully inside', () => {
+    const { bubbles, contentHeight } = layoutBubbles(items(6, 110), 680, 290);
+    expect(bubbles).toHaveLength(6);
+    expectNoOverlap(bubbles);
+    for (const b of bubbles) {
+      const r = b.diameter / 2;
+      expect(b.x).toBeGreaterThanOrEqual(r);
+      expect(b.x).toBeLessThanOrEqual(680 - r);
+      expect(b.y).toBeGreaterThanOrEqual(r);
+      expect(b.y).toBeLessThanOrEqual(290 - r);
+    }
+    expect(contentHeight).toBe(290);
+  });
+
+  it('gives identical output for identical calls', () => {
+    const input = items(12, 90);
+    expect(layoutBubbles(input, 360, 420)).toEqual(
+      layoutBubbles(input, 360, 420),
+    );
+  });
+
+  it('keeps 25 bubbles apart, at least 0.6 scale, and grows downward', () => {
+    const { bubbles, contentHeight } = layoutBubbles(items(25, 110), 360, 420);
+    expect(bubbles).toHaveLength(25);
+    expectNoOverlap(bubbles);
+    for (const b of bubbles) {
+      expect(b.diameter).toBeGreaterThanOrEqual(66 - 1e-6);
+      expect(b.x - b.diameter / 2).toBeGreaterThanOrEqual(-1e-6);
+      expect(b.x + b.diameter / 2).toBeLessThanOrEqual(360 + 1e-6);
+      expect(b.y - b.diameter / 2).toBeGreaterThanOrEqual(-1e-6);
+      expect(Number.isFinite(b.y)).toBe(true);
+    }
+    expect(contentHeight).toBeGreaterThanOrEqual(420);
+    for (const b of bubbles) {
+      expect(contentHeight).toBeGreaterThanOrEqual(b.y + b.diameter / 2);
+    }
+  });
+
+  it('preserves input order and ids', () => {
+    const input = items(5, 80);
+    const { bubbles } = layoutBubbles(input, 400, 400);
+    expect(bubbles.map((b) => b.id)).toEqual(input.map((i) => i.id));
+  });
+
+  it('lays out 25 bubbles quickly', () => {
+    const start = performance.now();
+    layoutBubbles(items(25, 110), 360, 420);
+    expect(performance.now() - start).toBeLessThan(50);
+  });
+
+  it('returns nothing for a field with no width or height', () => {
+    const input = items(3, 80);
+    expect(layoutBubbles(input, 0, 300)).toEqual({
+      bubbles: [],
+      contentHeight: 300,
+    });
+    expect(layoutBubbles(input, 300, 0)).toEqual({
+      bubbles: [],
+      contentHeight: 0,
+    });
+    expect(layoutBubbles(input, -5, -10)).toEqual({
+      bubbles: [],
+      contentHeight: 0,
+    });
+  });
+
+  it('terminates with finite values for bubbles wider than the field', () => {
+    const { bubbles, contentHeight } = layoutBubbles(items(3, 500), 100, 100);
+    expect(bubbles).toHaveLength(3);
+    for (const b of bubbles) {
+      expect(Number.isFinite(b.x)).toBe(true);
+      expect(Number.isFinite(b.y)).toBe(true);
+      expect(Number.isFinite(b.diameter)).toBe(true);
+    }
+    expect(Number.isFinite(contentHeight)).toBe(true);
+  });
+});
