@@ -94,6 +94,25 @@ function tryLayout(
   return placed;
 }
 
+/**
+ * Cheap impossibility check: bubbles padded by half the gap are disjoint and
+ * sit inside the field grown by half the gap on each side, so their total area
+ * can never exceed that rectangle's. Skips scales that cannot fit.
+ */
+function roomFor(
+  items: readonly BubbleInput[],
+  scale: number,
+  width: number,
+  height: number,
+): boolean {
+  let area = 0;
+  for (const item of items) {
+    const r = (item.diameter * scale) / 2 + GAP / 2;
+    area += Math.PI * r * r;
+  }
+  return area <= (width + GAP) * (height + GAP);
+}
+
 export function layoutBubbles(
   items: readonly BubbleInput[],
   width: number,
@@ -110,6 +129,10 @@ export function layoutBubbles(
   let scale = 1;
   let bubbles: PlacedBubble[] | null = null;
   while (scale > MIN_SCALE + EPSILON) {
+    if (!roomFor(items, scale, width, height)) {
+      scale *= SCALE_STEP;
+      continue;
+    }
     bubbles = tryLayout(items, scale, width, height, false);
     if (bubbles) break;
     scale *= SCALE_STEP;
