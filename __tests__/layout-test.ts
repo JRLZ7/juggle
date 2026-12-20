@@ -50,6 +50,18 @@ describe('layoutBubbles', () => {
     expect(contentHeight).toBe(290);
   });
 
+  it('keeps 6 mixed bubbles at full size in a narrow phone field', () => {
+    const input = [128, 112, 123, 84, 84, 100].map((diameter, i) => ({
+      id: `b${i}`,
+      diameter,
+    }));
+    const { bubbles } = layoutBubbles(input, 305, 450);
+    expect(bubbles.map((b) => b.diameter)).toEqual(
+      input.map((i) => i.diameter),
+    );
+    expectNoOverlap(bubbles);
+  });
+
   it('gives identical output for identical calls', () => {
     const input = items(12, 90);
     expect(layoutBubbles(input, 360, 420)).toEqual(

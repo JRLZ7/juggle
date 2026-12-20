@@ -40,8 +40,10 @@ function fitsAround(
 }
 
 /**
- * Walks a golden-angle spiral from the field center and returns the first
- * center that keeps the bubble in the field and clear of placed bubbles.
+ * Walks a golden-angle (Vogel) spiral from the field center, with candidates
+ * spread evenly by area (radius grows with the square root of the step), and
+ * returns the first center that keeps the bubble in the field and clear of
+ * placed bubbles.
  * With `growDown`, centers below the field's bottom edge are allowed.
  */
 function findSpot(
@@ -55,7 +57,7 @@ function findSpot(
   const cy = height / 2;
   const diagonal = Math.hypot(width, height);
   for (let k = 0; k < MAX_CANDIDATES; k++) {
-    const radius = k * RADIUS_STEP;
+    const radius = RADIUS_STEP * Math.sqrt(k);
     if (!growDown && radius > diagonal) return null;
     const angle = k * ANGLE_STEP;
     const x = cx + radius * Math.cos(angle);
