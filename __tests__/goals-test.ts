@@ -225,7 +225,7 @@ describe('goalTextError', () => {
   it('words the two rejection reasons', () => {
     expect(goalTextError('empty')).toBe('Type a goal first');
     expect(goalTextError('too-long')).toBe(
-      `Keep it under ${MAX_GOAL_LENGTH} characters`,
+      `Keep it to ${MAX_GOAL_LENGTH} characters or fewer`,
     );
   });
 });

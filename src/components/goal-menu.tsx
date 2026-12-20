@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -99,7 +100,13 @@ function MenuCard({
   };
 
   return (
-    <View style={styles.overlay}>
+    // Lifts the card above the keyboard while renaming, so Save stays in view
+    // on small iPhones.
+    <KeyboardAvoidingView
+      testID="goal-menu-overlay"
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={styles.overlay}
+    >
       <Pressable
         testID="goal-menu-backdrop"
         accessibilityLabel="Close menu"
@@ -107,6 +114,7 @@ function MenuCard({
         style={[StyleSheet.absoluteFill, styles.backdrop]}
       />
       <View
+        testID="goal-menu-card"
         style={[
           styles.card,
           { backgroundColor: theme.surface, borderColor: theme.border },
@@ -199,7 +207,7 @@ function MenuCard({
           </View>
         ) : null}
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

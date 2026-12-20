@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Keyboard, StyleSheet } from 'react-native';
 
 import { GoalMenu, menuTriggerProps } from '@/components/goal-menu';
 import type { Goal } from '@/goals/goals';
@@ -37,6 +38,34 @@ describe('GoalMenu', () => {
       />,
     );
     expect(screen.queryByTestId('goal-menu-rename')).toBeNull();
+  });
+
+  it('keeps the rename card above the iPhone keyboard', async () => {
+    const handlers = new Map<string, ((event: unknown) => unknown)[]>();
+    jest.spyOn(Keyboard, 'addListener').mockImplementation(((
+      name: string,
+      handler: (event: unknown) => unknown,
+    ) => {
+      handlers.set(name, [...(handlers.get(name) ?? []), handler]);
+      return { remove: jest.fn() };
+    }) as unknown as typeof Keyboard.addListener);
+    await renderMenu();
+    await fireEvent.press(screen.getByTestId('goal-menu-rename'));
+    expect(screen.getByTestId('rename-input').props.autoFocus).toBe(true);
+    // A 667 pt iPhone with its 216 pt keyboard up.
+    const overlay = screen.getByTestId('goal-menu-overlay');
+    await fireEvent.layout(overlay, { x: 0, y: 0, width: 375, height: 667 });
+    await act(async () => {
+      for (const handler of handlers.get('keyboardWillShow') ?? []) {
+        await handler({
+          endCoordinates: { screenX: 0, screenY: 451, width: 375, height: 216 },
+        });
+      }
+    });
+    const style = StyleSheet.flatten(
+      screen.getByTestId('goal-menu-overlay').props.style,
+    ) as { paddingBottom?: number };
+    expect(style.paddingBottom).toBe(216);
   });
 
   it('shows the goal text with rename and delete actions', async () => {

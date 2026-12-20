@@ -74,7 +74,7 @@ export function validateGoalText(
 export function goalTextError(reason: 'empty' | 'too-long'): string {
   return reason === 'empty'
     ? 'Type a goal first'
-    : `Keep it under ${MAX_GOAL_LENGTH} characters`;
+    : `Keep it to ${MAX_GOAL_LENGTH} characters or fewer`;
 }
 
 function addMonthsClamped(date: Date, months: number): Date {
