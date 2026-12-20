@@ -23,15 +23,24 @@ export function useGoals(store: GoalStore = localGoalStore): {
   const latest = useRef<Goal[]>([]);
   // Serializes saves so an older write never lands after a newer one.
   const saving = useRef<Promise<void>>(Promise.resolve());
+  // Mutations before the initial load would overwrite stored goals.
+  const loaded = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
-    store.load().then((loaded) => {
-      if (cancelled) return;
-      latest.current = loaded;
-      setGoals(loaded);
-      setReady(true);
-    });
+    store
+      .load()
+      .catch((error: unknown) => {
+        console.warn('Could not load goals', error);
+        return [] as Goal[];
+      })
+      .then((initial) => {
+        if (cancelled) return;
+        latest.current = initial;
+        loaded.current = true;
+        setGoals(initial);
+        setReady(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -42,14 +51,21 @@ export function useGoals(store: GoalStore = localGoalStore): {
       latest.current = next;
       setGoals(next);
       saving.current = saving.current
-        .catch(() => undefined)
-        .then(() => store.save(next));
+        .then(() => store.save(next))
+        .catch((error: unknown) => {
+          console.warn('Could not save goals', error);
+        });
     },
     [store],
   );
 
+  const assertLoaded = useCallback(() => {
+    if (!loaded.current) throw new Error('Goals are still loading');
+  }, []);
+
   const add = useCallback(
     (text: string, preset: DeadlinePreset): Goal => {
+      assertLoaded();
       const goal = createGoal(
         text,
         preset,
@@ -60,17 +76,23 @@ export function useGoals(store: GoalStore = localGoalStore): {
       commit([...latest.current, goal]);
       return goal;
     },
-    [commit],
+    [assertLoaded, commit],
   );
 
   const rename = useCallback(
-    (id: string, text: string) => commit(renameGoal(latest.current, id, text)),
-    [commit],
+    (id: string, text: string) => {
+      assertLoaded();
+      commit(renameGoal(latest.current, id, text));
+    },
+    [assertLoaded, commit],
   );
 
   const remove = useCallback(
-    (id: string) => commit(deleteGoal(latest.current, id)),
-    [commit],
+    (id: string) => {
+      assertLoaded();
+      commit(deleteGoal(latest.current, id));
+    },
+    [assertLoaded, commit],
   );
 
   return { goals, ready, add, rename, remove };

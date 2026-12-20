@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
-import { localGoalStore } from '@/goals/storage';
+import type { Goal } from '@/goals/goals';
+import { type GoalStore, localGoalStore } from '@/goals/storage';
 import { useGoals } from '@/goals/use-goals';
 
 beforeEach(async () => {
@@ -63,5 +64,72 @@ describe('useGoals', () => {
       'One',
       'Two',
     ]);
+  });
+
+  it('throws on mutations before ready and keeps stored goals intact', async () => {
+    const stored: Goal = {
+      id: 's',
+      text: 'Stored',
+      createdAt: '2026-06-15T12:00:00.000Z',
+      deadline: null,
+      tint: 'purple',
+    };
+    let resolveLoad: (goals: Goal[]) => void = () => undefined;
+    const save = jest.fn(async () => undefined);
+    const store: GoalStore = {
+      load: () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        }),
+      save,
+    };
+    const { result } = await renderHook(() => useGoals(store));
+    expect(result.current.ready).toBe(false);
+    expect(() => result.current.add('X', 'none')).toThrow(
+      'Goals are still loading',
+    );
+    expect(() => result.current.rename('s', 'Y')).toThrow(
+      'Goals are still loading',
+    );
+    expect(() => result.current.remove('s')).toThrow('Goals are still loading');
+    await act(async () => {
+      resolveLoad([stored]);
+    });
+    expect(result.current.goals).toEqual([stored]);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('becomes ready with an empty list when load rejects', async () => {
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    const store: GoalStore = {
+      load: () => Promise.reject(new Error('boom')),
+      save: async () => undefined,
+    };
+    const { result } = await renderHook(() => useGoals(store));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.goals).toEqual([]);
+    warn.mockRestore();
+  });
+
+  it('keeps working after a failed save', async () => {
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    const save = jest
+      .fn<Promise<void>, [readonly Goal[]]>()
+      .mockRejectedValueOnce(new Error('disk full'))
+      .mockResolvedValue(undefined);
+    const store: GoalStore = { load: async () => [], save };
+    const { result } = await renderHook(() => useGoals(store));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    await act(async () => {
+      result.current.add('One', 'none');
+      result.current.add('Two', 'none');
+    });
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
