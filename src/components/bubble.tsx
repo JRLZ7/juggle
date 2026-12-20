@@ -24,7 +24,8 @@ const RING_OFFSET = 4;
 
 const FONT_SIZE = 13;
 const MIN_FONT_SIZE = 11;
-/** Bubbles at least this wide use the full font size. */
+const MAX_FONT_SIZE = 17;
+/** Bubbles at least this wide (before field scaling) use the full font size. */
 const FULL_FONT_DIAMETER = 80;
 /** Share of the diameter the label may use, so short words stay whole. */
 const TEXT_WIDTH_RATIO = 0.84;
@@ -41,6 +42,7 @@ export function Bubble({
   matches,
   selected,
   overdue,
+  textScale = 1,
   onSelect,
   onOpenMenu,
 }: {
@@ -52,16 +54,20 @@ export function Bubble({
   matches: boolean;
   selected: boolean;
   overdue: boolean;
+  /** The field's bubble scale; the label grows along with it. */
+  textScale?: number;
   onSelect(id: string): void;
   onOpenMenu(id: string): void;
 }) {
   const theme = useTheme();
   const tint = theme.tints[goal.tint];
   const reducedMotion = useReducedMotion();
-  // Bubbles scaled down to fit many goals get slightly smaller text.
+  // Text grows with the field scale, and bubbles shrunk to fit many goals
+  // get slightly smaller text.
+  const shrink = Math.min(1, diameter / (FULL_FONT_DIAMETER * textScale));
   const fontSize = Math.max(
     MIN_FONT_SIZE,
-    Math.min(FONT_SIZE, (FONT_SIZE * diameter) / FULL_FONT_DIAMETER),
+    Math.min(MAX_FONT_SIZE, FONT_SIZE * textScale * shrink),
   );
   const drift = useSharedValue(0);
   const opacity = useSharedValue(matches ? 1 : FADED_OPACITY);

@@ -53,6 +53,7 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "restoreMocks": true,
     "resolver": "react-native-reanimated/jest/resolver",
     "setupFilesAfterEnv": [
       "<rootDir>/jest.setup.ts"

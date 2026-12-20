@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { type Goal, isOverdue } from '@/goals/goals';
@@ -27,7 +27,12 @@ export function MoreGoals({
 }) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
-  if (goals.length === 0) return null;
+  const none = goals.length === 0;
+  // Start closed the next time hidden goals appear.
+  useEffect(() => {
+    if (none) setOpen(false);
+  }, [none]);
+  if (none) return null;
   const now = new Date();
 
   return (

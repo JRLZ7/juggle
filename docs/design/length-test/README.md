@@ -1,5 +1,7 @@
 # Goal name length test
 
+Owner picked 30 characters (2026-12-20).
+
 Seven goals with realistic names at 20, 30, 40, 50, 60 and 80 characters, plus one
 40-character single word, shown at the smallest bubble size (no close deadline, 80 px)
 and the largest (overdue, 128 px). Taken on web at 1280x800 and at phone width 375x812.

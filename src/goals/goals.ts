@@ -19,7 +19,7 @@ export interface Goal {
   tint: TintName;
 }
 
-export const MAX_GOAL_LENGTH = 60;
+export const MAX_GOAL_LENGTH = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NO_DEADLINE_DIAMETER = 84;

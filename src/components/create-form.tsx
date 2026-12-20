@@ -3,7 +3,6 @@ import { useState } from 'react';
 import {
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -128,12 +127,7 @@ export function CreateForm({
         </Text>
       ) : null}
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipsScroll}
-        contentContainerStyle={styles.chips}
-      >
+      <View style={styles.chips}>
         {CHIPS.map((chip) => {
           const active = chip.preset === preset;
           return (
@@ -165,7 +159,7 @@ export function CreateForm({
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -216,14 +210,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     marginTop: -4,
   },
-  // Bleeds to the card edge so chips that do not fit scroll under it.
-  chipsScroll: {
-    marginHorizontal: -CARD_PADDING,
-    flexGrow: 0,
-  },
   chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
-    paddingHorizontal: CARD_PADDING,
   },
   chip: {
     height: 32,

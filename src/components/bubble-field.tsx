@@ -19,6 +19,20 @@ import { BUBBLE_OVERHANG, Bubble } from './bubble';
 /** How many of the most relevant goals float as bubbles. */
 export const VISIBLE_BUBBLES = { native: 8, web: 12 } as const;
 
+/** Fields up to this size (square root of the area) show bubbles at base size. */
+const BASE_FIELD_SIZE = 400;
+const MAX_FIELD_SCALE = 1.6;
+
+/**
+ * How much to enlarge bubbles so a roomy field (desktop) is used calmly.
+ * Phone-sized fields stay at 1; layoutBubbles still shrinks them if crowded.
+ */
+export function fieldScale(width: number, height: number): number {
+  if (!(width > 0) || !(height > 0)) return 1;
+  const size = Math.sqrt(width * height);
+  return Math.min(MAX_FIELD_SCALE, Math.max(1, size / BASE_FIELD_SIZE));
+}
+
 /** Keeps drifting bubbles and the selection ring inside the field. */
 const INSET = BUBBLE_OVERHANG + 1;
 
@@ -47,15 +61,19 @@ export function BubbleField({
   const placed = useMemo(() => {
     const now = new Date();
     const byId = new Map(goals.map((goal) => [goal.id, goal]));
+    const width = size.width - INSET * 2;
+    const height = size.height - INSET * 2;
+    const scale = fieldScale(width, height);
     const { bubbles, contentHeight } = layoutBubbles(
       goals.map((goal) => ({
         id: goal.id,
-        diameter: bubbleDiameter(goal, now),
+        diameter: bubbleDiameter(goal, now) * scale,
       })),
-      size.width - INSET * 2,
-      size.height - INSET * 2,
+      width,
+      height,
     );
     return {
+      scale,
       contentHeight: contentHeight + INSET * 2,
       bubbles: bubbles.flatMap((bubble) => {
         const goal = byId.get(bubble.id);
@@ -87,6 +105,7 @@ export function BubbleField({
             matches={matchesQuery(bubble.goal, query)}
             selected={bubble.id === selectedId}
             overdue={bubble.overdue}
+            textScale={placed.scale}
             onSelect={onSelect}
             onOpenMenu={onOpenMenu}
           />
