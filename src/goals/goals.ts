@@ -70,6 +70,10 @@ export interface Goal {
   notes?: string;
   /** Plan chips the person tapped away, by chip key. */
   hiddenChips?: string[];
+  /** Focused: always first in priority, at the center of the field. */
+  pinned?: boolean;
+  /** The deadline that passed and was already shown as missed, ISO. */
+  missedDeadline?: string;
 }
 
 /** The editable details of a goal. */

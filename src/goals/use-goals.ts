@@ -10,6 +10,7 @@ import {
   renameGoal,
   updateGoal,
 } from './goals';
+import { markMissed, setFocus } from './priority';
 import { type GoalStore, localGoalStore } from './storage';
 
 export function useGoals(store: GoalStore = localGoalStore): {
@@ -19,6 +20,8 @@ export function useGoals(store: GoalStore = localGoalStore): {
   rename(id: string, text: string): void;
   remove(id: string): void;
   update(id: string, patch: GoalDetails): void;
+  focus(id: string, on: boolean): void;
+  missed(ids: string[]): void;
 } {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [ready, setReady] = useState(false);
@@ -106,5 +109,21 @@ export function useGoals(store: GoalStore = localGoalStore): {
     [assertLoaded, commit],
   );
 
-  return { goals, ready, add, rename, remove, update };
+  const focus = useCallback(
+    (id: string, on: boolean) => {
+      assertLoaded();
+      commit(setFocus(latest.current, id, on));
+    },
+    [assertLoaded, commit],
+  );
+
+  const missed = useCallback(
+    (ids: string[]) => {
+      assertLoaded();
+      commit(markMissed(latest.current, ids));
+    },
+    [assertLoaded, commit],
+  );
+
+  return { goals, ready, add, rename, remove, update, focus, missed };
 }

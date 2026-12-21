@@ -9,7 +9,9 @@ test.beforeEach(async ({ page }) => {
 async function createGoal(page: Page, text: string) {
   await page.getByTestId('create-input').fill(text);
   await page.getByTestId('create-submit').click();
-  await expect(page.getByRole('button', { name: text })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: text, exact: true }),
+  ).toBeVisible();
 }
 
 function opacityOf(bubble: Locator) {
@@ -27,8 +29,14 @@ test('creates goals, fades non-matches in search and keeps them after reload', a
   await createGoal(page, 'Run a half marathon');
 
   await page.getByPlaceholder('Search your goals').fill('cuda');
-  const cuda = page.getByRole('button', { name: 'Learn CUDA basics' });
-  const marathon = page.getByRole('button', { name: 'Run a half marathon' });
+  const cuda = page.getByRole('button', {
+    name: 'Learn CUDA basics',
+    exact: true,
+  });
+  const marathon = page.getByRole('button', {
+    name: 'Run a half marathon',
+    exact: true,
+  });
   await expect.poll(() => opacityOf(marathon)).toBeLessThan(0.2);
   await expect.poll(() => opacityOf(cuda)).toBe(1);
 
@@ -44,20 +52,20 @@ test('deletes a goal from its right-click menu and it stays gone after reload', 
   await createGoal(page, 'Run a half marathon');
 
   await page
-    .getByRole('button', { name: 'Learn CUDA basics' })
+    .getByRole('button', { name: 'Learn CUDA basics', exact: true })
     .click({ button: 'right', force: true });
   await page.getByTestId('goal-menu-delete').click();
   await page.getByTestId('confirm-delete').click();
   await expect(
-    page.getByRole('button', { name: 'Learn CUDA basics' }),
+    page.getByRole('button', { name: 'Learn CUDA basics', exact: true }),
   ).toHaveCount(0);
 
   await page.reload();
   await expect(
-    page.getByRole('button', { name: 'Run a half marathon' }),
+    page.getByRole('button', { name: 'Run a half marathon', exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: 'Learn CUDA basics' }),
+    page.getByRole('button', { name: 'Learn CUDA basics', exact: true }),
   ).toHaveCount(0);
 });
 
@@ -67,7 +75,10 @@ test('right-click opens the menu on a faded bubble during a search', async ({
   await createGoal(page, 'Learn CUDA basics');
   await createGoal(page, 'Run a half marathon');
   await page.getByPlaceholder('Search your goals').fill('cuda');
-  const marathon = page.getByRole('button', { name: 'Run a half marathon' });
+  const marathon = page.getByRole('button', {
+    name: 'Run a half marathon',
+    exact: true,
+  });
   await expect.poll(() => opacityOf(marathon)).toBeLessThan(0.2);
 
   await marathon.click({ button: 'right', force: true });
@@ -80,7 +91,7 @@ test('right-click opens the goal menu, then renames and deletes', async ({
   await page.goto('/');
   await page.getByTestId('create-input').fill('Learn CUDA');
   await page.getByTestId('create-submit').click();
-  const bubble = page.getByRole('button', { name: 'Learn CUDA' });
+  const bubble = page.getByRole('button', { name: 'Learn CUDA', exact: true });
   await expect(bubble).toBeVisible();
 
   await bubble.click({ button: 'right', force: true });
@@ -89,7 +100,10 @@ test('right-click opens the goal menu, then renames and deletes', async ({
   await page.getByTestId('goal-menu-rename').click();
   await page.getByTestId('rename-input').fill('Learn CUDA deeply');
   await page.getByTestId('rename-save').click();
-  const renamed = page.getByRole('button', { name: 'Learn CUDA deeply' });
+  const renamed = page.getByRole('button', {
+    name: 'Learn CUDA deeply',
+    exact: true,
+  });
   await expect(renamed).toBeVisible();
 
   await renamed.click({ button: 'right', force: true });
@@ -103,7 +117,7 @@ test('Escape closes the goal menu', async ({ page }) => {
   await page.getByTestId('create-input').fill('Read more');
   await page.getByTestId('create-submit').click();
   await page
-    .getByRole('button', { name: 'Read more' })
+    .getByRole('button', { name: 'Read more', exact: true })
     .click({ button: 'right', force: true });
   // The dialog role appears once the menu is ready for keys.
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -111,45 +125,115 @@ test('Escape closes the goal menu', async ({ page }) => {
   await expect(page.getByTestId('goal-menu-rename')).toHaveCount(0);
 });
 
-/** Where a bubble's wrapper sits, ignoring its drift (a transform). */
-function spotOf(page: Page, name: string) {
-  return page.getByRole('button', { name }).evaluate((el) => {
-    const style = (el.parentElement as HTMLElement).style;
-    return `${style.left} ${style.top}`;
-  });
-}
-
-test('creating a goal leaves the other bubbles where they were', async ({
+test('a goal with the soonest deadline lands in the center', async ({
   page,
 }) => {
-  const names = ['Learn CUDA basics', 'Run a half marathon', 'Read more'];
-  for (const name of names) await createGoal(page, name);
-  // Let any glide from the last create settle.
-  await page.waitForTimeout(600);
-  const before = await Promise.all(names.map((name) => spotOf(page, name)));
-
-  await createGoal(page, 'Call grandma');
-  await page.waitForTimeout(600);
-  const after = await Promise.all(names.map((name) => spotOf(page, name)));
-  expect(after).toEqual(before);
+  for (const name of ['Learn CUDA basics', 'Read more', 'Call grandma']) {
+    await createGoal(page, name);
+  }
+  await page.getByTestId('chip-1w').click();
+  await createGoal(page, 'Ship the site');
+  await page.waitForTimeout(900);
+  const field = await page.getByTestId('bubble-field').boundingBox();
+  const bubble = await page
+    .getByRole('button', { name: 'Ship the site', exact: true })
+    .boundingBox();
+  if (!field || !bubble) throw new Error('Missing boxes');
+  expect(
+    Math.abs(bubble.x + bubble.width / 2 - (field.x + field.width / 2)),
+  ).toBeLessThan(2);
+  expect(
+    Math.abs(bubble.y + bubble.height / 2 - (field.y + field.height / 2)),
+  ).toBeLessThan(2);
 });
 
-test('clicking empty field space clears the selection', async ({ page }) => {
-  await createGoal(page, 'Learn CUDA basics');
-  const bubble = page.getByRole('button', { name: 'Learn CUDA basics' });
-  // The selection ring sits next to the bubble's button.
-  const ring = page.locator('[data-testid^="ring-"]');
-  // Drifting bubbles never hold still, so skip the stability wait.
-  // Tapping opens the details card and selects the goal; the ring stays
-  // after the card closes.
-  await bubble.click({ force: true });
-  await page.getByTestId('details-close').click();
-  await expect(page.getByTestId('details-card')).toHaveCount(0);
-  await expect(ring).toHaveCount(1);
+test('the wheel pans the field and the recenter button brings it back', async ({
+  page,
+}) => {
+  for (const name of ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']) {
+    await createGoal(page, name);
+  }
   const field = await page.getByTestId('bubble-field').boundingBox();
   if (!field) throw new Error('No bubble field');
-  await page.mouse.click(field.x + 8, field.y + 8);
-  await expect(ring).toHaveCount(0);
+  const centerOf = async (name: string) => {
+    const box = await page
+      .getByRole('button', { name, exact: true })
+      .boundingBox();
+    if (!box) throw new Error(`No bubble ${name}`);
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  await page.waitForTimeout(700);
+  const before = await centerOf('One');
+  await page.mouse.move(field.x + 10, field.y + 10);
+  await page.mouse.wheel(120, 0);
+  await page.waitForTimeout(700);
+  const panned = await centerOf('One');
+  expect(panned.x).toBeLessThan(before.x - 40);
+  await page.getByTestId('field-recenter').click();
+  await page.waitForTimeout(900);
+  const back = await centerOf('One');
+  expect(Math.abs(back.x - before.x)).toBeLessThan(2);
+});
+
+test('finishing a task on the taskboard moves the step to history', async ({
+  page,
+}) => {
+  const now = Date.now();
+  await page.evaluate((created) => {
+    window.localStorage.setItem(
+      'juggle.goals.v1',
+      JSON.stringify([
+        {
+          id: 'g1',
+          text: 'Ship the site',
+          createdAt: created,
+          deadline: null,
+          tint: 'teal',
+          steps: [
+            { id: 's1', text: 'Write the intro', createdAt: created, order: 0 },
+            { id: 's2', text: 'Pick a domain', createdAt: created, order: 1 },
+          ],
+        },
+      ]),
+    );
+  }, new Date(now).toISOString());
+  await page.reload();
+  const row = page.getByTestId('task-g1');
+  await expect(row).toContainText('Write the intro');
+  await page.getByTestId('task-finish-g1').click();
+  await expect(row).toContainText('Pick a domain');
+  const saved = await page.evaluate(() =>
+    JSON.parse(window.localStorage.getItem('juggle.goals.v1') ?? '[]'),
+  );
+  expect(saved[0].history[0].text).toBe('Write the intro');
+});
+
+test('a missed deadline shows a calm notice once', async ({ page }) => {
+  const past = new Date(Date.now() - 60_000).toISOString();
+  await page.evaluate((deadline) => {
+    window.localStorage.setItem(
+      'juggle.goals.v1',
+      JSON.stringify([
+        {
+          id: 'late',
+          text: 'File taxes',
+          createdAt: deadline,
+          deadline,
+          tint: 'coral',
+        },
+      ]),
+    );
+  }, past);
+  await page.reload();
+  const notice = page.getByTestId('missed-card');
+  await expect(notice).toContainText(
+    'This deadline passed. The goal is still yours.',
+  );
+  await page.getByTestId('missed-not-now').click();
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await page.waitForTimeout(2500);
+  await expect(notice).toHaveCount(0);
 });
 
 for (const modifier of ['Meta', 'Control'] as const) {
@@ -158,7 +242,7 @@ for (const modifier of ['Meta', 'Control'] as const) {
   }) => {
     await createGoal(page, 'Learn CUDA basics');
     await page
-      .getByRole('button', { name: 'Learn CUDA basics' })
+      .getByRole('button', { name: 'Learn CUDA basics', exact: true })
       .click({ modifiers: [modifier], force: true });
     await expect(page.getByTestId('goal-menu-rename')).toBeVisible();
     await expect(page.getByTestId('details-card')).toHaveCount(0);
@@ -169,7 +253,10 @@ test('right-click on a bubble after its card was open still opens the menu', asy
   page,
 }) => {
   await createGoal(page, 'Learn CUDA basics');
-  const bubble = page.getByRole('button', { name: 'Learn CUDA basics' });
+  const bubble = page.getByRole('button', {
+    name: 'Learn CUDA basics',
+    exact: true,
+  });
   await bubble.click({ force: true });
   await page.getByTestId('details-close').click();
   await expect(page.getByTestId('details-card')).toHaveCount(0);
@@ -182,7 +269,10 @@ test('a click right after a right-click (Mac Ctrl+click) does not open the card'
   page,
 }) => {
   await createGoal(page, 'Learn CUDA basics');
-  const bubble = page.getByRole('button', { name: 'Learn CUDA basics' });
+  const bubble = page.getByRole('button', {
+    name: 'Learn CUDA basics',
+    exact: true,
+  });
   // Safari on a Mac sends contextmenu and then click for Ctrl+click.
   await bubble.evaluate((el) => {
     const init = { bubbles: true, cancelable: true, ctrlKey: true };
@@ -198,7 +288,7 @@ test('groups steps under a milestone and attaches a link from the step panel', a
 }) => {
   await createGoal(page, 'Calabi-Yau ML');
   await page
-    .getByRole('button', { name: 'Calabi-Yau ML' })
+    .getByRole('button', { name: 'Calabi-Yau ML', exact: true })
     .click({ force: true });
   await page.getByTestId('details-why').fill('Try real research');
   await page.getByTestId('details-why').press('Enter');
@@ -217,7 +307,10 @@ test('groups steps under a milestone and attaches a link from the step panel', a
   await add.press('Enter');
   await expect(page.getByTestId('milestone-count')).toHaveText('0 of 2');
 
-  await page.getByText('Read the CICY paper').click({ button: 'right' });
+  await page
+    .getByTestId('details-card')
+    .getByText('Read the CICY paper')
+    .click({ button: 'right' });
   await expect(page.getByTestId('step-panel')).toBeVisible();
   await expect(page.getByTestId('resource-suggestion')).toContainText(
     'Paper link',
@@ -243,7 +336,7 @@ test('groups steps under a milestone and attaches a link from the step panel', a
 
   await page.reload();
   await page
-    .getByRole('button', { name: 'Calabi-Yau ML' })
+    .getByRole('button', { name: 'Calabi-Yau ML', exact: true })
     .click({ force: true });
   await expect(page.getByTestId('details-why')).toHaveValue(
     'Try real research',

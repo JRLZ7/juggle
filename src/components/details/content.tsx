@@ -75,6 +75,7 @@ export function DetailsContent({
   goal,
   theme,
   now,
+  initialDeadlineOpen = false,
   page,
   onPage,
   keyboardTop,
@@ -87,6 +88,7 @@ export function DetailsContent({
   goal: Goal;
   theme: Theme;
   now: Date;
+  initialDeadlineOpen?: boolean;
   page: DetailsPage;
   onPage(page: DetailsPage): void;
   keyboardTop: number | null;
@@ -111,7 +113,7 @@ export function DetailsContent({
   const [panel, setPanel] = useState<Panel>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [deadlineOpen, setDeadlineOpen] = useState(false);
+  const [deadlineOpen, setDeadlineOpen] = useState(initialDeadlineOpen);
   const [finishing, setFinishing] = useState<string[]>([]);
   const [justFinished, setJustFinished] = useState<string | null>(null);
   const [notes, setNotes] = useState(goal.notes ?? '');
