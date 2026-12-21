@@ -214,6 +214,10 @@ export default function HomeScreen() {
       </View>
       <View
         testID="home-middle"
+        // While a goal's card is open (or opening, when its dimmed backdrop
+        // is still too faint for iOS to catch touches), the field behind it
+        // ignores presses.
+        pointerEvents={details ? 'none' : 'auto'}
         style={[styles.middle, { marginBottom: MIDDLE_MARGIN + keyboardInset }]}
         onLayout={(event) => {
           const frame = event.nativeEvent.layout;

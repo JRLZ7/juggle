@@ -53,6 +53,17 @@ export function DetailInput({
       returnKeyType="done"
       submitBehavior="blurAndSubmit"
       {...props}
+      // react-native-web reads the older blurOnSubmit, not submitBehavior,
+      // and blurs single-line fields on Return by default.
+      {...(Platform.OS === 'web'
+        ? {
+            blurOnSubmit:
+              props.submitBehavior === 'submit' ||
+              props.submitBehavior === 'newline'
+                ? false
+                : undefined,
+          }
+        : null)}
       style={[props.style, webInput]}
     />
   );
@@ -311,79 +322,6 @@ export function DeadlineEditor({
   );
 }
 
-export interface MenuAction {
-  label: string;
-  danger?: boolean;
-  onPress(): void;
-}
-
-/** A small action sheet inside the card, for one step or entry. */
-export function ItemMenu({
-  title,
-  actions,
-  theme,
-  onClose,
-}: {
-  title: string;
-  actions: MenuAction[];
-  theme: Theme;
-  onClose(): void;
-}) {
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        testID="item-menu-backdrop"
-        accessibilityLabel="Close menu"
-        onPress={onClose}
-        style={[
-          StyleSheet.absoluteFill,
-          styles.menuDim,
-          {
-            backgroundColor: theme.dark
-              ? 'rgba(0,0,0,0.45)'
-              : 'rgba(20,20,24,0.12)',
-          },
-        ]}
-      />
-      <View
-        testID="item-menu"
-        style={[
-          styles.menu,
-          { backgroundColor: theme.surface, borderColor: theme.border },
-        ]}
-      >
-        <Text
-          numberOfLines={2}
-          style={[styles.menuTitle, { color: theme.textSecondary }]}
-        >
-          {title}
-        </Text>
-        {actions.map((action) => (
-          <Pressable
-            key={action.label}
-            accessibilityRole="button"
-            onPress={action.onPress}
-            style={({ pressed, hovered }) => [
-              styles.menuButton,
-              { backgroundColor: theme.surfaceMuted },
-              (pressed || hovered) && { opacity: 0.75 },
-            ]}
-          >
-            <Text
-              style={[
-                styles.menuButtonText,
-                { color: action.danger ? theme.danger : theme.textPrimary },
-              ]}
-            >
-              {action.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 const TOAST_MS = 4000;
 
 export interface ToastState {
@@ -555,35 +493,6 @@ const styles = StyleSheet.create({
   presetText: {
     fontSize: 12,
     fontWeight: '500',
-  },
-  menuDim: {
-    cursor: 'auto',
-  },
-  menu: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 16,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
-    gap: 8,
-    boxShadow: '0 8px 28px rgba(0, 0, 0, 0.16)',
-  },
-  menuTitle: {
-    fontSize: 13,
-    textAlign: 'center',
-    marginBottom: 2,
-  },
-  menuButton: {
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
   },
   toastWrap: {
     position: 'absolute',

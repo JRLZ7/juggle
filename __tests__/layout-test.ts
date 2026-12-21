@@ -93,16 +93,27 @@ describe('layoutBubbles', () => {
   });
 
   it('lays out 25 bubbles quickly', () => {
-    // The median of several runs, so one GC pause or busy CPU moment on a
-    // loaded machine cannot fail the test; real slowness shifts every run.
-    const times: number[] = [];
-    for (let run = 0; run < 7; run++) {
-      const start = performance.now();
-      layoutBubbles(items(25, 110), 360, 420);
-      times.push(performance.now() - start);
-    }
-    times.sort((a, b) => a - b);
-    expect(times[3]).toBeLessThan(50);
+    // Wall time alone fails on a busy machine, so the budget scales with a
+    // fixed arithmetic workload timed right alongside: load slows both.
+    // Each takes its fastest of several runs, since load only adds time.
+    // The layout normally takes well under the reference's time; failing
+    // needs it to get about five times slower than today.
+    const fastest = (run: () => void) => {
+      let best = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 7; i++) {
+        const start = performance.now();
+        run();
+        best = Math.min(best, performance.now() - start);
+      }
+      return best;
+    };
+    let sink = 0;
+    const reference = fastest(() => {
+      for (let i = 0; i < 200_000; i++) sink += Math.hypot(i % 97, i % 89);
+    });
+    const layout = fastest(() => layoutBubbles(items(25, 110), 360, 420));
+    expect(sink).toBeGreaterThan(0);
+    expect(layout).toBeLessThan(Math.max(50, reference * 3));
   });
 
   it('returns nothing for a field with no width or height', () => {

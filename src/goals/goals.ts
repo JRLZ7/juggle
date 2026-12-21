@@ -1,3 +1,5 @@
+import type { Resource } from './resources';
+
 export type TintName = 'purple' | 'teal' | 'coral' | 'pink' | 'blue' | 'amber';
 
 export const TINT_ORDER: readonly TintName[] = [
@@ -11,13 +13,24 @@ export const TINT_ORDER: readonly TintName[] = [
 
 export type DeadlinePreset = 'none' | '1w' | '1m' | '3m';
 
+/** A heading that groups steps, like a chapter. */
+export interface Milestone {
+  id: string;
+  title: string;
+  /** Lower comes first. */
+  order: number;
+}
+
 /** Something small to do next, kept in priority order. */
 export interface Step {
   id: string;
   text: string;
   createdAt: string;
-  /** Lower comes first. */
+  /** Lower comes first, within its milestone. */
   order: number;
+  /** Missing for a step that sits outside any milestone. */
+  milestoneId?: string;
+  resources?: Resource[];
 }
 
 /** A finished step, with an optional note on how it went. */
@@ -28,6 +41,14 @@ export interface HistoryEntry {
   doneAt: string;
   /** The open step this came from, if any. */
   stepId?: string;
+  /** When the step was added, if it came from one. */
+  addedAt?: string;
+  /** The milestone it belonged to, kept by name too in case it goes. */
+  milestoneId?: string;
+  milestoneTitle?: string;
+  resources?: Resource[];
+  /** A note carried over from the first spike, not a finished step. */
+  kind?: 'update';
 }
 
 export interface Goal {
@@ -39,6 +60,9 @@ export interface Goal {
   /** For a range like "2-3 weeks", the day to aim for, ISO. */
   deadlineEarliest?: string;
   tint: TintName;
+  /** Why this goal matters to the person, in their words. */
+  why?: string;
+  milestones?: Milestone[];
   /** Open steps. Missing on goals saved before details existed. */
   steps?: Step[];
   /** Finished steps, in any order. */
@@ -54,6 +78,8 @@ export type GoalDetails = Partial<
     Goal,
     | 'deadline'
     | 'deadlineEarliest'
+    | 'why'
+    | 'milestones'
     | 'steps'
     | 'history'
     | 'notes'
@@ -82,9 +108,14 @@ export function openSteps(goal: Goal): Step[] {
   return [...(goal.steps ?? [])].sort((a, b) => a.order - b.order);
 }
 
+/** History entries that are real finished steps (not carried-over notes). */
+export function finishedSteps(goal: Goal): HistoryEntry[] {
+  return (goal.history ?? []).filter((entry) => entry.kind !== 'update');
+}
+
 /** Share of steps finished, 0 to 1, or null while there are no steps. */
 export function goalProgress(goal: Goal): number | null {
-  const done = goal.history?.length ?? 0;
+  const done = finishedSteps(goal).length;
   const total = done + (goal.steps?.length ?? 0);
   return total === 0 ? null : done / total;
 }

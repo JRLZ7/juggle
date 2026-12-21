@@ -192,3 +192,60 @@ test('a click right after a right-click (Mac Ctrl+click) does not open the card'
   await expect(page.getByTestId('goal-menu-rename')).toBeVisible();
   await expect(page.getByTestId('details-card')).toHaveCount(0);
 });
+
+test('groups steps under a milestone and attaches a link from the step panel', async ({
+  page,
+}) => {
+  await createGoal(page, 'Calabi-Yau ML');
+  await page
+    .getByRole('button', { name: 'Calabi-Yau ML' })
+    .click({ force: true });
+  await page.getByTestId('details-why').fill('Try real research');
+  await page.getByTestId('details-why').press('Enter');
+
+  await page.getByTestId('steps-see-all').click();
+  await page.getByTestId('steps-edit').click();
+  await page.getByTestId('milestone-add').click();
+  await page.getByTestId('milestone-add-input').fill('Learn the math');
+  await page.getByTestId('milestone-add-input').press('Enter');
+  await page.getByTestId('steps-edit').click();
+  const add = page.getByTestId('step-add-milestone-input');
+  await add.fill('Read the CICY paper');
+  await add.press('Enter');
+  // Return keeps the field focused for the next step.
+  await add.pressSequentially('Watch a lecture');
+  await add.press('Enter');
+  await expect(page.getByTestId('milestone-count')).toHaveText('0 of 2');
+
+  await page.getByText('Read the CICY paper').click({ button: 'right' });
+  await expect(page.getByTestId('step-panel')).toBeVisible();
+  await expect(page.getByTestId('resource-suggestion')).toContainText(
+    'Paper link',
+  );
+  await page.getByTestId('resource-add').click();
+  await page.getByTestId('resource-input').fill('arxiv.org/abs/1708.07907');
+  await page.getByTestId('resource-save').click();
+  await expect(page.getByTestId('resource-link')).toContainText(
+    'arXiv 1708.07907',
+  );
+  await page.getByTestId('step-panel-close').click();
+  await expect(page.getByTestId('resource-badge')).toContainText('1');
+
+  await page.getByTestId('details-back').click();
+  await expect(page.getByTestId('milestone-status')).toContainText(
+    'Milestone 1 of 1',
+  );
+  await page.getByTestId('step-check').first().click();
+  await expect(page.getByTestId('history-entry')).toContainText(
+    'Learn the math',
+  );
+  await expect(page.getByTestId('milestone-count')).toHaveText('1 of 2');
+
+  await page.reload();
+  await page
+    .getByRole('button', { name: 'Calabi-Yau ML' })
+    .click({ force: true });
+  await expect(page.getByTestId('details-why')).toHaveValue(
+    'Try real research',
+  );
+});

@@ -3,10 +3,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   type Goal,
   type HistoryEntry,
+  type Milestone,
   type Step,
   TINT_ORDER,
   type TintName,
 } from './goals';
+import type { Resource } from './resources';
 
 export const STORAGE_KEY = 'juggle.goals.v1';
 
@@ -29,6 +31,42 @@ function isGoal(value: unknown): value is Goal {
   );
 }
 
+const optional = (value: unknown, type: 'string' | 'number') =>
+  value === undefined || typeof value === type;
+
+function isResource(value: unknown): value is Resource {
+  if (typeof value !== 'object' || value === null) return false;
+  const resource = value as Record<string, unknown>;
+  return (
+    typeof resource.id === 'string' &&
+    optional(resource.title, 'string') &&
+    optional(resource.url, 'string') &&
+    (typeof resource.title === 'string' || typeof resource.url === 'string')
+  );
+}
+
+/** Keeps only well-formed resources, dropping the field when none are left. */
+function cleanResources<T extends { resources?: Resource[] }>(item: T): T {
+  const list = Array.isArray(item.resources)
+    ? item.resources.filter(isResource)
+    : [];
+  const next = { ...item };
+  if (list.length > 0) next.resources = list;
+  else delete next.resources;
+  return next;
+}
+
+function isMilestone(value: unknown): value is Milestone {
+  if (typeof value !== 'object' || value === null) return false;
+  const milestone = value as Record<string, unknown>;
+  return (
+    typeof milestone.id === 'string' &&
+    typeof milestone.title === 'string' &&
+    typeof milestone.order === 'number' &&
+    Number.isFinite(milestone.order)
+  );
+}
+
 function isStep(value: unknown): value is Step {
   if (typeof value !== 'object' || value === null) return false;
   const step = value as Record<string, unknown>;
@@ -37,7 +75,8 @@ function isStep(value: unknown): value is Step {
     typeof step.text === 'string' &&
     typeof step.createdAt === 'string' &&
     typeof step.order === 'number' &&
-    Number.isFinite(step.order)
+    Number.isFinite(step.order) &&
+    optional(step.milestoneId, 'string')
   );
 }
 
@@ -48,8 +87,12 @@ function isEntry(value: unknown): value is HistoryEntry {
     typeof entry.id === 'string' &&
     typeof entry.text === 'string' &&
     typeof entry.doneAt === 'string' &&
-    (entry.note === undefined || typeof entry.note === 'string') &&
-    (entry.stepId === undefined || typeof entry.stepId === 'string')
+    optional(entry.note, 'string') &&
+    optional(entry.stepId, 'string') &&
+    optional(entry.addedAt, 'string') &&
+    optional(entry.milestoneId, 'string') &&
+    optional(entry.milestoneTitle, 'string') &&
+    (entry.kind === undefined || entry.kind === 'update')
   );
 }
 
@@ -73,7 +116,19 @@ function cleanGoal(goal: Goal): Goal {
   } = entry;
   const clean = rest as unknown as Goal;
 
-  const steps = Array.isArray(entry.steps) ? entry.steps.filter(isStep) : [];
+  const milestones = Array.isArray(entry.milestones)
+    ? entry.milestones.filter(isMilestone)
+    : [];
+  if (milestones.length > 0) clean.milestones = milestones;
+  else delete clean.milestones;
+
+  const why = text(entry.why);
+  if (why) clean.why = why;
+  else delete clean.why;
+
+  const steps = Array.isArray(entry.steps)
+    ? entry.steps.filter(isStep).map(cleanResources)
+    : [];
   const oldStep = text(nextStep);
   if (oldStep && !Array.isArray(entry.steps)) {
     steps.push({
@@ -87,7 +142,16 @@ function cleanGoal(goal: Goal): Goal {
   else delete clean.steps;
 
   const history = Array.isArray(entry.history)
-    ? entry.history.filter(isEntry)
+    ? entry.history
+        .filter(isEntry)
+        .map(cleanResources)
+        .map((item) =>
+          // Saved before carried-over notes were marked: they do not count
+          // as finished steps.
+          item.id === `${goal.id}-h0` && item.text === 'Update' && !item.stepId
+            ? { ...item, kind: 'update' as const }
+            : item,
+        )
     : [];
   const update = lastUpdate as Record<string, unknown> | undefined;
   if (
@@ -102,6 +166,7 @@ function cleanGoal(goal: Goal): Goal {
       text: 'Update',
       note: text(update.text),
       doneAt: update.at,
+      kind: 'update',
     });
   }
   if (history.length > 0) clean.history = history;

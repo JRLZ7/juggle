@@ -22,6 +22,9 @@ import { useTheme } from '@/theme/tokens';
 /** How long a press must last on a bubble or list row to open its menu. */
 export const LONG_PRESS_MS = 450;
 
+/** A step's panel takes a deliberate hold, about a second. */
+export const PANEL_PRESS_MS = 800;
+
 /** A click this soon after a right-click belongs to it (Mac Ctrl+click). */
 const CLICK_AFTER_MENU_MS = 700;
 let lastMenuAt = 0;
@@ -42,9 +45,10 @@ type PressLike = {
 export function menuTriggerProps(
   open: () => void,
   press?: () => void,
+  delayLongPress = LONG_PRESS_MS,
 ): PressableProps {
   const props = {
-    delayLongPress: LONG_PRESS_MS,
+    delayLongPress,
     onLongPress: open,
     onContextMenu: (event: { preventDefault?: () => void }) => {
       event.preventDefault?.();

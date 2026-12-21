@@ -93,12 +93,9 @@ export function GoalDetailsCard({
   // The card hugs its content, up to a phone or web cap.
   const [natural, setNatural] = useState<number | null>(null);
   const [page, setPage] = useState<DetailsPage>('main');
-  // The card keeps the tallest height it has needed, so it does not jump
-  // smaller when a See all page is shorter than the main page.
-  const onNaturalHeight = (next: number) =>
-    setNatural((current) =>
-      current === null ? next : Math.max(current, next),
-    );
+  // The card sizes to its content (up to the cap), so a short See all
+  // page gets a short card instead of empty space.
+  const onNaturalHeight = setNatural;
   const escapeRef = useRef<(() => boolean) | null>(null);
   const restHeight = Math.min(
     natural ?? Number.POSITIVE_INFINITY,

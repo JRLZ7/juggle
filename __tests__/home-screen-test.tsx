@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react-native';
 import { AppState, Keyboard, Platform, StyleSheet } from 'react-native';
@@ -45,6 +46,12 @@ async function renderHome(width = 900, height = 600) {
   );
   const field = await screen.findByTestId('bubble-field');
   await fireEvent.layout(field, { x: 0, y: 0, width, height });
+}
+
+/** Closes the goal card, which keeps the field behind it from presses. */
+async function closeDetails() {
+  await fireEvent.press(screen.getByTestId('details-close'));
+  await waitFor(() => expect(screen.queryByTestId('details-card')).toBeNull());
 }
 
 /** The animated wrapper that positions, sizes, fades and drifts a bubble. */
@@ -658,6 +665,7 @@ describe('HomeScreen', () => {
       await renderHome();
       await fireEvent.press(screen.getByTestId('bubble-run'));
       expect(selected('run')).toBe(true);
+      await closeDetails();
       await fireEvent.press(screen.getByTestId('field-background'));
       expect(selected('run')).toBe(false);
     });
@@ -677,6 +685,8 @@ describe('HomeScreen', () => {
       expect(screen.getByTestId('bubble-g8')).toBeOnTheScreen();
       expect(screen.queryByTestId('bubble-g7')).toBeNull();
 
+      // Picking a hidden goal opens its card.
+      await closeDetails();
       await fireEvent.press(screen.getByTestId('field-background'));
       expect(screen.queryByTestId('bubble-g8')).toBeNull();
       expect(screen.getByTestId('bubble-g7')).toBeOnTheScreen();

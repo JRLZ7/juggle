@@ -1,13 +1,16 @@
 import { shortDate } from '@/goals/deadline-parse';
 import {
+  finishedSteps,
   type Goal,
   type GoalDetails,
   type HistoryEntry,
   isOverdue,
+  type Milestone,
   newGoalId,
   openSteps,
   type Step,
 } from '@/goals/goals';
+import type { Resource } from '@/goals/resources';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const QUIET_DAYS = 7;
@@ -31,14 +34,103 @@ export function deadlineWords(goal: Goal, now: Date): string {
 /** The notes prompt that fits where the goal is right now. */
 export function notesPlaceholder(goal: Goal, now: Date): string {
   if (isOverdue(goal, now)) return 'What got in the way? A sentence is plenty.';
-  const history = goal.history ?? [];
-  if (history.length > 0) {
-    const last = Math.max(...history.map((e) => new Date(e.doneAt).getTime()));
-    if (now.getTime() - last >= QUIET_DAYS * DAY_MS) {
-      return 'What would make the next step easier?';
-    }
-  }
+  if (isQuiet(goal, now)) return 'What would make the next step easier?';
   return "When will you start? Try: on Saturday morning, I'll...";
+}
+
+/** No step finished for a week or more (counting from the goal's start). */
+export function isQuiet(goal: Goal, now: Date): boolean {
+  const times = finishedSteps(goal)
+    .map((entry) => new Date(entry.doneAt).getTime())
+    .filter((time) => !Number.isNaN(time));
+  const created = new Date(goal.createdAt).getTime();
+  const last = times.length > 0 ? Math.max(...times) : created;
+  if (Number.isNaN(last)) return false;
+  return now.getTime() - last >= QUIET_DAYS * DAY_MS;
+}
+
+/** The goal's why, when it is set and the goal has stalled or slipped. */
+export function whyReminder(goal: Goal, now: Date): string | null {
+  const why = goal.why?.trim();
+  if (!why) return null;
+  return isOverdue(goal, now) || isQuiet(goal, now) ? why : null;
+}
+
+export function milestonesInOrder(goal: Goal): Milestone[] {
+  return [...(goal.milestones ?? [])].sort((a, b) => a.order - b.order);
+}
+
+/** Steps under one milestone heading, or the ungrouped ones (milestone null). */
+export interface StepGroup {
+  milestone: Milestone | null;
+  steps: Step[];
+  /** Finished steps that belonged to it. */
+  done: number;
+  /** Finished plus open. */
+  total: number;
+}
+
+/**
+ * Steps grouped under their milestones: the ungrouped ones first (when there
+ * are any, or always with `withUngrouped`), then each milestone in order.
+ * A step whose milestone is gone counts as ungrouped.
+ */
+export function stepGroups(
+  goal: Goal,
+  { withUngrouped = false }: { withUngrouped?: boolean } = {},
+): StepGroup[] {
+  const milestones = milestonesInOrder(goal);
+  const known = new Set(milestones.map((m) => m.id));
+  const steps = openSteps(goal);
+  const finished = finishedSteps(goal);
+  const loose = steps.filter(
+    (s) => !s.milestoneId || !known.has(s.milestoneId),
+  );
+  const groups: StepGroup[] = [];
+  if (loose.length > 0 || withUngrouped) {
+    groups.push({
+      milestone: null,
+      steps: loose,
+      done: 0,
+      total: loose.length,
+    });
+  }
+  for (const milestone of milestones) {
+    const own = steps.filter((s) => s.milestoneId === milestone.id);
+    const done = finished.filter((e) => e.milestoneId === milestone.id).length;
+    groups.push({ milestone, steps: own, done, total: done + own.length });
+  }
+  return groups;
+}
+
+/**
+ * Which milestone the goal is on: the first one not yet complete (complete
+ * means it has steps and all are finished). `current` is null once every
+ * milestone is complete; the whole thing is null without milestones.
+ */
+export function milestoneStatus(
+  goal: Goal,
+): { current: number | null; total: number } | null {
+  const groups = stepGroups(goal).filter((g) => g.milestone !== null);
+  if (groups.length === 0) return null;
+  const index = groups.findIndex((g) => g.total === 0 || g.steps.length > 0);
+  return { current: index < 0 ? null : index + 1, total: groups.length };
+}
+
+export function milestoneStatusWords(status: {
+  current: number | null;
+  total: number;
+}): string {
+  if (status.current !== null) {
+    return `Milestone ${status.current} of ${status.total}`;
+  }
+  return status.total === 1 ? 'Milestone done' : 'All milestones done';
+}
+
+/** Where a step sits in a milestone layout: by milestone, in order. */
+export interface LayoutGroup {
+  milestoneId: string | null;
+  stepIds: string[];
 }
 
 /** Local calendar day key, e.g. "2026-12-21". */
@@ -106,15 +198,17 @@ export function allDays(goal: Goal, now: Date): HistoryDay[] {
 
 /** Patches for the goal's steps and history, built from its latest state. */
 export const edits = {
-  addStep(goal: Goal, text: string): GoalDetails {
+  addStep(goal: Goal, text: string, milestoneId?: string | null): GoalDetails {
     const steps = goal.steps ?? [];
     const order = steps.reduce((max, s) => Math.max(max, s.order), -1) + 1;
-    return {
-      steps: [
-        ...steps,
-        { id: newGoalId(), text, createdAt: new Date().toISOString(), order },
-      ],
+    const step: Step = {
+      id: newGoalId(),
+      text,
+      createdAt: new Date().toISOString(),
+      order,
     };
+    if (milestoneId) step.milestoneId = milestoneId;
+    return { steps: [...steps, step] };
   },
   editStep(goal: Goal, id: string, text: string): GoalDetails {
     return {
@@ -127,26 +221,129 @@ export const edits = {
   restoreStep(goal: Goal, step: Step): GoalDetails {
     return { steps: [...(goal.steps ?? []), step] };
   },
-  moveStep(goal: Goal, from: number, to: number): GoalDetails {
-    const list = openSteps(goal);
-    const [moved] = list.splice(from, 1);
-    if (!moved) return {};
-    list.splice(to, 0, moved);
-    return { steps: list.map((s, order) => ({ ...s, order })) };
+  /**
+   * Puts milestones and steps in the order of a layout: milestones in the
+   * order their groups appear, each step under its group's milestone.
+   */
+  arrange(goal: Goal, layout: readonly LayoutGroup[]): GoalDetails {
+    const byId = new Map((goal.steps ?? []).map((s) => [s.id, s]));
+    const placed = new Set<string>();
+    const steps: Step[] = [];
+    for (const group of layout) {
+      for (const id of group.stepIds) {
+        const step = byId.get(id);
+        if (!step || placed.has(id)) continue;
+        placed.add(id);
+        const next: Step = { ...step, order: steps.length };
+        if (group.milestoneId) next.milestoneId = group.milestoneId;
+        else delete next.milestoneId;
+        steps.push(next);
+      }
+    }
+    // Anything the layout left out keeps its place after the rest.
+    for (const step of openSteps(goal)) {
+      if (!placed.has(step.id)) steps.push({ ...step, order: steps.length });
+    }
+    const ids = layout.map((g) => g.milestoneId);
+    const rank = (m: Milestone) => {
+      const index = ids.indexOf(m.id);
+      return index < 0 ? ids.length : index;
+    };
+    // A stable sort keeps milestones the layout left out in their order.
+    const milestones = milestonesInOrder(goal)
+      .sort((a, b) => rank(a) - rank(b))
+      .map((m, order) => ({ ...m, order }));
+    const patch: GoalDetails = { steps };
+    if (milestones.length > 0) patch.milestones = milestones;
+    return patch;
+  },
+  /** Moves a step to the end of a milestone, or of the ungrouped steps. */
+  moveStepTo(goal: Goal, id: string, milestoneId: string | null): GoalDetails {
+    const layout = stepGroups(goal, { withUngrouped: true }).map((g) => ({
+      milestoneId: g.milestone?.id ?? null,
+      stepIds: g.steps.map((s) => s.id).filter((s) => s !== id),
+    }));
+    const target = layout.find((g) => g.milestoneId === milestoneId);
+    if (!target) return {};
+    target.stepIds.push(id);
+    return edits.arrange(goal, layout);
+  },
+  addMilestone(goal: Goal, title: string, id = newGoalId()): GoalDetails {
+    const milestones = goal.milestones ?? [];
+    const order = milestones.reduce((max, m) => Math.max(max, m.order), -1) + 1;
+    return { milestones: [...milestones, { id, title, order }] };
+  },
+  renameMilestone(goal: Goal, id: string, title: string): GoalDetails {
+    return {
+      milestones: (goal.milestones ?? []).map((m) =>
+        m.id === id ? { ...m, title } : m,
+      ),
+    };
+  },
+  /** Deletes a milestone; its steps stay, ungrouped. */
+  removeMilestone(goal: Goal, id: string): GoalDetails {
+    const milestones = (goal.milestones ?? []).filter((m) => m.id !== id);
+    return {
+      milestones: milestones.length > 0 ? milestones : undefined,
+      steps: (goal.steps ?? []).map((s) => {
+        if (s.milestoneId !== id) return s;
+        const { milestoneId: _gone, ...rest } = s;
+        return rest;
+      }),
+    };
+  },
+  restoreMilestone(
+    goal: Goal,
+    milestone: Milestone,
+    stepIds: readonly string[],
+  ): GoalDetails {
+    const ids = new Set(stepIds);
+    return {
+      milestones: [...(goal.milestones ?? []), milestone],
+      steps: (goal.steps ?? []).map((s) =>
+        ids.has(s.id) ? { ...s, milestoneId: milestone.id } : s,
+      ),
+    };
   },
   finishStep(goal: Goal, step: Step, entryId: string): GoalDetails {
+    const latest = (goal.steps ?? []).find((s) => s.id === step.id) ?? step;
+    const milestone = (goal.milestones ?? []).find(
+      (m) => m.id === latest.milestoneId,
+    );
+    const entry: HistoryEntry = {
+      id: entryId,
+      text: latest.text,
+      doneAt: new Date().toISOString(),
+      stepId: latest.id,
+      addedAt: latest.createdAt,
+    };
+    if (milestone) {
+      entry.milestoneId = milestone.id;
+      entry.milestoneTitle = milestone.title;
+    }
+    if (latest.resources?.length) entry.resources = latest.resources;
     return {
       steps: (goal.steps ?? []).filter((s) => s.id !== step.id),
-      history: [
-        ...(goal.history ?? []),
-        {
-          id: entryId,
-          text: step.text,
-          doneAt: new Date().toISOString(),
-          stepId: step.id,
-        },
-      ],
+      history: [...(goal.history ?? []), entry],
     };
+  },
+  /** Replaces the resources of a step or a history entry. */
+  setResources(
+    goal: Goal,
+    target: { kind: 'step' | 'entry'; id: string },
+    resources: Resource[],
+  ): GoalDetails {
+    const apply = <T extends { id: string; resources?: Resource[] }>(
+      item: T,
+    ): T => {
+      if (item.id !== target.id) return item;
+      const next: T = { ...item, resources };
+      if (resources.length === 0) delete next.resources;
+      return next;
+    };
+    return target.kind === 'step'
+      ? { steps: (goal.steps ?? []).map(apply) }
+      : { history: (goal.history ?? []).map(apply) };
   },
   addEntry(goal: Goal, text: string, note: string, day: string): GoalDetails {
     const doneAt = day === dayKey(new Date()) ? new Date() : dayFromKey(day);
