@@ -72,11 +72,14 @@ export function GoalMenu({
   goal,
   onRename,
   onDelete,
+  onToggleFocus,
   onClose,
 }: {
   goal: Goal | null;
   onRename(id: string, text: string): void;
   onDelete(id: string): void;
+  /** Focuses the goal (or unfocuses it); hidden when not given. */
+  onToggleFocus?(id: string): void;
   onClose(): void;
 }) {
   return (
@@ -92,6 +95,7 @@ export function GoalMenu({
           goal={goal}
           onRename={onRename}
           onDelete={onDelete}
+          onToggleFocus={onToggleFocus}
           onClose={onClose}
         />
       ) : null}
@@ -103,11 +107,13 @@ function MenuCard({
   goal,
   onRename,
   onDelete,
+  onToggleFocus,
   onClose,
 }: {
   goal: Goal;
   onRename(id: string, text: string): void;
   onDelete(id: string): void;
+  onToggleFocus?(id: string): void;
   onClose(): void;
 }) {
   const theme = useTheme();
@@ -155,6 +161,16 @@ function MenuCard({
 
         {mode === 'menu' ? (
           <View style={styles.actions}>
+            {onToggleFocus ? (
+              <ActionButton
+                testID="goal-menu-focus"
+                label={goal.pinned ? 'Unfocus' : 'Focus'}
+                onPress={() => {
+                  onToggleFocus(goal.id);
+                  onClose();
+                }}
+              />
+            ) : null}
             <ActionButton
               testID="goal-menu-rename"
               label="Rename"

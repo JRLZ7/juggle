@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -7,25 +7,20 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withRepeat,
-  withSequence,
+  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 
+import { fisheyePull, fisheyeScale } from '@/bubbles/watch';
 import { type Goal, goalProgress } from '@/goals/goals';
 import { useTheme } from '@/theme/tokens';
 
 import { menuTriggerProps } from './goal-menu';
 
-const DRIFT = 7;
-const DRIFT_PERIOD_MS = 6000;
-const PHASE_STEP_MS = 1300;
 const FADE_MS = 350;
 /** How long a bubble takes to glide to a new spot in the layout. */
-const MOVE_MS = 450;
+const MOVE_MS = 520;
 const FADED_OPACITY = 0.08;
-const RING_WIDTH = 2;
-const RING_OFFSET = 4;
 
 const FONT_SIZE = 13;
 const MIN_FONT_SIZE = 11;
@@ -44,8 +39,10 @@ const FOCUS_OPACITY = 0.25;
 /** Opacity of the progress fill, a soft level of the tint's strong colour. */
 const PROGRESS_OPACITY = 0.22;
 
-/** Room a bubble can take beyond its circle: drift plus the selection ring. */
-export const BUBBLE_OVERHANG = DRIFT + RING_WIDTH + RING_OFFSET;
+/** The burst when a deadline passes. */
+const BURST_MS = 700;
+const APPEAR_MS = 420;
+const PARTICLES = 10;
 
 /** Label size for a bubble of this diameter in a field of this scale. */
 export function bubbleFontSize(diameter: number, textScale = 1): number {
@@ -56,15 +53,24 @@ export function bubbleFontSize(diameter: number, textScale = 1): number {
   );
 }
 
+export interface Viewport {
+  halfWidth: number;
+  halfHeight: number;
+}
+
 export function Bubble({
   goal,
   x,
   y,
   diameter,
-  index,
+  pitch,
+  viewport,
+  offsetX,
+  offsetY,
   matches,
-  selected,
   overdue,
+  bursting = false,
+  burstDelay = 0,
   textScale = 1,
   focus,
   focusCenter,
@@ -72,18 +78,26 @@ export function Bubble({
   onOpenMenu,
 }: {
   goal: Goal;
+  /** Grid position, as an offset from the grid center. */
   x: number;
   y: number;
   diameter: number;
-  index: number;
+  /** Distance between neighbouring grid cells. */
+  pitch: number;
+  viewport: Viewport;
+  /** How far the field is panned. */
+  offsetX: SharedValue<number>;
+  offsetY: SharedValue<number>;
   matches: boolean;
-  selected: boolean;
   overdue: boolean;
+  /** Plays the missed-deadline burst; the bubble reappears when it ends. */
+  bursting?: boolean;
+  burstDelay?: number;
   /** The field's bubble scale; the label grows along with it. */
   textScale?: number;
   /** 0 to 1 while a goal's details card opens; 1 is fully open. */
   focus?: SharedValue<number>;
-  /** Center (field coordinates) of the opened bubble, or null if none. */
+  /** Grid position of the opened bubble, or null if none. */
   focusCenter?: { x: number; y: number; id: string } | null;
   onSelect(id: string): void;
   onOpenMenu(id: string): void;
@@ -91,58 +105,34 @@ export function Bubble({
   const theme = useTheme();
   const tint = theme.tints[goal.tint];
   const reducedMotion = useReducedMotion();
-  // Text grows with the field scale, and bubbles shrunk to fit many goals
-  // get slightly smaller text.
   const fontSize = bubbleFontSize(diameter, textScale);
-  // Three full-width lines plus "Overdue" only clear the circle's curve at
-  // full size; a shrunk overdue bubble gets two lines so no corner clips.
+  // Three full-width lines plus a caption only clear the circle's curve at
+  // full size; a shrunk bubble with a caption gets two lines.
+  const caption = overdue ? 'Overdue' : goal.pinned ? 'Focus' : null;
   const shrunk = diameter < OVERDUE_DIAMETER * textScale - 0.5;
-  const labelLines = overdue && shrunk ? 2 : 3;
-  const drift = useSharedValue(0);
+  const labelLines = caption && shrunk ? 2 : 3;
   const opacity = useSharedValue(matches ? 1 : FADED_OPACITY);
-  // The center glides when the layout changes; a new bubble starts in place.
-  const centerX = useSharedValue(x);
-  const centerY = useSharedValue(y);
+  // The grid position glides when the layout changes; a new bubble starts in
+  // place.
+  const gridX = useSharedValue(x);
+  const gridY = useSharedValue(y);
+  // 0 to 1 through the burst; `appear` brings the bubble back after it.
+  const burst = useSharedValue(0);
+  const appear = useSharedValue(1);
+  const burstSeen = useRef(false);
 
   useEffect(() => {
     if (reducedMotion) {
-      cancelAnimation(centerX);
-      cancelAnimation(centerY);
-      centerX.value = x;
-      centerY.value = y;
+      cancelAnimation(gridX);
+      cancelAnimation(gridY);
+      gridX.value = x;
+      gridY.value = y;
       return;
     }
     const move = { duration: MOVE_MS, easing: Easing.inOut(Easing.cubic) };
-    centerX.value = withTiming(x, move);
-    centerY.value = withTiming(y, move);
-  }, [centerX, centerY, x, y, reducedMotion]);
-
-  useEffect(() => {
-    if (reducedMotion) {
-      cancelAnimation(drift);
-      drift.value = 0;
-      return;
-    }
-    const half = DRIFT_PERIOD_MS / 2;
-    const ease = Easing.inOut(Easing.sin);
-    // Every bubble starts moving at once; a per-index direction and first-leg
-    // length desync them so the field never bobs in step.
-    const first = index % 2 === 0 ? -DRIFT : DRIFT;
-    drift.value = withSequence(
-      withTiming(first, {
-        duration: half / 2 + ((index * PHASE_STEP_MS) % half),
-        easing: Easing.out(Easing.sin),
-      }),
-      withRepeat(
-        withSequence(
-          withTiming(-first, { duration: half, easing: ease }),
-          withTiming(first, { duration: half, easing: ease }),
-        ),
-        -1,
-      ),
-    );
-    return () => cancelAnimation(drift);
-  }, [drift, index, reducedMotion]);
+    gridX.value = withTiming(x, move);
+    gridY.value = withTiming(y, move);
+  }, [gridX, gridY, x, y, reducedMotion]);
 
   useEffect(() => {
     const target = matches ? 1 : FADED_OPACITY;
@@ -154,121 +144,261 @@ export function Bubble({
         });
   }, [matches, opacity, reducedMotion]);
 
+  useEffect(() => {
+    if (bursting) {
+      burstSeen.current = true;
+      burst.value = 0;
+      burst.value = withDelay(
+        burstDelay,
+        withTiming(1, {
+          duration: reducedMotion ? FADE_MS : BURST_MS,
+          easing: Easing.out(Easing.cubic),
+        }),
+      );
+      return;
+    }
+    if (!burstSeen.current) return;
+    // Back in its new spot after the reshuffle.
+    burstSeen.current = false;
+    burst.value = 0;
+    appear.value = 0;
+    appear.value = withTiming(1, {
+      duration: reducedMotion ? FADE_MS : APPEAR_MS,
+      easing: reducedMotion ? Easing.linear : Easing.out(Easing.back(1.4)),
+    });
+  }, [bursting, burstDelay, burst, appear, reducedMotion]);
+
   const radius = diameter / 2;
-  // Bubbles move straight away from the opened one; the opened one hides
-  // while the details card stands in for it.
   const isFocused = focusCenter?.id === goal.id;
-  let pushX = 0;
-  let pushY = 0;
-  if (focusCenter && !isFocused) {
-    const dx = x - focusCenter.x;
-    const dy = y - focusCenter.y;
-    const length = Math.hypot(dx, dy) || 1;
-    pushX = (dx / length) * FOCUS_PUSH;
-    pushY = (dy / length) * FOCUS_PUSH;
-  }
+  const focusX = focusCenter?.x ?? 0;
+  const focusY = focusCenter?.y ?? 0;
   const hasFocus = focusCenter != null;
+  const { halfWidth, halfHeight } = viewport;
+  const calm = reducedMotion;
+
   const animatedStyle = useAnimatedStyle(() => {
+    const sx = gridX.value + offsetX.value;
+    const sy = gridY.value + offsetY.value;
+    const scale = fisheyeScale(sx, sy, halfWidth, halfHeight);
+    const pull = fisheyePull(scale, pitch);
+    const length = Math.hypot(sx, sy);
+    let px = sx;
+    let py = sy;
+    if (length > 0.001) {
+      const toward = Math.min(pull, length);
+      px -= (sx / length) * toward;
+      py -= (sy / length) * toward;
+    }
+    // Bubbles move straight away from the opened one.
     const f = hasFocus ? (focus?.value ?? 0) : 0;
+    if (hasFocus && !isFocused) {
+      const dx = gridX.value - focusX;
+      const dy = gridY.value - focusY;
+      const away = Math.hypot(dx, dy) || 1;
+      px += (dx / away) * FOCUS_PUSH * f;
+      py += (dy / away) * FOCUS_PUSH * f;
+    }
+    const b = burst.value;
+    const popped = calm ? 1 : 1 + 0.28 * b;
+    const back = calm ? 1 : 0.6 + 0.4 * appear.value;
     return {
-      left: centerX.value - radius,
-      top: centerY.value - radius,
-      opacity: isFocused ? 0 : opacity.value * (1 - (1 - FOCUS_OPACITY) * f),
+      opacity: isFocused
+        ? 0
+        : opacity.value *
+          (1 - (1 - FOCUS_OPACITY) * f) *
+          (1 - b) *
+          appear.value,
       transform: [
-        { translateY: drift.value + pushY * f },
-        { translateX: pushX * f },
-        { scale: 1 - (1 - FOCUS_SCALE) * f },
+        { translateX: halfWidth + px - radius },
+        { translateY: halfHeight + py - radius },
+        { scale: scale * (1 - (1 - FOCUS_SCALE) * f) * popped * back },
       ],
     };
-  }, [radius, isFocused, pushX, pushY, hasFocus]);
+  }, [
+    radius,
+    pitch,
+    halfWidth,
+    halfHeight,
+    isFocused,
+    hasFocus,
+    focusX,
+    focusY,
+    calm,
+  ]);
+
+  // The ring and particles of the burst follow the bubble but are not faded
+  // with it.
+  const burstFrameStyle = useAnimatedStyle(() => {
+    const sx = gridX.value + offsetX.value;
+    const sy = gridY.value + offsetY.value;
+    const scale = fisheyeScale(sx, sy, halfWidth, halfHeight);
+    const pull = fisheyePull(scale, pitch);
+    const length = Math.hypot(sx, sy);
+    const toward = length > 0.001 ? Math.min(pull, length) / length : 0;
+    return {
+      opacity: burst.value > 0 && burst.value < 1 ? 1 : 0,
+      transform: [
+        { translateX: halfWidth + sx * (1 - toward) - radius },
+        { translateY: halfHeight + sy * (1 - toward) - radius },
+        { scale: Math.max(scale, 0.6) },
+      ],
+    };
+  }, [radius, pitch, halfWidth, halfHeight]);
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: 0.7 * (1 - burst.value),
+    transform: [{ scale: 1 + 0.9 * burst.value }],
+  }));
   const progress = goalProgress(goal) ?? 0;
 
   return (
-    <Animated.View
-      style={[
-        styles.root,
-        { width: diameter, height: diameter },
-        animatedStyle,
-      ]}
-    >
-      {selected ? (
-        <View
-          testID={`ring-${goal.id}`}
+    <>
+      {bursting && !reducedMotion ? (
+        <Animated.View
+          testID={`burst-${goal.id}`}
           pointerEvents="none"
           style={[
-            styles.ring,
-            {
-              borderColor: tint.text,
-              borderRadius: diameter / 2 + RING_OFFSET + RING_WIDTH,
-            },
-          ]}
-        />
-      ) : null}
-      <Pressable
-        testID={`bubble-${goal.id}`}
-        accessibilityRole="button"
-        accessibilityLabel={goal.text}
-        accessibilityState={{ disabled: !matches, selected }}
-        // Faded bubbles stay pressable so their menu still opens; only
-        // selecting is off.
-        {...menuTriggerProps(
-          () => onOpenMenu(goal.id),
-          matches ? () => onSelect(goal.id) : undefined,
-        )}
-        style={({ pressed }) => [
-          styles.circle,
-          {
-            borderRadius: diameter / 2,
-            backgroundColor: tint.fill,
-            transform: [{ scale: pressed ? 0.97 : 1 }],
-          },
-        ]}
-      >
-        {progress > 0 ? (
-          <View
-            pointerEvents="none"
-            style={[
-              styles.progress,
-              {
-                height: `${progress * 100}%`,
-                backgroundColor: tint.text,
-              },
-            ]}
-          />
-        ) : null}
-        <Text
-          numberOfLines={labelLines}
-          style={[
-            styles.label,
-            {
-              color: tint.text,
-              maxWidth: diameter * TEXT_WIDTH_RATIO,
-              fontSize,
-              lineHeight: Math.round(fontSize * 1.3),
-            },
+            styles.root,
+            { width: diameter, height: diameter },
+            burstFrameStyle,
           ]}
         >
-          {goal.text}
-        </Text>
-        {overdue ? (
-          <Text style={[styles.overdue, { color: tint.text }]}>Overdue</Text>
-        ) : null}
-      </Pressable>
-    </Animated.View>
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                borderRadius: radius,
+                borderWidth: 3,
+                borderColor: tint.text,
+              },
+              ringStyle,
+            ]}
+          />
+          {Array.from({ length: PARTICLES }, (_, i) => (
+            <Particle
+              // biome-ignore lint/suspicious/noArrayIndexKey: fixed set
+              key={i}
+              index={i}
+              radius={radius}
+              color={tint.text}
+              burst={burst}
+            />
+          ))}
+        </Animated.View>
+      ) : null}
+      <Animated.View
+        style={[
+          styles.root,
+          { width: diameter, height: diameter },
+          animatedStyle,
+        ]}
+      >
+        <Pressable
+          testID={`bubble-${goal.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={goal.text}
+          accessibilityState={{ disabled: !matches }}
+          // Faded bubbles stay pressable so their menu still opens; only
+          // opening is off.
+          {...menuTriggerProps(
+            () => onOpenMenu(goal.id),
+            matches ? () => onSelect(goal.id) : undefined,
+          )}
+          style={({ pressed }) => [
+            styles.circle,
+            {
+              borderRadius: diameter / 2,
+              backgroundColor: tint.fill,
+              transform: [{ scale: pressed ? 0.97 : 1 }],
+            },
+            goal.pinned ? { borderWidth: 2, borderColor: tint.text } : null,
+          ]}
+        >
+          {progress > 0 ? (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.progress,
+                {
+                  height: `${progress * 100}%`,
+                  backgroundColor: tint.text,
+                },
+              ]}
+            />
+          ) : null}
+          <Text
+            numberOfLines={labelLines}
+            style={[
+              styles.label,
+              {
+                color: tint.text,
+                maxWidth: diameter * TEXT_WIDTH_RATIO,
+                fontSize,
+                lineHeight: Math.round(fontSize * 1.3),
+              },
+            ]}
+          >
+            {goal.text}
+          </Text>
+          {caption ? (
+            <Text style={[styles.caption, { color: tint.text }]}>
+              {caption}
+            </Text>
+          ) : null}
+        </Pressable>
+      </Animated.View>
+    </>
+  );
+}
+
+function Particle({
+  index,
+  radius,
+  color,
+  burst,
+}: {
+  index: number;
+  radius: number;
+  color: string;
+  burst: SharedValue<number>;
+}) {
+  const angle = (index / PARTICLES) * Math.PI * 2 + 0.3;
+  const reach = radius * (0.9 + (index % 3) * 0.18);
+  const size = 6 + (index % 3) * 2;
+  const style = useAnimatedStyle(() => {
+    const b = burst.value;
+    const distance = radius * 0.6 + reach * b;
+    return {
+      opacity: b < 0.05 ? 0 : 1 - b,
+      transform: [
+        { translateX: Math.cos(angle) * distance },
+        { translateY: Math.sin(angle) * distance },
+        { scale: 1 - 0.5 * b },
+      ],
+    };
+  }, [angle, reach, radius]);
+  return (
+    <Animated.View
+      style={[
+        styles.particle,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          left: radius - size / 2,
+          top: radius - size / 2,
+          backgroundColor: color,
+        },
+        style,
+      ]}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   root: {
     position: 'absolute',
-  },
-  ring: {
-    position: 'absolute',
-    top: -(RING_OFFSET + RING_WIDTH),
-    left: -(RING_OFFSET + RING_WIDTH),
-    right: -(RING_OFFSET + RING_WIDTH),
-    bottom: -(RING_OFFSET + RING_WIDTH),
-    borderWidth: RING_WIDTH,
+    left: 0,
+    top: 0,
   },
   circle: {
     flex: 1,
@@ -289,11 +419,14 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     textAlign: 'center',
   },
-  overdue: {
+  caption: {
     marginTop: 4,
     fontSize: 11,
     lineHeight: 14,
     fontWeight: '600',
     opacity: 0.75,
+  },
+  particle: {
+    position: 'absolute',
   },
 });

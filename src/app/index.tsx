@@ -1,24 +1,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
-import { useSharedValue } from 'react-native-reanimated';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bubbleFontSize } from '@/components/bubble';
-import {
-  BubbleField,
-  type FieldLayout,
-  type Frame,
-  layoutField,
-  VISIBLE_BUBBLES,
-} from '@/components/bubble-field';
 import { CreateHost } from '@/components/create-host';
 import type { FlyTarget } from '@/components/create-host-props';
+import { edits } from '@/components/details/model';
 import { type BubbleOrigin, GoalDetailsCard } from '@/components/goal-details';
 import { GoalMenu } from '@/components/goal-menu';
-import { MoreGoals } from '@/components/more-goals';
+import { MissedCard } from '@/components/missed-card';
+import { INDICATOR_HEIGHT, type Page, PageFlip } from '@/components/page-flip';
 import { SearchBar } from '@/components/search-bar';
-import { createGoal, type DeadlinePreset } from '@/goals/goals';
+import { type RowOrigin, Taskboard } from '@/components/taskboard';
+import {
+  bubbleOnScreen,
+  type Frame,
+  layoutWatch,
+  offsetToCenter,
+  WatchField,
+} from '@/components/watch-field';
+import {
+  createGoal,
+  type DeadlinePreset,
+  type Goal,
+  matchesQuery,
+  newGoalId,
+  type Step,
+} from '@/goals/goals';
+import { newlyMissed, rankByPriority } from '@/goals/priority';
+import { todayTasks } from '@/goals/tasks';
 import { useGoals } from '@/goals/use-goals';
-import { visibleGoals } from '@/goals/visible';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { useNow } from '@/hooks/use-now';
 import { layout, useTheme } from '@/theme/tokens';
@@ -28,6 +44,18 @@ const MIDDLE_MARGIN = 12;
 const KEYBOARD_GAP = 12;
 /** Stand-in id for a goal that is about to be created. */
 const PREVIEW_ID = 'preview';
+/** Windows at least this wide show the taskboard beside the field. */
+export const WIDE_LAYOUT = 900;
+const PANEL_WIDTH = 340;
+/** Room kept clear of the folded page corner beside the search bar. */
+const CORNER_ROOM = 36;
+/** A bubble shrunk below this by the fisheye is brought to the center. */
+const VISIBLE_SCALE = 0.85;
+/** The missed-deadline burst: optional pan, the pop, then the reshuffle. */
+const PAN_FIRST_MS = 380;
+const BURST_MS = 820;
+const RESHUFFLE_MS = 560;
+const SPRING = { damping: 24, stiffness: 170, mass: 1 } as const;
 
 const NO_FRAME: Frame = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -37,135 +65,247 @@ function sameFrame(a: Frame, b: Frame): boolean {
   );
 }
 
+interface Burst {
+  ids: string[];
+  /** Layout time held from just before the deadline, until the reshuffle. */
+  frozenAt: number;
+  delay: number;
+}
+
 export default function HomeScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const wide = window.width >= WIDE_LAYOUT;
+  const reducedMotion = useReducedMotion();
   const now = useNow();
-  const { goals, ready, add, rename, remove, update } = useGoals();
+  const { goals, ready, add, rename, remove, update, focus, missed } =
+    useGoals();
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
-  // The goal whose details card is open (or closing), and the bubble it
-  // grew from. Opening a goal also selects it, which keeps a goal picked
-  // from the hidden list on the field while its card is open.
+  const [page, setPage] = useState<Page>('goals');
+  // The goal whose details card is open (or closing), and where it grew from.
   const [details, setDetails] = useState<{
     id: string;
     origin: BubbleOrigin;
+    deadline: boolean;
   } | null>(null);
-  const [pendingOpen, setPendingOpen] = useState<string | null>(null);
-  const focus = useSharedValue(0);
-  const fieldScroll = useRef(0);
+  const cardFocus = useSharedValue(0);
+  const offsetX = useSharedValue(0);
+  const offsetY = useSharedValue(0);
   const [searchFocused, setSearchFocused] = useState(false);
   const keyboardTop = useKeyboardTop();
-  // Frames in window coordinates come from these two: the middle area within
-  // the screen, and the bubble field within the middle area.
   const [middleFrame, setMiddleFrame] = useState<Frame>(NO_FRAME);
+  // The bubble field in window coordinates.
   const [fieldFrame, setFieldFrame] = useState<Frame>(NO_FRAME);
-  // Bottom of the middle area while the keyboard leaves it alone.
   const [restingBottom, setRestingBottom] = useState<number | null>(null);
-  const limit =
-    Platform.OS === 'web' ? VISIBLE_BUBBLES.web : VISIBLE_BUBBLES.native;
+  const [burst, setBurst] = useState<Burst | null>(null);
+  const [notices, setNotices] = useState<string[]>([]);
 
-  const { shown, hidden } = useMemo(
-    () => visibleGoals(goals, { now, limit, query, selectedId }),
-    [goals, now, limit, query, selectedId],
+  // Deadlines that just passed hold the layout as it was a moment before,
+  // so their bubbles burst in place and the field reshuffles afterwards.
+  const pendingMissed = useMemo(
+    () => (ready && !burst ? newlyMissed(goals, now) : []),
+    [ready, burst, goals, now],
+  );
+  const firstMissed = pendingMissed[0]?.deadline;
+  const frozenTime =
+    burst?.frozenAt ??
+    (firstMissed ? new Date(firstMissed).getTime() - 1 : null);
+  const layoutNow = useMemo(
+    () => (frozenTime === null ? now : new Date(frozenTime)),
+    [frozenTime, now],
   );
 
-  // The last layout of a field this size, so bubbles that stay keep their
-  // spots when goals come and go. A new size lays out afresh.
-  const lastLayout = useRef<{
-    width: number;
-    height: number;
-    layout: FieldLayout;
-  } | null>(null);
-  const fieldLayout = useMemo(() => {
-    const { width, height } = fieldFrame;
-    const last = lastLayout.current;
-    const previous =
-      last && last.width === width && last.height === height
-        ? last.layout
-        : undefined;
-    const next = layoutField(shown, { width, height }, now, previous);
-    lastLayout.current = { width, height, layout: next };
-    return next;
-  }, [shown, fieldFrame, now]);
+  const ranked = useMemo(
+    () => rankByPriority(goals, layoutNow),
+    [goals, layoutNow],
+  );
+  const fieldLayout = useMemo(
+    () => layoutWatch(ranked, fieldFrame, layoutNow),
+    [ranked, fieldFrame, layoutNow],
+  );
+  const tasks = useMemo(() => todayTasks(goals, layoutNow), [goals, layoutNow]);
 
-  // Nothing left to list: start closed the next time goals are hidden.
+  const panTo = useCallback(
+    (target: { x: number; y: number }) => {
+      if (reducedMotion) {
+        offsetX.value = withTiming(target.x, { duration: 150 });
+        offsetY.value = withTiming(target.y, { duration: 150 });
+        return;
+      }
+      offsetX.value = withSpring(target.x, SPRING);
+      offsetY.value = withSpring(target.y, SPRING);
+    },
+    [offsetX, offsetY, reducedMotion],
+  );
+  const recenter = useCallback(() => panTo({ x: 0, y: 0 }), [panTo]);
+
+  // Start a burst for deadlines that passed, once the field has a size.
+  const fieldReady = fieldFrame.width > 0 && fieldFrame.height > 0;
+  const layoutRef = useRef(fieldLayout);
+  layoutRef.current = fieldLayout;
   useEffect(() => {
-    if (hidden.length === 0) setMoreOpen(false);
-  }, [hidden.length]);
+    if (!fieldReady || pendingMissed.length === 0 || frozenTime === null)
+      return;
+    const ids = pendingMissed.map((goal) => goal.id);
+    const current = layoutRef.current;
+    const first = current.bubbles.find((b) => b.id === ids[0]);
+    let delay = 0;
+    if (first) {
+      const spot = bubbleOnScreen(current, first, offsetX.value, offsetY.value);
+      if (spot.scale < VISIBLE_SCALE) {
+        panTo(offsetToCenter(current, first));
+        delay = reducedMotion ? 0 : PAN_FIRST_MS;
+      }
+    }
+    setBurst({ ids, frozenAt: frozenTime, delay });
+    // Stored at once, so each missed deadline bursts only once.
+    missed(ids);
+  }, [
+    fieldReady,
+    pendingMissed,
+    frozenTime,
+    missed,
+    panTo,
+    offsetX,
+    offsetY,
+    reducedMotion,
+  ]);
 
-  const onCreate = (text: string, preset: DeadlinePreset) => {
-    add(text, preset);
+  // After the burst the field reshuffles, then the notice shows. The
+  // notice timer outlives the burst state, so only unmounting cancels it.
+  const noticeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => {
+    const timers = noticeTimers.current;
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, []);
+  useEffect(() => {
+    if (!burst) return;
+    const total = burst.delay + BURST_MS;
+    const reshuffle = setTimeout(() => {
+      setBurst(null);
+      recenter();
+      noticeTimers.current.push(
+        setTimeout(
+          () => setNotices((list) => [...list, ...burst.ids]),
+          reducedMotion ? 0 : RESHUFFLE_MS,
+        ),
+      );
+    }, total);
+    return () => clearTimeout(reshuffle);
+  }, [burst, recenter, reducedMotion]);
+
+  // Searching brings the best match to the center.
+  const searched = useRef(false);
+  useEffect(() => {
+    const words = query.trim();
+    if (!words) {
+      if (searched.current) recenter();
+      searched.current = false;
+      return;
+    }
+    const current = layoutRef.current;
+    const match = current.bubbles.find((b) => matchesQuery(b.goal, words));
+    if (!match) return;
+    searched.current = true;
+    panTo(offsetToCenter(current, match));
+  }, [query, panTo, recenter]);
+
+  /** Where a new goal will sit, and the pan that brings it into view. */
+  const placeNew = (goal: Goal, list: readonly Goal[]) => {
+    const next = layoutWatch(
+      rankByPriority([...list, goal], layoutNow),
+      fieldFrame,
+      layoutNow,
+    );
+    const bubble = next.bubbles.find((b) => b.id === goal.id);
+    if (!bubble) return null;
+    let pan = { x: offsetX.value, y: offsetY.value };
+    if (bubbleOnScreen(next, bubble, pan.x, pan.y).scale < VISIBLE_SCALE) {
+      pan = offsetToCenter(next, bubble);
+    }
+    const spot = bubbleOnScreen(next, bubble, pan.x, pan.y);
+    return { bubble, pan, spot };
   };
 
-  /** Where the bubble for a goal about to be created will be placed. */
+  const onCreate = (text: string, preset: DeadlinePreset) => {
+    const goal = add(text, preset);
+    const placed = placeNew(goal, goals);
+    if (
+      placed &&
+      (placed.pan.x !== offsetX.value || placed.pan.y !== offsetY.value)
+    ) {
+      panTo(placed.pan);
+    }
+  };
+
   const flyTarget = (
     text: string,
     preset: DeadlinePreset,
   ): FlyTarget | undefined => {
     const preview = createGoal(text, preset, goals, now, PREVIEW_ID);
-    const next = visibleGoals([...goals, preview], {
-      now,
-      limit,
-      query,
-      selectedId,
-    });
-    const placed = layoutField(next.shown, fieldFrame, now, fieldLayout);
-    const bubble = placed.bubbles.find((b) => b.id === PREVIEW_ID);
-    if (!bubble) return undefined;
+    const placed = placeNew(preview, goals);
+    if (!placed) return undefined;
     return {
-      x: middleFrame.x + fieldFrame.x + bubble.x,
-      y: middleFrame.y + fieldFrame.y + bubble.y,
-      diameter: bubble.diameter,
+      x: fieldFrame.x + placed.spot.x,
+      y: fieldFrame.y + placed.spot.y,
+      diameter: placed.bubble.diameter * placed.spot.scale,
     };
   };
 
   // Window position of a bubble on the field, for the card to grow from.
   const originOf = (id: string): BubbleOrigin | null => {
+    if (!wide && page !== 'goals') return null;
     const bubble = fieldLayout.bubbles.find((b) => b.id === id);
     if (!bubble) return null;
+    const spot = bubbleOnScreen(
+      fieldLayout,
+      bubble,
+      offsetX.value,
+      offsetY.value,
+    );
+    if (spot.scale < 0.05) return null;
     return {
-      x: middleFrame.x + fieldFrame.x + bubble.x,
-      y: middleFrame.y + fieldFrame.y + bubble.y - fieldScroll.current,
-      diameter: bubble.diameter,
-      fontSize: bubbleFontSize(bubble.diameter, fieldLayout.scale),
+      x: fieldFrame.x + spot.x,
+      y: fieldFrame.y + spot.y,
+      diameter: bubble.diameter * spot.scale,
+      fontSize:
+        bubbleFontSize(bubble.diameter, fieldLayout.textScale) * spot.scale,
     };
   };
   const originRef = useRef(originOf);
   originRef.current = originOf;
+  const windowRef = useRef(window);
+  windowRef.current = window;
 
-  const openDetails = useCallback((id: string) => {
-    const origin = originRef.current(id);
-    if (!origin) return;
-    setSelectedId(id);
-    setMoreOpen(false);
-    setDetails({ id, origin });
-  }, []);
+  const openDetails = useCallback(
+    (id: string, from?: RowOrigin | null, deadline = false) => {
+      const small = (x: number, y: number): BubbleOrigin => ({
+        x,
+        y,
+        diameter: 24,
+        fontSize: 11,
+      });
+      const { width, height } = windowRef.current;
+      const origin = from
+        ? small(from.x, from.y)
+        : (originRef.current(id) ?? small(width / 2, height / 2));
+      setDetails({ id, origin, deadline });
+    },
+    [],
+  );
 
-  // A goal picked from the hidden list opens once its bubble is placed.
-  useEffect(() => {
-    if (!pendingOpen) return;
-    if (fieldLayout.bubbles.some((b) => b.id === pendingOpen)) {
-      setPendingOpen(null);
-      openDetails(pendingOpen);
-    }
-  }, [pendingOpen, fieldLayout, openDetails]);
+  const onSelectBubble = useCallback(
+    (id: string) => openDetails(id),
+    [openDetails],
+  );
 
-  const onPickHidden = useCallback((id: string) => {
-    setSelectedId(id);
-    setPendingOpen(id);
-  }, []);
-
-  const onSelectBubble = openDetails;
-
-  // Tapping empty field space clears the selection (releasing a hidden goal
-  // shown because it was picked) and closes the hidden list.
-  const onBackgroundPress = useCallback(() => {
-    setSelectedId(null);
-    setMoreOpen(false);
-  }, []);
+  const onFinishTask = (goal: Goal, step: Step) => {
+    update(goal.id, edits.finishStep(goal, step, newGoalId()));
+  };
 
   const onFieldFrame = useCallback((frame: Frame) => {
     setFieldFrame((current) => (sameFrame(current, frame) ? current : frame));
@@ -175,15 +315,23 @@ export default function HomeScreen() {
   const onDelete = (id: string) => {
     remove(id);
     setMenuId((current) => (current === id ? null : current));
-    setSelectedId((current) => (current === id ? null : current));
     setDetails((current) => (current?.id === id ? null : current));
+    setNotices((list) => list.filter((entry) => entry !== id));
   };
   const detailsGoal = details
     ? (goals.find((goal) => goal.id === details.id) ?? null)
     : null;
+  const noticeGoal =
+    notices.length > 0
+      ? (goals.find((goal) => goal.id === notices[0]) ?? null)
+      : null;
+  // A notice for a goal deleted meanwhile is skipped.
+  useEffect(() => {
+    if (notices.length > 0 && !noticeGoal) setNotices((list) => list.slice(1));
+  }, [notices, noticeGoal]);
 
   // While typing a search, the field shrinks to the space above the keyboard
-  // so matches pulled onto it stay visible.
+  // so matches stay visible.
   const overlap =
     searchFocused && keyboardTop !== null && restingBottom !== null
       ? restingBottom - keyboardTop
@@ -193,19 +341,23 @@ export default function HomeScreen() {
   const rootStyle = [styles.root, { backgroundColor: theme.background }];
   if (!ready) return <View style={rootStyle} />;
 
-  return (
+  const goalsColumn = (
     <View
       style={[
-        rootStyle,
+        styles.column,
         {
           paddingTop: insets.top + 16,
-          paddingBottom: insets.bottom + 24,
+          paddingBottom: wide
+            ? insets.bottom + 24
+            : insets.bottom + INDICATOR_HEIGHT + 16,
           paddingLeft: insets.left + layout.screenPadding,
-          paddingRight: insets.right + layout.screenPadding,
+          paddingRight: wide
+            ? layout.screenPadding
+            : insets.right + layout.screenPadding,
         },
       ]}
     >
-      <View style={styles.search}>
+      <View style={[styles.search, !wide && { paddingRight: CORNER_ROOM }]}>
         <SearchBar
           value={query}
           onChange={setQuery}
@@ -223,28 +375,19 @@ export default function HomeScreen() {
           if (keyboardInset === 0) setRestingBottom(frame.y + frame.height);
         }}
       >
-        <BubbleField
+        <WatchField
           layout={fieldLayout}
+          offsetX={offsetX}
+          offsetY={offsetY}
           query={query}
-          selectedId={selectedId}
           onSelect={onSelectBubble}
           onOpenMenu={setMenuId}
-          onBackgroundPress={onBackgroundPress}
           onFrame={onFieldFrame}
-          focus={focus}
+          onRecenter={recenter}
+          focus={cardFocus}
           focusedId={detailsGoal ? detailsGoal.id : null}
-          onScroll={(offset) => {
-            fieldScroll.current = offset;
-          }}
-        />
-        <MoreGoals
-          goals={hidden}
-          now={now}
-          open={moreOpen}
-          onOpenChange={setMoreOpen}
-          selectedId={selectedId}
-          onSelect={onPickHidden}
-          onOpenMenu={setMenuId}
+          bursting={burst?.ids}
+          burstDelay={burst?.delay}
         />
       </View>
       <CreateHost
@@ -252,13 +395,78 @@ export default function HomeScreen() {
         emptyState={goals.length === 0}
         flyTarget={flyTarget}
       />
+    </View>
+  );
+
+  const taskboard = (
+    <Taskboard
+      tasks={tasks}
+      onFinish={onFinishTask}
+      onOpen={openDetails}
+      insetTop={insets.top + 20}
+      insetBottom={wide ? insets.bottom : insets.bottom + INDICATOR_HEIGHT + 64}
+    />
+  );
+
+  return (
+    <View style={rootStyle}>
+      {wide ? (
+        <View style={styles.row}>
+          {goalsColumn}
+          <View
+            testID="taskboard-panel"
+            style={[
+              styles.panel,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                paddingRight: insets.right,
+              },
+            ]}
+          >
+            {taskboard}
+          </View>
+        </View>
+      ) : (
+        <PageFlip
+          page={page}
+          onPageChange={setPage}
+          insetTop={insets.top}
+          insetBottom={insets.bottom}
+          goals={goalsColumn}
+          today={taskboard}
+        />
+      )}
+      {noticeGoal ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.notice,
+            {
+              top: Math.max(insets.top, middleFrame.y) + 72,
+              right: wide ? PANEL_WIDTH : 0,
+            },
+          ]}
+        >
+          <MissedCard
+            key={noticeGoal.id}
+            goal={noticeGoal}
+            onNewDeadline={() => {
+              setNotices((list) => list.slice(1));
+              openDetails(noticeGoal.id, null, true);
+            }}
+            onDismiss={() => setNotices((list) => list.slice(1))}
+          />
+        </View>
+      ) : null}
       {details && detailsGoal ? (
         <GoalDetailsCard
           key={details.id}
           goal={detailsGoal}
           origin={details.origin}
-          focus={focus}
+          focus={cardFocus}
           now={now}
+          openDeadline={details.deadline}
           onUpdate={update}
           onClosed={() => setDetails(null)}
         />
@@ -267,6 +475,12 @@ export default function HomeScreen() {
         goal={menuGoal}
         onRename={rename}
         onDelete={onDelete}
+        onToggleFocus={(id) => {
+          const target = goals.find((goal) => goal.id === id);
+          const on = !target?.pinned;
+          focus(id, on);
+          if (on) recenter();
+        }}
         onClose={() => setMenuId(null)}
       />
     </View>
@@ -277,6 +491,17 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
+  row: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  column: {
+    flex: 1,
+  },
+  panel: {
+    width: PANEL_WIDTH,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+  },
   search: {
     width: '100%',
     maxWidth: layout.maxContentWidth,
@@ -285,6 +510,10 @@ const styles = StyleSheet.create({
   middle: {
     flex: 1,
     marginTop: MIDDLE_MARGIN,
-    gap: 8,
+  },
+  notice: {
+    position: 'absolute',
+    left: 0,
+    paddingHorizontal: layout.screenPadding,
   },
 });

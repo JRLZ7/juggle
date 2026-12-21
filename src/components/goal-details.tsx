@@ -68,6 +68,7 @@ export function GoalDetailsCard({
   origin,
   focus,
   now,
+  openDeadline = false,
   onUpdate,
   onClosed,
 }: {
@@ -75,6 +76,8 @@ export function GoalDetailsCard({
   origin: BubbleOrigin;
   focus: SharedValue<number>;
   now: Date;
+  /** Opens with the deadline editor showing. */
+  openDeadline?: boolean;
   onUpdate(id: string, patch: GoalDetails): void;
   onClosed(): void;
 }) {
@@ -307,6 +310,7 @@ export function GoalDetailsCard({
             goal={goal}
             theme={theme}
             now={now}
+            initialDeadlineOpen={openDeadline}
             page={page}
             onPage={setPage}
             keyboardTop={keyboardUp ? keyboardTop : null}
