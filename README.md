@@ -23,7 +23,11 @@ pnpm install
 pnpm dev
 ```
 
-Scan the QR code with the iPhone camera to open the app in Expo Go. For the browser, run `pnpm web`.
+Install Expo Go from the App Store first, then scan the QR code with the iPhone camera to open the app. Your phone and computer need to be on the same Wi-Fi.
+
+If the phone says it can't connect to the server (common on school, work or public Wi-Fi), stop the server and run `pnpm dev --tunnel` instead. The tunnel needs you to be logged in to a free Expo account (`npx expo login`).
+
+For the browser, run `pnpm web`.
 
 ## Checks
 
