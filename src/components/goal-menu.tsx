@@ -22,21 +22,47 @@ import { useTheme } from '@/theme/tokens';
 /** How long a press must last on a bubble or list row to open its menu. */
 export const LONG_PRESS_MS = 450;
 
+/** A click this soon after a right-click belongs to it (Mac Ctrl+click). */
+const CLICK_AFTER_MENU_MS = 700;
+let lastMenuAt = 0;
+
+type PressLike = {
+  nativeEvent?: { metaKey?: boolean; ctrlKey?: boolean };
+};
+
 /**
- * Props that open a goal's menu: long-press (iPhone, touch browsers) and
- * right-click (web). react-native-web's Pressable passes `onContextMenu`
- * through, but React Native's types do not list it.
+ * Props that open a menu: long-press (iPhone, touch browsers), right-click
+ * and Cmd+click or Ctrl+click (web). A plain press calls `press`.
+ *
+ * On a Mac, Ctrl+click fires `contextmenu` and then a normal click, so a
+ * click right after a right-click is dropped instead of also pressing.
+ * react-native-web's Pressable passes `onContextMenu` through, but React
+ * Native's types do not list it.
  */
-export function menuTriggerProps(open: () => void): PressableProps {
+export function menuTriggerProps(
+  open: () => void,
+  press?: () => void,
+): PressableProps {
   const props = {
     delayLongPress: LONG_PRESS_MS,
     onLongPress: open,
     onContextMenu: (event: { preventDefault?: () => void }) => {
       event.preventDefault?.();
+      lastMenuAt = Date.now();
       open();
     },
+    onPress: (event?: PressLike) => {
+      const native = event?.nativeEvent;
+      const recent =
+        Platform.OS === 'web' && Date.now() - lastMenuAt < CLICK_AFTER_MENU_MS;
+      if (native?.metaKey || native?.ctrlKey) {
+        if (!recent) open();
+        return;
+      }
+      if (!recent) press?.();
+    },
   };
-  return props;
+  return props as PressableProps;
 }
 
 type Mode = 'menu' | 'rename' | 'delete';

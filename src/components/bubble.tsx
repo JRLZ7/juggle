@@ -211,8 +211,10 @@ export function Bubble({
         accessibilityState={{ disabled: !matches, selected }}
         // Faded bubbles stay pressable so their menu still opens; only
         // selecting is off.
-        onPress={matches ? () => onSelect(goal.id) : undefined}
-        {...menuTriggerProps(() => onOpenMenu(goal.id))}
+        {...menuTriggerProps(
+          () => onOpenMenu(goal.id),
+          matches ? () => onSelect(goal.id) : undefined,
+        )}
         style={({ pressed }) => [
           styles.circle,
           {

@@ -60,11 +60,13 @@ export function MoreGoals({
                   accessibilityRole="button"
                   accessibilityLabel={goal.text}
                   accessibilityState={{ selected: goal.id === selectedId }}
-                  onPress={() => {
-                    onSelect(goal.id);
-                    onOpenChange(false);
-                  }}
-                  {...menuTriggerProps(() => onOpenMenu(goal.id))}
+                  {...menuTriggerProps(
+                    () => onOpenMenu(goal.id),
+                    () => {
+                      onSelect(goal.id);
+                      onOpenChange(false);
+                    },
+                  )}
                   style={({ pressed, hovered }) => [
                     styles.row,
                     (pressed || hovered || goal.id === selectedId) && {

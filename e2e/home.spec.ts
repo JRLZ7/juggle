@@ -151,3 +151,44 @@ test('clicking empty field space clears the selection', async ({ page }) => {
   await page.mouse.click(field.x + 8, field.y + 8);
   await expect(ring).toHaveCount(0);
 });
+
+for (const modifier of ['Meta', 'Control'] as const) {
+  test(`${modifier}+click opens the goal menu instead of the details card`, async ({
+    page,
+  }) => {
+    await createGoal(page, 'Learn CUDA basics');
+    await page
+      .getByRole('button', { name: 'Learn CUDA basics' })
+      .click({ modifiers: [modifier], force: true });
+    await expect(page.getByTestId('goal-menu-rename')).toBeVisible();
+    await expect(page.getByTestId('details-card')).toHaveCount(0);
+  });
+}
+
+test('right-click on a bubble after its card was open still opens the menu', async ({
+  page,
+}) => {
+  await createGoal(page, 'Learn CUDA basics');
+  const bubble = page.getByRole('button', { name: 'Learn CUDA basics' });
+  await bubble.click({ force: true });
+  await page.getByTestId('details-close').click();
+  await expect(page.getByTestId('details-card')).toHaveCount(0);
+  await bubble.click({ button: 'right', force: true });
+  await expect(page.getByTestId('goal-menu-rename')).toBeVisible();
+  await expect(page.getByTestId('details-card')).toHaveCount(0);
+});
+
+test('a click right after a right-click (Mac Ctrl+click) does not open the card', async ({
+  page,
+}) => {
+  await createGoal(page, 'Learn CUDA basics');
+  const bubble = page.getByRole('button', { name: 'Learn CUDA basics' });
+  // Safari on a Mac sends contextmenu and then click for Ctrl+click.
+  await bubble.evaluate((el) => {
+    const init = { bubbles: true, cancelable: true, ctrlKey: true };
+    el.dispatchEvent(new MouseEvent('contextmenu', init));
+    el.dispatchEvent(new MouseEvent('click', { ...init, ctrlKey: false }));
+  });
+  await expect(page.getByTestId('goal-menu-rename')).toBeVisible();
+  await expect(page.getByTestId('details-card')).toHaveCount(0);
+});
