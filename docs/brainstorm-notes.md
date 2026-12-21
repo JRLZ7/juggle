@@ -46,6 +46,15 @@
 - Right-click and Cmd+click on a bubble open rename/delete on laptop.
 - Idea to revisit: show each goal's top next step on the home screen without opening it.
 
+## v2 home screen and later (decided 2026-12-21)
+
+- Taskboard of today's tasks. Desktop: a panel on the right of the bubble field. iPhone: a separate layer. A folded page corner in the top right; hold and swipe down to reveal the taskboard. On the taskboard the corner is bottom left; hold and swipe up to go back. A small page indicator panel at the bottom shows which page you're on.
+- Bubble field like the Apple Watch app grid: higher priority goals are bigger and centered, lower priority ones smaller toward the edges; pan around and bubbles grow and shrink with position exactly like the Watch (fisheye).
+- Missed deadline: the bubble bursts, then the bubbles reshuffle; a notification screen leads into the remake flow (see research doc).
+- Calendar (school deadlines next to projects): agreed, later.
+- Sign-in: Google and Microsoft, details to decide.
+- AI connector: probably v3.
+
 ## Open
 
 - AI likely means a pay-per-use API key, not a Claude subscription. Confirm details.
