@@ -61,3 +61,12 @@
 
 - AI likely means a pay-per-use API key, not a Claude subscription. Confirm details.
 - Next question: 2-3 apps whose look and feel I love, one I dislike, and what about each.
+
+## Status and next steps (2026-12-21)
+
+- Spike branches (throwaway, for feel; not merged, not pushed):
+  - spike/v2-goal-details (main checkout): bubble grows into the details card; steps, history strip, See all pages, notes chips, typed deadlines (rounds 1-2 done). Round 3 in progress: milestones as headings, optional Why, step resource panel (links, placeholders, Create doc), rough-edge fixes.
+  - spike/v2-home-screen (worktree at ../juggle-home-spike): Watch-style pannable fisheye field, priority score with focus pin, taskboard (right panel on desktop, page-corner layer on iPhone), missed-deadline burst and notice. In progress.
+- Next: when both finish, merge home-screen into goal-details on the spike branch, verify (typecheck, lint, test, e2e), owner tries it on phone. Then write the real v2 spec from these notes and the spikes, plan it, and build it properly with reviews (like v1).
+- Open question for the owner: which browser showed the right-click bug (Safari untested).
+- Sign-in research: docs/research/signin-cloud-save.md (pick Supabase; owner decisions listed there).
