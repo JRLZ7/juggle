@@ -140,12 +140,11 @@ test('clicking empty field space clears the selection', async ({ page }) => {
   // The selection ring sits next to the bubble's button.
   const ring = page.locator('[data-testid^="ring-"]');
   // Drifting bubbles never hold still, so skip the stability wait.
+  // Tapping opens the details card and selects the goal; the ring stays
+  // after the card closes.
   await bubble.click({ force: true });
-  await expect(ring).toHaveCount(1);
-  await bubble.click({ force: true });
-  await expect(ring).toHaveCount(0);
-
-  await bubble.click({ force: true });
+  await page.getByTestId('details-close').click();
+  await expect(page.getByTestId('details-card')).toHaveCount(0);
   await expect(ring).toHaveCount(1);
   const field = await page.getByTestId('bubble-field').boundingBox();
   if (!field) throw new Error('No bubble field');

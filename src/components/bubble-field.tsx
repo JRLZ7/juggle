@@ -7,6 +7,8 @@ import {
   View,
 } from 'react-native';
 
+import type { SharedValue } from 'react-native-reanimated';
+
 import { layoutBubbles } from '@/bubbles/layout';
 import {
   bubbleDiameter,
@@ -129,10 +131,18 @@ export function BubbleField({
   onOpenMenu,
   onBackgroundPress,
   onFrame,
+  focus,
+  focusedId = null,
+  onScroll,
 }: {
   layout: FieldLayout;
   query: string;
   selectedId: string | null;
+  /** 0 to 1 while a details card opens from the bubble with focusedId. */
+  focus?: SharedValue<number>;
+  focusedId?: string | null;
+  /** Reports how far the field is scrolled, so a card can grow in place. */
+  onScroll?(offset: number): void;
   onSelect(id: string): void;
   onOpenMenu(id: string): void;
   onBackgroundPress(): void;
@@ -147,6 +157,10 @@ export function BubbleField({
   };
 
   const scrolls = layout.contentHeight > height + 0.5;
+  const focused = layout.bubbles.find((b) => b.id === focusedId);
+  const focusCenter = focused
+    ? { x: focused.x, y: focused.y, id: focused.id }
+    : null;
 
   return (
     <View testID="bubble-field" style={styles.field} onLayout={onLayout}>
@@ -157,6 +171,12 @@ export function BubbleField({
         }}
         scrollEnabled={scrolls}
         showsVerticalScrollIndicator={scrolls}
+        scrollEventThrottle={32}
+        onScroll={
+          onScroll
+            ? (event) => onScroll(event.nativeEvent.contentOffset.y)
+            : undefined
+        }
       >
         {/* Behind the bubbles, so only taps on empty space reach it. */}
         <Pressable
@@ -179,6 +199,8 @@ export function BubbleField({
             selected={bubble.id === selectedId}
             overdue={bubble.overdue}
             textScale={layout.scale}
+            focus={focus}
+            focusCenter={focusCenter}
             onSelect={onSelect}
             onOpenMenu={onOpenMenu}
           />

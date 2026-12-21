@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
+  type SharedValue,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -36,8 +37,24 @@ const TEXT_WIDTH_RATIO = 0.84;
 /** Unshrunk diameter of an overdue bubble (before field scaling). */
 const OVERDUE_DIAMETER = 128;
 
+/** How far other bubbles move away from an opened one. */
+const FOCUS_PUSH = 60;
+const FOCUS_SCALE = 0.92;
+const FOCUS_OPACITY = 0.25;
+/** Opacity of the progress fill, a soft level of the tint's strong colour. */
+const PROGRESS_OPACITY = 0.22;
+
 /** Room a bubble can take beyond its circle: drift plus the selection ring. */
 export const BUBBLE_OVERHANG = DRIFT + RING_WIDTH + RING_OFFSET;
+
+/** Label size for a bubble of this diameter in a field of this scale. */
+export function bubbleFontSize(diameter: number, textScale = 1): number {
+  const shrink = Math.min(1, diameter / (FULL_FONT_DIAMETER * textScale));
+  return Math.max(
+    MIN_FONT_SIZE,
+    Math.min(MAX_FONT_SIZE, FONT_SIZE * textScale * shrink),
+  );
+}
 
 export function Bubble({
   goal,
@@ -49,6 +66,8 @@ export function Bubble({
   selected,
   overdue,
   textScale = 1,
+  focus,
+  focusCenter,
   onSelect,
   onOpenMenu,
 }: {
@@ -62,6 +81,10 @@ export function Bubble({
   overdue: boolean;
   /** The field's bubble scale; the label grows along with it. */
   textScale?: number;
+  /** 0 to 1 while a goal's details card opens; 1 is fully open. */
+  focus?: SharedValue<number>;
+  /** Center (field coordinates) of the opened bubble, or null if none. */
+  focusCenter?: { x: number; y: number; id: string } | null;
   onSelect(id: string): void;
   onOpenMenu(id: string): void;
 }) {
@@ -70,11 +93,7 @@ export function Bubble({
   const reducedMotion = useReducedMotion();
   // Text grows with the field scale, and bubbles shrunk to fit many goals
   // get slightly smaller text.
-  const shrink = Math.min(1, diameter / (FULL_FONT_DIAMETER * textScale));
-  const fontSize = Math.max(
-    MIN_FONT_SIZE,
-    Math.min(MAX_FONT_SIZE, FONT_SIZE * textScale * shrink),
-  );
+  const fontSize = bubbleFontSize(diameter, textScale);
   // Three full-width lines plus "Overdue" only clear the circle's curve at
   // full size; a shrunk overdue bubble gets two lines so no corner clips.
   const shrunk = diameter < OVERDUE_DIAMETER * textScale - 0.5;
@@ -136,15 +155,33 @@ export function Bubble({
   }, [matches, opacity, reducedMotion]);
 
   const radius = diameter / 2;
-  const animatedStyle = useAnimatedStyle(
-    () => ({
+  // Bubbles move straight away from the opened one; the opened one hides
+  // while the details card stands in for it.
+  const isFocused = focusCenter?.id === goal.id;
+  let pushX = 0;
+  let pushY = 0;
+  if (focusCenter && !isFocused) {
+    const dx = x - focusCenter.x;
+    const dy = y - focusCenter.y;
+    const length = Math.hypot(dx, dy) || 1;
+    pushX = (dx / length) * FOCUS_PUSH;
+    pushY = (dy / length) * FOCUS_PUSH;
+  }
+  const hasFocus = focusCenter != null;
+  const animatedStyle = useAnimatedStyle(() => {
+    const f = hasFocus ? (focus?.value ?? 0) : 0;
+    return {
       left: centerX.value - radius,
       top: centerY.value - radius,
-      opacity: opacity.value,
-      transform: [{ translateY: drift.value }],
-    }),
-    [radius],
-  );
+      opacity: isFocused ? 0 : opacity.value * (1 - (1 - FOCUS_OPACITY) * f),
+      transform: [
+        { translateY: drift.value + pushY * f },
+        { translateX: pushX * f },
+        { scale: 1 - (1 - FOCUS_SCALE) * f },
+      ],
+    };
+  }, [radius, isFocused, pushX, pushY, hasFocus]);
+  const progress = Math.min(1, Math.max(0, goal.progress ?? 0));
 
   return (
     <Animated.View
@@ -185,6 +222,18 @@ export function Bubble({
           },
         ]}
       >
+        {progress > 0 ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.progress,
+              {
+                height: `${progress * 100}%`,
+                backgroundColor: tint.text,
+              },
+            ]}
+          />
+        ) : null}
         <Text
           numberOfLines={labelLines}
           style={[
@@ -226,6 +275,13 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 6,
     overflow: 'hidden',
+  },
+  progress: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    opacity: PROGRESS_OPACITY,
   },
   label: {
     fontWeight: '500',

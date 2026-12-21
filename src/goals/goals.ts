@@ -17,6 +17,30 @@ export interface Goal {
   createdAt: string;
   deadline: string | null;
   tint: TintName;
+  /** Share done, 0 to 1. Missing on goals saved before details existed. */
+  progress?: number;
+  /** The one small thing to do next. */
+  nextStep?: string;
+  /** When and where the next step happens. */
+  when?: string;
+  /** One thing that might get in the way. */
+  obstacle?: string;
+  /** The latest note, so picking the goal back up is easy. */
+  lastUpdate?: { text: string; at: string };
+}
+
+/** The editable details of a goal. */
+export type GoalDetails = Pick<
+  Goal,
+  'progress' | 'nextStep' | 'when' | 'obstacle' | 'lastUpdate'
+>;
+
+export function updateGoal(
+  goals: readonly Goal[],
+  id: string,
+  patch: GoalDetails,
+): Goal[] {
+  return goals.map((goal) => (goal.id === id ? { ...goal, ...patch } : goal));
 }
 
 export const MAX_GOAL_LENGTH = 30;

@@ -645,13 +645,12 @@ describe('HomeScreen', () => {
     const selected = (id: string) =>
       screen.getByTestId(`bubble-${id}`).props.accessibilityState.selected;
 
-    it('clears when the selected bubble is tapped again', async () => {
+    it('opens the details card when a bubble is tapped', async () => {
       await localGoalStore.save(pair);
       await renderHome();
       await fireEvent.press(screen.getByTestId('bubble-cuda'));
       expect(selected('cuda')).toBe(true);
-      await fireEvent.press(screen.getByTestId('bubble-cuda'));
-      expect(selected('cuda')).toBe(false);
+      expect(screen.getByTestId('details-card')).toBeOnTheScreen();
     });
 
     it('clears when empty field space is tapped', async () => {

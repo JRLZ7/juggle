@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
+import { bubbleFontSize } from '@/components/bubble';
 import {
   BubbleField,
   type FieldLayout,
@@ -11,12 +12,14 @@ import {
 } from '@/components/bubble-field';
 import { CreateHost } from '@/components/create-host';
 import type { FlyTarget } from '@/components/create-host-props';
+import { type BubbleOrigin, GoalDetailsCard } from '@/components/goal-details';
 import { GoalMenu } from '@/components/goal-menu';
 import { MoreGoals } from '@/components/more-goals';
 import { SearchBar } from '@/components/search-bar';
 import { createGoal, type DeadlinePreset } from '@/goals/goals';
 import { useGoals } from '@/goals/use-goals';
 import { visibleGoals } from '@/goals/visible';
+import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { useNow } from '@/hooks/use-now';
 import { layout, useTheme } from '@/theme/tokens';
 
@@ -34,36 +37,25 @@ function sameFrame(a: Frame, b: Frame): boolean {
   );
 }
 
-/** Top edge of the on-screen keyboard (window y), or null while hidden. */
-function useKeyboardTop(): number | null {
-  const [top, setTop] = useState<number | null>(null);
-  useEffect(() => {
-    const ios = Platform.OS === 'ios';
-    const shown = Keyboard.addListener(
-      ios ? 'keyboardWillShow' : 'keyboardDidShow',
-      (event) => setTop(event.endCoordinates.screenY),
-    );
-    const hidden = Keyboard.addListener(
-      ios ? 'keyboardWillHide' : 'keyboardDidHide',
-      () => setTop(null),
-    );
-    return () => {
-      shown.remove();
-      hidden.remove();
-    };
-  }, []);
-  return top;
-}
-
 export default function HomeScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const now = useNow();
-  const { goals, ready, add, rename, remove } = useGoals();
+  const { goals, ready, add, rename, remove, update } = useGoals();
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  // The goal whose details card is open (or closing), and the bubble it
+  // grew from. Opening a goal also selects it, which keeps a goal picked
+  // from the hidden list on the field while its card is open.
+  const [details, setDetails] = useState<{
+    id: string;
+    origin: BubbleOrigin;
+  } | null>(null);
+  const [pendingOpen, setPendingOpen] = useState<string | null>(null);
+  const focus = useSharedValue(0);
+  const fieldScroll = useRef(0);
   const [searchFocused, setSearchFocused] = useState(false);
   const keyboardTop = useKeyboardTop();
   // Frames in window coordinates come from these two: the middle area within
@@ -130,9 +122,43 @@ export default function HomeScreen() {
     };
   };
 
-  const onSelectBubble = useCallback((id: string) => {
-    setSelectedId((current) => (current === id ? null : id));
+  // Window position of a bubble on the field, for the card to grow from.
+  const originOf = (id: string): BubbleOrigin | null => {
+    const bubble = fieldLayout.bubbles.find((b) => b.id === id);
+    if (!bubble) return null;
+    return {
+      x: middleFrame.x + fieldFrame.x + bubble.x,
+      y: middleFrame.y + fieldFrame.y + bubble.y - fieldScroll.current,
+      diameter: bubble.diameter,
+      fontSize: bubbleFontSize(bubble.diameter, fieldLayout.scale),
+    };
+  };
+  const originRef = useRef(originOf);
+  originRef.current = originOf;
+
+  const openDetails = useCallback((id: string) => {
+    const origin = originRef.current(id);
+    if (!origin) return;
+    setSelectedId(id);
+    setMoreOpen(false);
+    setDetails({ id, origin });
   }, []);
+
+  // A goal picked from the hidden list opens once its bubble is placed.
+  useEffect(() => {
+    if (!pendingOpen) return;
+    if (fieldLayout.bubbles.some((b) => b.id === pendingOpen)) {
+      setPendingOpen(null);
+      openDetails(pendingOpen);
+    }
+  }, [pendingOpen, fieldLayout, openDetails]);
+
+  const onPickHidden = useCallback((id: string) => {
+    setSelectedId(id);
+    setPendingOpen(id);
+  }, []);
+
+  const onSelectBubble = openDetails;
 
   // Tapping empty field space clears the selection (releasing a hidden goal
   // shown because it was picked) and closes the hidden list.
@@ -150,7 +176,11 @@ export default function HomeScreen() {
     remove(id);
     setMenuId((current) => (current === id ? null : current));
     setSelectedId((current) => (current === id ? null : current));
+    setDetails((current) => (current?.id === id ? null : current));
   };
+  const detailsGoal = details
+    ? (goals.find((goal) => goal.id === details.id) ?? null)
+    : null;
 
   // While typing a search, the field shrinks to the space above the keyboard
   // so matches pulled onto it stay visible.
@@ -201,6 +231,11 @@ export default function HomeScreen() {
           onOpenMenu={setMenuId}
           onBackgroundPress={onBackgroundPress}
           onFrame={onFieldFrame}
+          focus={focus}
+          focusedId={detailsGoal ? detailsGoal.id : null}
+          onScroll={(offset) => {
+            fieldScroll.current = offset;
+          }}
         />
         <MoreGoals
           goals={hidden}
@@ -208,7 +243,7 @@ export default function HomeScreen() {
           open={moreOpen}
           onOpenChange={setMoreOpen}
           selectedId={selectedId}
-          onSelect={setSelectedId}
+          onSelect={onPickHidden}
           onOpenMenu={setMenuId}
         />
       </View>
@@ -217,6 +252,17 @@ export default function HomeScreen() {
         emptyState={goals.length === 0}
         flyTarget={flyTarget}
       />
+      {details && detailsGoal ? (
+        <GoalDetailsCard
+          key={details.id}
+          goal={detailsGoal}
+          origin={details.origin}
+          focus={focus}
+          now={now}
+          onUpdate={update}
+          onClosed={() => setDetails(null)}
+        />
+      ) : null}
       <GoalMenu
         goal={menuGoal}
         onRename={rename}

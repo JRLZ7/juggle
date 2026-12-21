@@ -5,8 +5,10 @@ import {
   type DeadlinePreset,
   deleteGoal,
   type Goal,
+  type GoalDetails,
   newGoalId,
   renameGoal,
+  updateGoal,
 } from './goals';
 import { type GoalStore, localGoalStore } from './storage';
 
@@ -16,6 +18,7 @@ export function useGoals(store: GoalStore = localGoalStore): {
   add(text: string, preset: DeadlinePreset): Goal;
   rename(id: string, text: string): void;
   remove(id: string): void;
+  update(id: string, patch: GoalDetails): void;
 } {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [ready, setReady] = useState(false);
@@ -95,5 +98,13 @@ export function useGoals(store: GoalStore = localGoalStore): {
     [assertLoaded, commit],
   );
 
-  return { goals, ready, add, rename, remove };
+  const update = useCallback(
+    (id: string, patch: GoalDetails) => {
+      assertLoaded();
+      commit(updateGoal(latest.current, id, patch));
+    },
+    [assertLoaded, commit],
+  );
+
+  return { goals, ready, add, rename, remove, update };
 }
