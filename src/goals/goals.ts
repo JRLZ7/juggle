@@ -11,28 +11,54 @@ export const TINT_ORDER: readonly TintName[] = [
 
 export type DeadlinePreset = 'none' | '1w' | '1m' | '3m';
 
+/** Something small to do next, kept in priority order. */
+export interface Step {
+  id: string;
+  text: string;
+  createdAt: string;
+  /** Lower comes first. */
+  order: number;
+}
+
+/** A finished step, with an optional note on how it went. */
+export interface HistoryEntry {
+  id: string;
+  text: string;
+  note?: string;
+  doneAt: string;
+  /** The open step this came from, if any. */
+  stepId?: string;
+}
+
 export interface Goal {
   id: string;
   text: string;
   createdAt: string;
+  /** The deadline (the latest day that still counts), ISO. */
   deadline: string | null;
+  /** For a range like "2-3 weeks", the day to aim for, ISO. */
+  deadlineEarliest?: string;
   tint: TintName;
-  /** Share done, 0 to 1. Missing on goals saved before details existed. */
-  progress?: number;
-  /** The one small thing to do next. */
-  nextStep?: string;
-  /** When and where the next step happens. */
-  when?: string;
-  /** One thing that might get in the way. */
-  obstacle?: string;
-  /** The latest note, so picking the goal back up is easy. */
-  lastUpdate?: { text: string; at: string };
+  /** Open steps. Missing on goals saved before details existed. */
+  steps?: Step[];
+  /** Finished steps, in any order. */
+  history?: HistoryEntry[];
+  notes?: string;
+  /** Plan chips the person tapped away, by chip key. */
+  hiddenChips?: string[];
 }
 
 /** The editable details of a goal. */
-export type GoalDetails = Pick<
-  Goal,
-  'progress' | 'nextStep' | 'when' | 'obstacle' | 'lastUpdate'
+export type GoalDetails = Partial<
+  Pick<
+    Goal,
+    | 'deadline'
+    | 'deadlineEarliest'
+    | 'steps'
+    | 'history'
+    | 'notes'
+    | 'hiddenChips'
+  >
 >;
 
 export function updateGoal(
@@ -40,7 +66,27 @@ export function updateGoal(
   id: string,
   patch: GoalDetails,
 ): Goal[] {
-  return goals.map((goal) => (goal.id === id ? { ...goal, ...patch } : goal));
+  return goals.map((goal) => {
+    if (goal.id !== id) return goal;
+    const next: Goal = { ...goal, ...patch };
+    // Clearing an optional field removes it instead of saving undefined.
+    for (const key of Object.keys(patch) as (keyof GoalDetails)[]) {
+      if (patch[key] === undefined) delete next[key];
+    }
+    return next;
+  });
+}
+
+/** Open steps in priority order. */
+export function openSteps(goal: Goal): Step[] {
+  return [...(goal.steps ?? [])].sort((a, b) => a.order - b.order);
+}
+
+/** Share of steps finished, 0 to 1, or null while there are no steps. */
+export function goalProgress(goal: Goal): number | null {
+  const done = goal.history?.length ?? 0;
+  const total = done + (goal.steps?.length ?? 0);
+  return total === 0 ? null : done / total;
 }
 
 export const MAX_GOAL_LENGTH = 30;

@@ -12,7 +12,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import type { Goal } from '@/goals/goals';
+import { type Goal, goalProgress } from '@/goals/goals';
 import { useTheme } from '@/theme/tokens';
 
 import { menuTriggerProps } from './goal-menu';
@@ -181,7 +181,7 @@ export function Bubble({
       ],
     };
   }, [radius, isFocused, pushX, pushY, hasFocus]);
-  const progress = Math.min(1, Math.max(0, goal.progress ?? 0));
+  const progress = goalProgress(goal) ?? 0;
 
   return (
     <Animated.View
