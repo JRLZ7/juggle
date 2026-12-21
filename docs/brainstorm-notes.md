@@ -31,6 +31,21 @@
   - Juggle keeps the visual advantage over a chat window.
 - Research follow-up (docs/research/goal-follow-through.md section 6): suggests a soft cap of about 3 active goals, the rest parked in a "someday" spot, and asking for the biggest obstacle when an idea becomes a goal. Conflicts with v1's 8/12 visible bubbles; revisit after the demo.
 
+## v2 goal details (decided 2026-12-21)
+
+- Audience: busy, ambitious high school and college students with too many ideas and projects and not enough time to organize them.
+- Why projects die (owner): ambiguity and uncertainty make the first step intimidating and make time feel possibly wasted; too many projects at once means losing track of what's next; starting is harder than following through. Juggle's job is clarity.
+- Tap a bubble and it grows in place into the details card (spike on branch spike/v2-goal-details).
+- Deadline: one text box with an autocorrect-style guess ("Fri Jan 2, in 12 days", ranges like "2-3 weeks" keep both ends) that the user taps to accept; an example template shows when empty; chips for 1 week, 1 month, 3 months.
+- No fixed "when" or "obstacle" rows: one free Notes area with context-aware placeholder prompts, plan chips detected on-device from the notes text, and at most one gentle nudge per kind.
+- Optional "Why" for each goal: guides intentionality, feeds the AI refine step and the user's own reflection.
+- Steps: milestones are headings that group steps (like chapters), with progress per milestone. Steps scroll vertically; "See all" (notebook-and-pen icon) opens the editable page, where Edit enables drag-to-reorder by priority.
+- History: horizontal strip of day cards, newest on the right, scroll right-to-left into the past, empty days skipped; its "See all" page lists every day (including empty ones) so steps can be logged in hindsight.
+- Each step carries info: resources (docs, links), created and finished times. Holding a step for about 1s opens a small panel with its resources; edit and delete live there too (proposed). On laptop: right-click or Cmd+click.
+- Resources are links only (Google Docs, Notability, papers, sites). Juggle never stores files. Placeholder resources: a named slot like "Meeting notes" added before the doc exists, filled with a link later.
+- Right-click and Cmd+click on a bubble open rename/delete on laptop.
+- Idea to revisit: show each goal's top next step on the home screen without opening it.
+
 ## Open
 
 - AI likely means a pay-per-use API key, not a Claude subscription. Confirm details.
