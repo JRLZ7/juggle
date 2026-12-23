@@ -8,9 +8,12 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {
+import Animated, {
+  FadeIn,
+  useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -25,7 +28,12 @@ import { MissedCard } from '@/components/missed-card';
 import { INDICATOR_HEIGHT, type Page, PageFlip } from '@/components/page-flip';
 import { SearchBar } from '@/components/search-bar';
 import { SelectionBar } from '@/components/selection-bar';
-import { type RowOrigin, Taskboard } from '@/components/taskboard';
+import {
+  PanelIcon,
+  type RowOrigin,
+  Taskboard,
+  todayCount,
+} from '@/components/taskboard';
 import { Toast, type ToastState } from '@/components/toast';
 import {
   bubbleOnScreen,
@@ -51,6 +59,7 @@ import { newlyMissed, rankByPriority, setFocus } from '@/goals/priority';
 import { useGoals } from '@/goals/use-goals';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { useNow } from '@/hooks/use-now';
+import { useTodayPanel } from '@/hooks/use-today-panel';
 import { layout, useTheme } from '@/theme/tokens';
 
 // Loaded only in development, so sample data stays out of release builds.
@@ -66,10 +75,15 @@ const PREVIEW_ID = 'preview';
 /** Windows at least this wide show the taskboard beside the field. */
 export const WIDE_LAYOUT = 900;
 const PANEL_WIDTH = 340;
+/** Today coming back, and its button when it is hidden. */
+const PANEL_FADE_MS = 200;
 /** Room kept clear of the folded page corner beside the search bar. */
 const CORNER_ROOM = 44;
 /** Room the Select button needs beside a centered search bar. */
 const SELECT_ROOM = 96;
+/** The button that brings Today back, and the room it needs. */
+const SHOW_TODAY_WIDTH = 112;
+const SHOW_TODAY_ROOM = SHOW_TODAY_WIDTH + 10;
 /** How far the toast's top sits above the bottom of the field. */
 const TOAST_LIFT = 48;
 /** A bubble shrunk below this by the fisheye is brought to the center. */
@@ -102,6 +116,20 @@ export default function HomeScreen() {
   const wide = window.width >= WIDE_LAYOUT;
   const reducedMotion = useReducedMotion();
   const now = useNow();
+  // Read before the goals, so a hidden Today does not flash as they appear.
+  const { open: todayOpen, setOpen: setTodayOpen } = useTodayPanel();
+  const panelOpen = wide && todayOpen;
+  const panelFade = useSharedValue(1);
+  const panelFadeStyle = useAnimatedStyle(() => ({ opacity: panelFade.value }));
+  const showToday = () => {
+    if (!reducedMotion) {
+      panelFade.value = withSequence(
+        withTiming(0, { duration: 0 }),
+        withTiming(1, { duration: PANEL_FADE_MS }),
+      );
+    }
+    setTodayOpen(true);
+  };
   const { goals, ready, add, rename, remove, update, missed, replace } =
     useGoals();
   // Done goals leave the field and the plan, and wait at the end of Today.
@@ -439,10 +467,17 @@ export default function HomeScreen() {
   const rootStyle = [styles.root, { backgroundColor: theme.background }];
   if (!ready) return <View style={rootStyle} />;
 
-  // The search bar stays centered when there is room for Select beside it.
+  // The search bar stays centered when there is room for the buttons beside
+  // it. With Today hidden there always is, if it narrows a little.
   const columnWidth =
-    window.width - insets.left - PANEL_WIDTH - layout.screenPadding * 2;
-  const roomy = wide && columnWidth >= layout.maxContentWidth + SELECT_ROOM * 2;
+    window.width -
+    insets.left -
+    (panelOpen ? PANEL_WIDTH : insets.right) -
+    layout.screenPadding * 2;
+  const showTodayRoom = wide && !panelOpen ? SHOW_TODAY_ROOM : 0;
+  const searchRoom = columnWidth - (SELECT_ROOM + showTodayRoom) * 2;
+  const roomy = wide && (!panelOpen || searchRoom >= layout.maxContentWidth);
+  const forToday = todayCount(board, layoutNow);
   const selectButton =
     active.length > 0 ? (
       <Pressable
@@ -453,7 +488,7 @@ export default function HomeScreen() {
         style={({ pressed }) => [
           styles.select,
           wide ? styles.selectWide : styles.selectNarrow,
-          roomy && styles.selectRoomy,
+          roomy && [styles.selectRoomy, { right: showTodayRoom }],
           {
             backgroundColor: selecting ? theme.primaryFill : theme.surface,
             borderColor: selecting ? theme.primaryFill : theme.border,
@@ -490,14 +525,21 @@ export default function HomeScreen() {
             ? insets.bottom + 24
             : insets.bottom + INDICATOR_HEIGHT + 16,
           paddingLeft: insets.left + layout.screenPadding,
-          paddingRight: wide
+          paddingRight: panelOpen
             ? layout.screenPadding
             : insets.right + layout.screenPadding,
         },
       ]}
     >
       <View style={[styles.search, !wide && { paddingRight: CORNER_ROOM }]}>
-        <View style={styles.searchBar}>
+        <View
+          style={[
+            styles.searchBar,
+            roomy && {
+              maxWidth: Math.min(layout.maxContentWidth, searchRoom),
+            },
+          ]}
+        >
           <SearchBar
             value={query}
             onChange={setQuery}
@@ -505,6 +547,43 @@ export default function HomeScreen() {
           />
         </View>
         {selectButton}
+        {wide && !panelOpen ? (
+          <Animated.View
+            entering={
+              reducedMotion ? undefined : FadeIn.duration(PANEL_FADE_MS)
+            }
+            style={styles.showToday}
+          >
+            <Pressable
+              testID="today-expand"
+              accessibilityRole="button"
+              accessibilityLabel="Show Today"
+              accessibilityValue={
+                forToday > 0 ? { text: `${forToday} for today` } : undefined
+              }
+              onPress={showToday}
+              style={({ pressed, hovered }) => [
+                styles.showTodayButton,
+                {
+                  backgroundColor: hovered ? theme.surfaceMuted : 'transparent',
+                  opacity: pressed ? 0.7 : 1,
+                },
+              ]}
+            >
+              <PanelIcon color={theme.textMuted} />
+              <Text style={[styles.selectText, { color: theme.textSecondary }]}>
+                Today
+              </Text>
+              {forToday > 0 ? (
+                <Text
+                  style={[styles.showTodayCount, { color: theme.textMuted }]}
+                >
+                  {forToday}
+                </Text>
+              ) : null}
+            </Pressable>
+          </Animated.View>
+        ) : null}
       </View>
       <View
         testID="home-middle"
@@ -579,6 +658,7 @@ export default function HomeScreen() {
       onFinish={onFinishTask}
       onFocus={onFocusStep}
       onOpen={openDetails}
+      onCollapse={wide ? () => setTodayOpen(false) : undefined}
       insetTop={insets.top + 20}
       insetBottom={wide ? insets.bottom : insets.bottom + INDICATOR_HEIGHT + 64}
     />
@@ -589,7 +669,8 @@ export default function HomeScreen() {
       {wide ? (
         <View style={styles.row}>
           {goalsColumn}
-          <View
+          {/* Hidden, not removed, so its folds and a step being ticked stay. */}
+          <Animated.View
             testID="taskboard-panel"
             style={[
               styles.panel,
@@ -598,10 +679,12 @@ export default function HomeScreen() {
                 borderColor: theme.border,
                 paddingRight: insets.right,
               },
+              panelFadeStyle,
+              !panelOpen && styles.gone,
             ]}
           >
             {taskboard}
-          </View>
+          </Animated.View>
         </View>
       ) : (
         <PageFlip
@@ -620,7 +703,7 @@ export default function HomeScreen() {
         style={{
           bottom: undefined,
           top: middleFrame.y + middleFrame.height - TOAST_LIFT,
-          right: wide ? PANEL_WIDTH : 0,
+          right: panelOpen ? PANEL_WIDTH : 0,
         }}
         onDone={() => setToast(null)}
       />
@@ -631,7 +714,7 @@ export default function HomeScreen() {
             styles.notice,
             {
               top: Math.max(insets.top, middleFrame.y) + 72,
-              right: wide ? PANEL_WIDTH : 0,
+              right: panelOpen ? PANEL_WIDTH : 0,
             },
           ]}
         >
@@ -699,6 +782,9 @@ const styles = StyleSheet.create({
     width: PANEL_WIDTH,
     borderLeftWidth: StyleSheet.hairlineWidth,
   },
+  gone: {
+    display: 'none',
+  },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -726,8 +812,24 @@ const styles = StyleSheet.create({
   },
   selectRoomy: {
     position: 'absolute',
+    top: 4,
+  },
+  showToday: {
+    position: 'absolute',
     right: 0,
     top: 4,
+  },
+  showTodayButton: {
+    width: SHOW_TODAY_WIDTH,
+    height: 44,
+    borderRadius: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  showTodayCount: {
+    fontSize: 15,
   },
   selectText: {
     fontSize: 15,

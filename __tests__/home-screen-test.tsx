@@ -6,7 +6,13 @@ import {
   screen,
   within,
 } from '@testing-library/react-native';
-import { AppState, Keyboard, Platform, StyleSheet } from 'react-native';
+import {
+  AppState,
+  Dimensions,
+  Keyboard,
+  Platform,
+  StyleSheet,
+} from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -525,6 +531,7 @@ describe('HomeScreen', () => {
         /Pick a domain.*Ship the site/,
       );
       expect(screen.getByText('If you have time')).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId('if-time-toggle'));
       expect(screen.getByTestId('task-b1')).toHaveTextContent(/Pick a book/);
       expect(screen.getByTestId('task-add-bare')).toHaveTextContent(
         /Add a first step.*Learn piano/,
@@ -548,6 +555,7 @@ describe('HomeScreen', () => {
       await localGoalStore.save(withSteps());
       await renderHome();
       await fireEvent.press(screen.getByTestId('corner-today'));
+      await fireEvent.press(screen.getByTestId('if-time-toggle'));
       await fireEvent.press(screen.getByTestId('task-focus-b1'));
       expect(screen.getByTestId('today-big')).toHaveTextContent(/Pick a book/);
       // Focusing a step plans it for today.
@@ -599,8 +607,125 @@ describe('HomeScreen', () => {
       await localGoalStore.save(withSteps());
       await renderHome();
       await fireEvent.press(screen.getByTestId('corner-today'));
+      await fireEvent.press(screen.getByTestId('if-time-toggle'));
       await fireEvent.press(screen.getByTestId('task-add-bare'));
       expect(screen.getByTestId('details-card')).toBeOnTheScreen();
+    });
+
+    const expanded = (id: string) =>
+      screen.getByTestId(id).props.accessibilityState.expanded;
+
+    it('keeps steps for spare time folded until asked for', async () => {
+      await localGoalStore.save(withSteps());
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('corner-today'));
+      const toggle = screen.getByTestId('if-time-toggle');
+      expect(toggle).toHaveTextContent(/If you have time.*2/);
+      expect(expanded('if-time-toggle')).toBe(false);
+      expect(screen.queryByTestId('task-b1')).toBeNull();
+      expect(screen.queryByTestId('task-add-bare')).toBeNull();
+      await fireEvent.press(toggle);
+      expect(expanded('if-time-toggle')).toBe(true);
+      expect(screen.getByTestId('task-b1')).toBeOnTheScreen();
+      expect(screen.getByTestId('task-add-bare')).toBeOnTheScreen();
+      await fireEvent.press(toggle);
+      expect(screen.queryByTestId('task-b1')).toBeNull();
+    });
+
+    it('opens steps for spare time when Today has nothing else', async () => {
+      await localGoalStore.save([goal('bare', 'Learn piano')]);
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('corner-today'));
+      expect(expanded('if-time-toggle')).toBe(true);
+      expect(screen.getByTestId('task-add-bare')).toBeOnTheScreen();
+      // Folding it by hand wins over opening by itself.
+      await fireEvent.press(screen.getByTestId('if-time-toggle'));
+      expect(expanded('if-time-toggle')).toBe(false);
+      expect(screen.queryByTestId('task-add-bare')).toBeNull();
+    });
+
+    it('lists spare time before the goals done', async () => {
+      await localGoalStore.save([
+        ...withSteps(),
+        goal('old', 'Fix the bike', { doneAt: new Date().toISOString() }),
+      ]);
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('corner-today'));
+      expect(expanded('done-goals-toggle')).toBe(false);
+      expect(
+        screen
+          .getAllByTestId(/^(if-time|done-goals)-toggle$/)
+          .map((node) => node.props.testID),
+      ).toEqual(['if-time-toggle', 'done-goals-toggle']);
+      await fireEvent.press(screen.getByTestId('done-goals-toggle'));
+      expect(screen.getByTestId('done-goal-old')).toBeOnTheScreen();
+      expect(screen.queryByTestId('task-b1')).toBeNull();
+    });
+
+    it('has no button to hide Today on a phone', async () => {
+      await localGoalStore.save(withSteps());
+      await renderHome();
+      expect(screen.queryByTestId('today-collapse')).toBeNull();
+      expect(screen.queryByTestId('today-expand')).toBeNull();
+    });
+
+    describe('beside the field on a wide window', () => {
+      const PANEL_KEY = 'juggle.today-panel.v1';
+      const before = {
+        window: Dimensions.get('window'),
+        screen: Dimensions.get('screen'),
+      };
+      const panelDisplay = () =>
+        StyleSheet.flatten(
+          screen.getByTestId('taskboard-panel', { includeHiddenElements: true })
+            .props.style,
+        ).display;
+
+      beforeEach(() => {
+        const size = { width: 1280, height: 800, scale: 1, fontScale: 1 };
+        Dimensions.set({ window: size, screen: size });
+      });
+
+      afterEach(async () => {
+        await act(async () => Dimensions.set(before));
+      });
+
+      it('hides Today, remembers it, and brings it back', async () => {
+        await localGoalStore.save(withSteps());
+        await renderHome();
+        expect(panelDisplay()).not.toBe('none');
+        expect(screen.queryByTestId('today-expand')).toBeNull();
+        await fireEvent.press(screen.getByTestId('if-time-toggle'));
+
+        await fireEvent.press(screen.getByTestId('today-collapse'));
+        expect(panelDisplay()).toBe('none');
+        expect(screen.getByTestId('today-expand')).toHaveTextContent(
+          /Today.*2/,
+        );
+        expect(await AsyncStorage.getItem(PANEL_KEY)).toBe('closed');
+
+        await fireEvent.press(screen.getByTestId('today-expand'));
+        expect(panelDisplay()).not.toBe('none');
+        expect(screen.queryByTestId('today-expand')).toBeNull();
+        expect(await AsyncStorage.getItem(PANEL_KEY)).toBe('open');
+        // The section opened before is still open.
+        expect(screen.getByTestId('task-b1')).toBeOnTheScreen();
+      });
+
+      it('starts hidden when it was left hidden', async () => {
+        await AsyncStorage.setItem(PANEL_KEY, 'closed');
+        await localGoalStore.save(withSteps());
+        await renderHome();
+        expect(panelDisplay()).toBe('none');
+        expect(screen.getByTestId('today-expand')).toBeOnTheScreen();
+      });
+
+      it('shows Today when the saved choice makes no sense', async () => {
+        await AsyncStorage.setItem(PANEL_KEY, '{"open":');
+        await localGoalStore.save(withSteps());
+        await renderHome();
+        expect(panelDisplay()).not.toBe('none');
+      });
     });
   });
 

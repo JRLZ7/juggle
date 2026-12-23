@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type GestureResponderEvent,
   Pressable,
@@ -40,10 +40,17 @@ export interface RowOrigin {
   y: number;
 }
 
+/** How many steps are planned for today, the big one included. */
+export function todayCount({ big, today }: TodayBoard, now: Date): number {
+  const bigToday = big !== null && bucketOf(big.step, now) === 'today';
+  return today.length + (bigToday ? 1 : 0);
+}
+
 /**
- * Today: one step shown big, the rest planned for today, then a next step
- * from each other goal for when there is time. Tick a circle to finish a
- * step, tap the target to make it the big one, tap a row to open its goal.
+ * Today: one step shown big, then the rest planned for today. A next step
+ * from each other goal and the goals already done wait folded at the bottom.
+ * Tick a circle to finish a step, tap the target to make it the big one, tap
+ * a row to open its goal.
  */
 export function Taskboard({
   board,
@@ -52,6 +59,7 @@ export function Taskboard({
   onFinish,
   onFocus,
   onOpen,
+  onCollapse,
   style,
   insetTop = 0,
   insetBottom = 0,
@@ -64,6 +72,8 @@ export function Taskboard({
   /** Makes a step the focus; null clears it. */
   onFocus(stepId: string | null): void;
   onOpen(goalId: string, origin: RowOrigin | null): void;
+  /** Hides Today; without it there is no button to do so. */
+  onCollapse?(): void;
   style?: ViewStyle;
   insetTop?: number;
   insetBottom?: number;
@@ -71,8 +81,12 @@ export function Taskboard({
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
   const { big, today, ifTime } = board;
-  const bigToday = big !== null && bucketOf(big.step, now) === 'today';
-  const count = today.length + (bigToday ? 1 : 0);
+  // Null until the person folds or unfolds it, then their choice holds.
+  const [ifTimeChoice, setIfTimeChoice] = useState<boolean | null>(null);
+  const [doneOpen, setDoneOpen] = useState(false);
+  // With nothing else to show it starts open, so Today is never blank.
+  const ifTimeOpen = ifTimeChoice ?? (big === null && today.length === 0);
+  const count = todayCount(board, now);
   const empty = big === null && today.length === 0 && ifTime.length === 0;
   const move = reducedMotion ? undefined : LinearTransition.duration(MOVE_MS);
 
@@ -97,20 +111,37 @@ export function Taskboard({
   return (
     <View testID="taskboard" style={[styles.root, style]}>
       <View style={[styles.header, { paddingTop: insetTop }]}>
-        <Text
-          accessibilityRole="header"
-          style={[styles.title, { color: theme.textPrimary }]}
-        >
-          Today
-        </Text>
-        {empty ? null : (
+        <View style={styles.heading}>
           <Text
-            testID="today-count"
-            style={[styles.count, { color: theme.textMuted }]}
+            accessibilityRole="header"
+            style={[styles.title, { color: theme.textPrimary }]}
           >
-            {count === 0 ? 'Nothing planned' : `${count} for today`}
+            Today
           </Text>
-        )}
+          {empty ? null : (
+            <Text
+              testID="today-count"
+              style={[styles.count, { color: theme.textMuted }]}
+            >
+              {count === 0 ? 'Nothing planned' : `${count} for today`}
+            </Text>
+          )}
+        </View>
+        {onCollapse ? (
+          <Pressable
+            testID="today-collapse"
+            accessibilityRole="button"
+            accessibilityLabel="Hide Today"
+            hitSlop={6}
+            onPress={onCollapse}
+            style={({ pressed, hovered }) => [
+              styles.collapse,
+              (pressed || hovered) && { backgroundColor: theme.surfaceMuted },
+            ]}
+          >
+            <PanelIcon color={theme.textMuted} />
+          </Pressable>
+        ) : null}
       </View>
       {empty ? (
         <Text style={[styles.empty, { color: theme.textSecondary }]}>
@@ -147,21 +178,41 @@ export function Taskboard({
             </Animated.View>
           ) : null}
           {today.map((item) => row(item))}
-          {big && ifTime.length > 0 ? (
-            <Animated.View layout={move}>
-              <Text
-                accessibilityRole="header"
-                style={[styles.section, { color: theme.textSecondary }]}
-              >
-                If you have time
-              </Text>
-            </Animated.View>
-          ) : null}
-          {ifTime.map((item) => row(item, true))}
-          {done.length > 0 ? (
-            <Animated.View layout={move}>
-              <DoneGoals goals={done} now={now} onOpen={onOpen} />
-            </Animated.View>
+          {ifTime.length > 0 || done.length > 0 ? (
+            <View style={styles.bottom}>
+              {ifTime.length > 0 ? (
+                <Fold
+                  testID="if-time"
+                  title="If you have time"
+                  count={ifTime.length}
+                  open={ifTimeOpen}
+                  onToggle={() => setIfTimeChoice(!ifTimeOpen)}
+                >
+                  {ifTime.map((item) => row(item, true))}
+                </Fold>
+              ) : null}
+              {done.length > 0 ? (
+                <Fold
+                  testID="done-goals"
+                  title={
+                    done.length === 1
+                      ? '1 goal done'
+                      : `${done.length} goals done`
+                  }
+                  open={doneOpen}
+                  onToggle={() => setDoneOpen(!doneOpen)}
+                >
+                  {done.map((goal) => (
+                    <DoneRow
+                      key={goal.id}
+                      goal={goal}
+                      now={now}
+                      onOpen={onOpen}
+                    />
+                  ))}
+                </Fold>
+              ) : null}
+            </View>
           ) : null}
         </ScrollView>
       )}
@@ -238,7 +289,7 @@ function StepRow({
           testID={`task-finish-${step.id}`}
           accessibilityRole="checkbox"
           accessibilityLabel={`Finish ${step.text}`}
-          accessibilityState={{ checked: done }}
+          aria-checked={done}
           hitSlop={10}
           onPress={finish}
           style={[
@@ -340,86 +391,126 @@ function AddRow({
   );
 }
 
-/** Finished goals, folded away until asked for. */
-function DoneGoals({
-  goals,
+/** A quiet section of the list that opens and folds away from its title. */
+function Fold({
+  testID,
+  title,
+  count,
+  open,
+  onToggle,
+  children,
+}: {
+  testID: string;
+  title: string;
+  /** Shown after the title, for a title that does not say it already. */
+  count?: number;
+  open: boolean;
+  onToggle(): void;
+  children: ReactNode;
+}) {
+  const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  return (
+    <View testID={testID}>
+      {/* Only the title glides: on web a moving section would stretch. */}
+      <Animated.View
+        layout={reducedMotion ? undefined : LinearTransition.duration(MOVE_MS)}
+        style={styles.foldTitleRow}
+      >
+        <Pressable
+          testID={`${testID}-toggle`}
+          accessibilityRole="button"
+          accessibilityLabel={
+            count === undefined ? title : `${title}, ${count}`
+          }
+          aria-expanded={open}
+          onPress={onToggle}
+          style={({ pressed }) => [
+            styles.foldToggle,
+            { opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <Text style={[styles.foldTitle, { color: theme.textSecondary }]}>
+            {title}
+          </Text>
+          {count === undefined ? null : (
+            <Text style={[styles.foldCount, { color: theme.textMuted }]}>
+              {count}
+            </Text>
+          )}
+          <Feather
+            name={open ? 'chevron-up' : 'chevron-down'}
+            size={15}
+            color={theme.textSecondary}
+          />
+        </Pressable>
+      </Animated.View>
+      {open ? (
+        <Animated.View
+          entering={reducedMotion ? undefined : FadeIn.duration(MOVE_MS)}
+        >
+          {children}
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+function DoneRow({
+  goal,
   now,
   onOpen,
 }: {
-  goals: readonly Goal[];
+  goal: Goal;
   now: Date;
   onOpen(goalId: string, origin: RowOrigin | null): void;
 }) {
   const theme = useTheme();
-  const [open, setOpen] = useState(false);
+  const tint = theme.tints[goal.tint];
+  const day = shortDate(new Date(goal.doneAt ?? ''), now, false);
   return (
-    <View testID="done-goals">
-      <Pressable
-        testID="done-goals-toggle"
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((on) => !on)}
-        style={({ pressed }) => [
-          styles.doneToggle,
-          { opacity: pressed ? 0.6 : 1 },
+    <Pressable
+      testID={`done-goal-${goal.id}`}
+      accessibilityRole="button"
+      accessibilityLabel={`${goal.text}, done ${day}`}
+      onPress={(event) => onOpen(goal.id, touchOrigin(event))}
+      style={({ pressed, hovered }) => [
+        styles.row,
+        {
+          backgroundColor:
+            pressed || hovered ? theme.surfaceMuted : 'transparent',
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.circle,
+          { borderColor: tint.fill, backgroundColor: tint.fill },
         ]}
       >
-        <Text style={[styles.doneTitle, { color: theme.textSecondary }]}>
-          {goals.length === 1 ? '1 goal done' : `${goals.length} goals done`}
+        <Feather name="check" size={15} color={tint.text} />
+      </View>
+      <View style={styles.text}>
+        <Text
+          numberOfLines={2}
+          style={[
+            styles.step,
+            styles.stepQuiet,
+            { color: theme.textSecondary },
+          ]}
+        >
+          {goal.text}
         </Text>
-        <Feather
-          name={open ? 'chevron-up' : 'chevron-down'}
-          size={15}
-          color={theme.textSecondary}
-        />
-      </Pressable>
-      {open
-        ? goals.map((goal) => {
-            const tint = theme.tints[goal.tint];
-            const day = shortDate(new Date(goal.doneAt ?? ''), now, false);
-            return (
-              <Pressable
-                key={goal.id}
-                testID={`done-goal-${goal.id}`}
-                accessibilityRole="button"
-                accessibilityLabel={`${goal.text}, done ${day}`}
-                onPress={(event) => onOpen(goal.id, touchOrigin(event))}
-                style={({ pressed, hovered }) => [
-                  styles.row,
-                  {
-                    backgroundColor:
-                      pressed || hovered ? theme.surfaceMuted : 'transparent',
-                  },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.circle,
-                    { borderColor: tint.fill, backgroundColor: tint.fill },
-                  ]}
-                >
-                  <Feather name="check" size={15} color={tint.text} />
-                </View>
-                <View style={styles.text}>
-                  <Text
-                    numberOfLines={2}
-                    style={[
-                      styles.step,
-                      styles.stepQuiet,
-                      { color: theme.textSecondary },
-                    ]}
-                  >
-                    {goal.text}
-                  </Text>
-                  <Text style={[styles.day, { color: theme.textMuted }]}>
-                    Done {day}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          })
-        : null}
-    </View>
+        <Text style={[styles.day, { color: theme.textMuted }]}>Done {day}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/** A window with its side panel on the right, where Today sits. */
+export function PanelIcon({ color }: { color: string }) {
+  return (
+    <Feather name="sidebar" size={17} color={color} style={styles.mirrored} />
   );
 }
 
@@ -449,10 +540,29 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
     paddingHorizontal: 20,
     paddingBottom: 8,
+  },
+  heading: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  collapse: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // Lines the icon up with the panel's edge, at the title's height.
+    marginRight: -8,
+    marginVertical: -1,
+  },
+  mirrored: {
+    transform: [{ scaleX: -1 }],
   },
   title: {
     fontSize: 24,
@@ -473,6 +583,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   listContent: {
+    flexGrow: 1,
     paddingHorizontal: 8,
     paddingTop: 4,
   },
@@ -480,27 +591,29 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 8,
   },
-  section: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
-    paddingHorizontal: 12,
-    paddingTop: 20,
-    paddingBottom: 4,
+  // Rests at the bottom of a short list, and follows a long one.
+  bottom: {
+    marginTop: 'auto',
+    paddingTop: 12,
   },
-  doneToggle: {
+  foldTitleRow: {
+    alignItems: 'flex-start',
+  },
+  foldToggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     gap: 6,
     minHeight: 44,
-    marginTop: 12,
     paddingHorizontal: 12,
   },
-  doneTitle: {
+  foldTitle: {
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
+  },
+  foldCount: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   rowWrap: {
     flexDirection: 'row',

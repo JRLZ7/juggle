@@ -275,7 +275,8 @@ test('a done goal leaves the field and waits at the end of Today', async ({
   await page.reload();
   await expect(page.getByTestId('bubble-g1')).toBeVisible();
   await expect(page.getByTestId('bubble-g2')).toHaveCount(0);
-  await expect(page.getByTestId('task-b1')).toHaveCount(0);
+  // Its next step was the only one for spare time.
+  await expect(page.getByTestId('if-time')).toHaveCount(0);
   const toggle = page.getByTestId('done-goals-toggle');
   await expect(toggle).toContainText('1 goal done');
   await expect(page.getByTestId('done-goal-g2')).toHaveCount(0);
@@ -288,12 +289,41 @@ test('counts only the steps planned for today', async ({ page }) => {
   await seedToday(page);
   const count = page.getByTestId('today-count');
   await expect(count).toHaveText('2 for today');
+  await page.getByTestId('if-time-toggle').click();
   await expect(page.getByTestId('task-b1')).toBeVisible();
   await expect(page.getByTestId('task-s3')).toHaveCount(0);
   await page.getByTestId('task-finish-s2').click();
   await expect(count).toHaveText('1 for today');
   await page.getByTestId('today-big-done').click();
   await expect(count).toHaveText('Nothing planned');
+});
+
+test('Today stays hidden after a reload until it is asked for', async ({
+  page,
+}) => {
+  await seedToday(page);
+  const panel = page.getByTestId('taskboard-panel');
+  const field = page.getByTestId('bubble-field');
+  const widthOf = async () => (await field.boundingBox())?.width ?? 0;
+  await expect(panel).toBeVisible();
+  const beside = await widthOf();
+
+  await page.getByTestId('today-collapse').click();
+  await expect(panel).toBeHidden();
+  await expect.poll(widthOf).toBeGreaterThan(beside + 300);
+
+  await page.reload();
+  const show = page.getByTestId('today-expand');
+  await expect(show).toHaveText(/Today\s*2/);
+  await expect(panel).toBeHidden();
+  await expect(page.getByTestId('bubble-g1')).toBeVisible();
+
+  await show.click();
+  await expect(panel).toBeVisible();
+  await expect(show).toHaveCount(0);
+  await expect.poll(widthOf).toBe(beside);
+  await page.reload();
+  await expect(panel).toBeVisible();
 });
 
 test('a chosen focus step moves to the top and stays there', async ({
