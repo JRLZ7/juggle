@@ -92,7 +92,7 @@ Choices made while building, open to change once tested:
 - Focusing a step plans it for today. Clearing the focus leaves it there. Moving a step off today removes its focus.
 - Undoing a finished focus step makes it the focus again.
 
-Known rough edges: History and Notes leave empty space at the bottom of the card; "Refine with AI" does nothing yet.
+Known rough edges: History and Notes leave empty space at the bottom of the card. "Refine with AI" is hidden until it does something.
 
 Decided and built (2026-12-23):
 

@@ -1,5 +1,4 @@
 import Feather from '@expo/vector-icons/Feather';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
@@ -698,40 +697,22 @@ export function DetailsContent({
           ) : null}
         </View>
       ))}
-      {done ? null : (
-        <View style={styles.planActions}>
-          <View style={styles.refine}>
-            <Ionicons
-              name="sparkles-outline"
-              size={15}
-              color={theme.textMuted}
-            />
-            <Text style={[styles.refineText, { color: theme.textMuted }]}>
-              Refine with AI
-            </Text>
-          </View>
-          {allFinished ? null : (
-            <Pressable
-              testID="goal-done"
-              accessibilityRole="button"
-              onPress={markDone}
-              hitSlop={12}
-              style={({ pressed }) => [
-                styles.refine,
-                { opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <Feather
-                name="check-circle"
-                size={14}
-                color={theme.textSecondary}
-              />
-              <Text style={[styles.refineText, { color: theme.textSecondary }]}>
-                Mark goal as done
-              </Text>
-            </Pressable>
-          )}
-        </View>
+      {done || allFinished ? null : (
+        <Pressable
+          testID="goal-done"
+          accessibilityRole="button"
+          onPress={markDone}
+          hitSlop={12}
+          style={({ pressed }) => [
+            styles.markDone,
+            { opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <Feather name="check-circle" size={14} color={theme.textSecondary} />
+          <Text style={[styles.markDoneText, { color: theme.textSecondary }]}>
+            Mark goal as done
+          </Text>
+        </Pressable>
       )}
     </>
   );
@@ -2396,21 +2377,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-  planActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'center',
-    columnGap: 24,
-    rowGap: 12,
-  },
-  refine: {
+  markDone: {
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  refineText: {
+  markDoneText: {
     fontSize: 13,
   },
   textButton: {
