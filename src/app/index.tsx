@@ -9,7 +9,6 @@ import {
   View,
 } from 'react-native';
 import Animated, {
-  FadeIn,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -26,14 +25,10 @@ import { type BubbleOrigin, GoalDetailsCard } from '@/components/goal-details';
 import { GoalMenu } from '@/components/goal-menu';
 import { MissedCard } from '@/components/missed-card';
 import { INDICATOR_HEIGHT, type Page, PageFlip } from '@/components/page-flip';
+import { PANEL_TOGGLE, PanelToggle } from '@/components/panel-toggle';
 import { SearchBar } from '@/components/search-bar';
 import { SelectionBar } from '@/components/selection-bar';
-import {
-  PanelIcon,
-  type RowOrigin,
-  Taskboard,
-  todayCount,
-} from '@/components/taskboard';
+import { type RowOrigin, Taskboard } from '@/components/taskboard';
 import { Toast, type ToastState } from '@/components/toast';
 import {
   bubbleOnScreen,
@@ -75,15 +70,14 @@ const PREVIEW_ID = 'preview';
 /** Windows at least this wide show the taskboard beside the field. */
 export const WIDE_LAYOUT = 900;
 const PANEL_WIDTH = 340;
-/** Today coming back, and its button when it is hidden. */
+/** Today coming back. */
 const PANEL_FADE_MS = 200;
 /** Room kept clear of the folded page corner beside the search bar. */
 const CORNER_ROOM = 44;
 /** Room the Select button needs beside a centered search bar. */
 const SELECT_ROOM = 96;
-/** The button that brings Today back, and the room it needs. */
-const SHOW_TODAY_WIDTH = 112;
-const SHOW_TODAY_ROOM = SHOW_TODAY_WIDTH + 10;
+/** Between the window's side and the arrow that brings Today back. */
+const TOGGLE_INSET = 8;
 /** How far the toast's top sits above the bottom of the field. */
 const TOAST_LIFT = 48;
 /** A bubble shrunk below this by the fisheye is brought to the center. */
@@ -467,17 +461,19 @@ export default function HomeScreen() {
   const rootStyle = [styles.root, { backgroundColor: theme.background }];
   if (!ready) return <View style={rootStyle} />;
 
-  // The search bar stays centered when there is room for the buttons beside
+  // With Today hidden, both sides leave room for the arrow that brings it
+  // back, so it never covers a bubble.
+  const sidePadding =
+    wide && !panelOpen ? PANEL_TOGGLE + TOGGLE_INSET * 2 : layout.screenPadding;
+  // The search bar stays centered when there is room for the button beside
   // it. With Today hidden there always is, if it narrows a little.
   const columnWidth =
     window.width -
     insets.left -
     (panelOpen ? PANEL_WIDTH : insets.right) -
-    layout.screenPadding * 2;
-  const showTodayRoom = wide && !panelOpen ? SHOW_TODAY_ROOM : 0;
-  const searchRoom = columnWidth - (SELECT_ROOM + showTodayRoom) * 2;
+    sidePadding * 2;
+  const searchRoom = columnWidth - SELECT_ROOM * 2;
   const roomy = wide && (!panelOpen || searchRoom >= layout.maxContentWidth);
-  const forToday = todayCount(board, layoutNow);
   const selectButton =
     active.length > 0 ? (
       <Pressable
@@ -488,7 +484,7 @@ export default function HomeScreen() {
         style={({ pressed }) => [
           styles.select,
           wide ? styles.selectWide : styles.selectNarrow,
-          roomy && [styles.selectRoomy, { right: showTodayRoom }],
+          roomy && styles.selectRoomy,
           {
             backgroundColor: selecting ? theme.primaryFill : theme.surface,
             borderColor: selecting ? theme.primaryFill : theme.border,
@@ -524,10 +520,8 @@ export default function HomeScreen() {
           paddingBottom: wide
             ? insets.bottom + 24
             : insets.bottom + INDICATOR_HEIGHT + 16,
-          paddingLeft: insets.left + layout.screenPadding,
-          paddingRight: panelOpen
-            ? layout.screenPadding
-            : insets.right + layout.screenPadding,
+          paddingLeft: insets.left + sidePadding,
+          paddingRight: (panelOpen ? 0 : insets.right) + sidePadding,
         },
       ]}
     >
@@ -547,43 +541,6 @@ export default function HomeScreen() {
           />
         </View>
         {selectButton}
-        {wide && !panelOpen ? (
-          <Animated.View
-            entering={
-              reducedMotion ? undefined : FadeIn.duration(PANEL_FADE_MS)
-            }
-            style={styles.showToday}
-          >
-            <Pressable
-              testID="today-expand"
-              accessibilityRole="button"
-              accessibilityLabel="Show Today"
-              accessibilityValue={
-                forToday > 0 ? { text: `${forToday} for today` } : undefined
-              }
-              onPress={showToday}
-              style={({ pressed, hovered }) => [
-                styles.showTodayButton,
-                {
-                  backgroundColor: hovered ? theme.surfaceMuted : 'transparent',
-                  opacity: pressed ? 0.7 : 1,
-                },
-              ]}
-            >
-              <PanelIcon color={theme.textMuted} />
-              <Text style={[styles.selectText, { color: theme.textSecondary }]}>
-                Today
-              </Text>
-              {forToday > 0 ? (
-                <Text
-                  style={[styles.showTodayCount, { color: theme.textMuted }]}
-                >
-                  {forToday}
-                </Text>
-              ) : null}
-            </Pressable>
-          </Animated.View>
-        ) : null}
       </View>
       <View
         testID="home-middle"
@@ -658,7 +615,6 @@ export default function HomeScreen() {
       onFinish={onFinishTask}
       onFocus={onFocusStep}
       onOpen={openDetails}
-      onCollapse={wide ? () => setTodayOpen(false) : undefined}
       insetTop={insets.top + 20}
       insetBottom={wide ? insets.bottom : insets.bottom + INDICATOR_HEIGHT + 64}
     />
@@ -685,6 +641,16 @@ export default function HomeScreen() {
           >
             {taskboard}
           </Animated.View>
+          <PanelToggle
+            open={panelOpen}
+            // Centered on the panel's edge, clear of the bubbles and steps.
+            right={
+              panelOpen
+                ? PANEL_WIDTH - PANEL_TOGGLE / 2
+                : insets.right + TOGGLE_INSET
+            }
+            onPress={panelOpen ? () => setTodayOpen(false) : showToday}
+          />
         </View>
       ) : (
         <PageFlip
@@ -812,24 +778,8 @@ const styles = StyleSheet.create({
   },
   selectRoomy: {
     position: 'absolute',
-    top: 4,
-  },
-  showToday: {
-    position: 'absolute',
     right: 0,
     top: 4,
-  },
-  showTodayButton: {
-    width: SHOW_TODAY_WIDTH,
-    height: 44,
-    borderRadius: 22,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-  },
-  showTodayCount: {
-    fontSize: 15,
   },
   selectText: {
     fontSize: 15,

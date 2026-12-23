@@ -652,6 +652,9 @@ describe('HomeScreen', () => {
       await renderHome();
       await fireEvent.press(screen.getByTestId('corner-today'));
       expect(expanded('done-goals-toggle')).toBe(false);
+      expect(screen.getByTestId('done-goals-toggle')).toHaveTextContent(
+        /Goals done.*1/,
+      );
       expect(
         screen
           .getAllByTestId(/^(if-time|done-goals)-toggle$/)
@@ -699,9 +702,7 @@ describe('HomeScreen', () => {
 
         await fireEvent.press(screen.getByTestId('today-collapse'));
         expect(panelDisplay()).toBe('none');
-        expect(screen.getByTestId('today-expand')).toHaveTextContent(
-          /Today.*2/,
-        );
+        expect(screen.getByTestId('today-expand')).toBeOnTheScreen();
         expect(await AsyncStorage.getItem(PANEL_KEY)).toBe('closed');
 
         await fireEvent.press(screen.getByTestId('today-expand'));

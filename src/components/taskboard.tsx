@@ -41,7 +41,7 @@ export interface RowOrigin {
 }
 
 /** How many steps are planned for today, the big one included. */
-export function todayCount({ big, today }: TodayBoard, now: Date): number {
+function todayCount({ big, today }: TodayBoard, now: Date): number {
   const bigToday = big !== null && bucketOf(big.step, now) === 'today';
   return today.length + (bigToday ? 1 : 0);
 }
@@ -59,7 +59,6 @@ export function Taskboard({
   onFinish,
   onFocus,
   onOpen,
-  onCollapse,
   style,
   insetTop = 0,
   insetBottom = 0,
@@ -72,8 +71,6 @@ export function Taskboard({
   /** Makes a step the focus; null clears it. */
   onFocus(stepId: string | null): void;
   onOpen(goalId: string, origin: RowOrigin | null): void;
-  /** Hides Today; without it there is no button to do so. */
-  onCollapse?(): void;
   style?: ViewStyle;
   insetTop?: number;
   insetBottom?: number;
@@ -111,37 +108,20 @@ export function Taskboard({
   return (
     <View testID="taskboard" style={[styles.root, style]}>
       <View style={[styles.header, { paddingTop: insetTop }]}>
-        <View style={styles.heading}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: theme.textPrimary }]}
+        >
+          Today
+        </Text>
+        {empty ? null : (
           <Text
-            accessibilityRole="header"
-            style={[styles.title, { color: theme.textPrimary }]}
+            testID="today-count"
+            style={[styles.count, { color: theme.textMuted }]}
           >
-            Today
+            {count === 0 ? 'Nothing planned' : `${count} for today`}
           </Text>
-          {empty ? null : (
-            <Text
-              testID="today-count"
-              style={[styles.count, { color: theme.textMuted }]}
-            >
-              {count === 0 ? 'Nothing planned' : `${count} for today`}
-            </Text>
-          )}
-        </View>
-        {onCollapse ? (
-          <Pressable
-            testID="today-collapse"
-            accessibilityRole="button"
-            accessibilityLabel="Hide Today"
-            hitSlop={6}
-            onPress={onCollapse}
-            style={({ pressed, hovered }) => [
-              styles.collapse,
-              (pressed || hovered) && { backgroundColor: theme.surfaceMuted },
-            ]}
-          >
-            <PanelIcon color={theme.textMuted} />
-          </Pressable>
-        ) : null}
+        )}
       </View>
       {empty ? (
         <Text style={[styles.empty, { color: theme.textSecondary }]}>
@@ -194,11 +174,8 @@ export function Taskboard({
               {done.length > 0 ? (
                 <Fold
                   testID="done-goals"
-                  title={
-                    done.length === 1
-                      ? '1 goal done'
-                      : `${done.length} goals done`
-                  }
+                  title="Goals done"
+                  count={done.length}
                   open={doneOpen}
                   onToggle={() => setDoneOpen(!doneOpen)}
                 >
@@ -402,8 +379,8 @@ function Fold({
 }: {
   testID: string;
   title: string;
-  /** Shown after the title, for a title that does not say it already. */
-  count?: number;
+  /** Shown after the title. */
+  count: number;
   open: boolean;
   onToggle(): void;
   children: ReactNode;
@@ -420,9 +397,7 @@ function Fold({
         <Pressable
           testID={`${testID}-toggle`}
           accessibilityRole="button"
-          accessibilityLabel={
-            count === undefined ? title : `${title}, ${count}`
-          }
+          accessibilityLabel={`${title}, ${count}`}
           aria-expanded={open}
           onPress={onToggle}
           style={({ pressed }) => [
@@ -433,11 +408,9 @@ function Fold({
           <Text style={[styles.foldTitle, { color: theme.textSecondary }]}>
             {title}
           </Text>
-          {count === undefined ? null : (
-            <Text style={[styles.foldCount, { color: theme.textMuted }]}>
-              {count}
-            </Text>
-          )}
+          <Text style={[styles.foldCount, { color: theme.textMuted }]}>
+            {count}
+          </Text>
           <Feather
             name={open ? 'chevron-up' : 'chevron-down'}
             size={15}
@@ -507,13 +480,6 @@ function DoneRow({
   );
 }
 
-/** A window with its side panel on the right, where Today sits. */
-export function PanelIcon({ color }: { color: string }) {
-  return (
-    <Feather name="sidebar" size={17} color={color} style={styles.mirrored} />
-  );
-}
-
 function GoalLine({ goal, day }: { goal: Goal; day: string | null }) {
   const theme = useTheme();
   return (
@@ -540,29 +506,10 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 20,
-    paddingBottom: 8,
-  },
-  heading: {
-    flex: 1,
-    flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-  },
-  collapse: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    // Lines the icon up with the panel's edge, at the title's height.
-    marginRight: -8,
-    marginVertical: -1,
-  },
-  mirrored: {
-    transform: [{ scaleX: -1 }],
+    paddingHorizontal: 20,
+    paddingBottom: 8,
   },
   title: {
     fontSize: 24,

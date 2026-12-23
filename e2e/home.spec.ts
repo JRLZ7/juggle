@@ -278,7 +278,7 @@ test('a done goal leaves the field and waits at the end of Today', async ({
   // Its next step was the only one for spare time.
   await expect(page.getByTestId('if-time')).toHaveCount(0);
   const toggle = page.getByTestId('done-goals-toggle');
-  await expect(toggle).toContainText('1 goal done');
+  await expect(toggle).toHaveText(/Goals done\s*1/);
   await expect(page.getByTestId('done-goal-g2')).toHaveCount(0);
   await toggle.click();
   await page.getByTestId('done-goal-g2').click();
@@ -307,16 +307,27 @@ test('Today stays hidden after a reload until it is asked for', async ({
   const widthOf = async () => (await field.boundingBox())?.width ?? 0;
   await expect(panel).toBeVisible();
   const beside = await widthOf();
+  // The arrow sits between the bubbles and the steps, over neither.
+  const arrow = await page.getByTestId('today-collapse').boundingBox();
+  const bubbles = await field.boundingBox();
+  const step = await page.getByTestId('task-finish-s2').boundingBox();
+  if (!arrow || !bubbles || !step) throw new Error('Nothing to measure');
+  expect(arrow.x).toBeGreaterThanOrEqual(bubbles.x + bubbles.width);
+  expect(arrow.x + arrow.width).toBeLessThanOrEqual(step.x);
 
   await page.getByTestId('today-collapse').click();
   await expect(panel).toBeHidden();
-  await expect.poll(widthOf).toBeGreaterThan(beside + 300);
+  await expect.poll(widthOf).toBeGreaterThan(beside + 250);
 
   await page.reload();
   const show = page.getByTestId('today-expand');
-  await expect(show).toHaveText(/Today\s*2/);
+  await expect(show).toBeVisible();
   await expect(panel).toBeHidden();
   await expect(page.getByTestId('bubble-g1')).toBeVisible();
+  const back = await show.boundingBox();
+  const wider = await field.boundingBox();
+  if (!back || !wider) throw new Error('Nothing to measure');
+  expect(back.x).toBeGreaterThanOrEqual(wider.x + wider.width);
 
   await show.click();
   await expect(panel).toBeVisible();
