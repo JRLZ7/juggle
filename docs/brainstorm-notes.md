@@ -100,7 +100,7 @@ Choices made while building, open to change once tested:
 
 - A plain tap on a step opens its panel. "When" and "Focus" live there.
 - Today shows a quieter "If you have time" list: the next step of goals with nothing planned for today.
-- That list starts folded and is split into: needs a next step, tomorrow, this week, next week, later. With nothing for today, Today says so with a tumbleweed; it never shows another day's step big unless the person focuses it.
+- That list starts folded and is split into: needs a next step, tomorrow, this week, next week, later. It says that these are suggestions, so it does not list every step due. An empty day shows a tumbleweed, "Nothing planned for today"; a day with everything finished shows a green check, "All done for today"; it never shows another day's step big unless the person focuses it.
 - Focusing a step plans it for today. Clearing the focus leaves it there. Moving a step off today removes its focus.
 - Undoing a finished focus step makes it the focus again.
 

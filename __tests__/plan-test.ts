@@ -4,6 +4,7 @@ import type { Goal, Step } from '@/goals/goals';
 import {
   bucketOf,
   dueLabel,
+  finishedToday,
   goalBigStep,
   goalPlan,
   setFocusStep,
@@ -143,6 +144,17 @@ describe('todayBoard', () => {
     expect(board.big).toBeNull();
     expect(board.today).toEqual([]);
     expect(ids(board.ifTime)).toEqual(['c1', undefined]);
+  });
+
+  it('knows whether something was finished today', () => {
+    const did = (offset: number): Goal => ({
+      ...calm,
+      history: [{ id: 'h', text: 'x', doneAt: day(offset) }],
+    });
+    expect(finishedToday([calm, did(-1)], NOW)).toBe(false);
+    expect(finishedToday([calm, did(0)], NOW)).toBe(true);
+    expect(finishedToday([{ ...empty, doneAt: day(-1) }], NOW)).toBe(false);
+    expect(finishedToday([{ ...empty, doneAt: day(0) }], NOW)).toBe(true);
   });
 
   it('sorts spare time by when it is planned', () => {

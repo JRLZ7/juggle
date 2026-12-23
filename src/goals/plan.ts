@@ -1,5 +1,11 @@
 import { daysUntil, endOfDay, shortDate } from './deadline-parse';
-import { type Goal, openSteps, reopenGoal, type Step } from './goals';
+import {
+  finishedSteps,
+  type Goal,
+  openSteps,
+  reopenGoal,
+  type Step,
+} from './goals';
 import { rankByPriority } from './priority';
 
 /** When a step is planned: today (or missed), in the next week, or later. */
@@ -105,6 +111,17 @@ export function todayBoard(goals: readonly Goal[], now: Date): TodayBoard {
     today: today.filter((row) => row !== next),
     ifTime,
   };
+}
+
+/** Whether a step or a whole goal was finished today. */
+export function finishedToday(goals: readonly Goal[], now: Date): boolean {
+  const isToday = (iso: string | null | undefined) =>
+    !!iso && daysUntil(new Date(iso), now) === 0;
+  return goals.some(
+    (goal) =>
+      isToday(goal.doneAt) ||
+      finishedSteps(goal).some((entry) => isToday(entry.doneAt)),
+  );
 }
 
 /** Steps for spare time that belong under one title. */

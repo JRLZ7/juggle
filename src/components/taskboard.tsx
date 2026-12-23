@@ -20,6 +20,7 @@ import { finishedSteps, type Goal, type Step } from '@/goals/goals';
 import {
   type BoardRow,
   dueLabel,
+  finishedToday,
   spareSections,
   type TodayBoard,
 } from '@/goals/plan';
@@ -82,7 +83,10 @@ export function Taskboard({
   const [ifTimeOpen, setIfTimeOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const free = big === null && today.length === 0;
-  const empty = free && ifTime.length === 0;
+  // With nothing left for today, every open goal is among the spare ones.
+  const allDone =
+    free && finishedToday([...ifTime.map(({ goal }) => goal), ...done], now);
+  const empty = free && !allDone && ifTime.length === 0;
   const move = reducedMotion ? undefined : LinearTransition.duration(MOVE_MS);
 
   const row = ({ goal, step }: BoardRow, quiet = false) => (
@@ -151,9 +155,18 @@ export function Taskboard({
           {today.map((item) => row(item))}
           {free && !empty ? (
             <View testID="today-free" style={styles.free}>
-              <Tumbleweed color={theme.textMuted} />
+              {allDone ? (
+                <Feather
+                  name="check-circle"
+                  size={44}
+                  // The darker green is hard to see on a dark background.
+                  color={theme.history[theme.dark ? 'some' : 'many'].fill}
+                />
+              ) : (
+                <Tumbleweed color={theme.textMuted} />
+              )}
               <Text style={[styles.freeText, { color: theme.textSecondary }]}>
-                Nothing more planned for today
+                {allDone ? 'All done for today' : 'Nothing planned for today'}
               </Text>
             </View>
           ) : null}
@@ -167,6 +180,9 @@ export function Taskboard({
                   open={ifTimeOpen}
                   onToggle={() => setIfTimeOpen(!ifTimeOpen)}
                 >
+                  <Text style={[styles.foldHint, { color: theme.textMuted }]}>
+                    Suggestions, not everything that's due
+                  </Text>
                   {spareSections(ifTime, now).map(({ key, title, rows }) => (
                     <View key={key} testID={`if-time-${key}`}>
                       <Text
@@ -555,6 +571,13 @@ const styles = StyleSheet.create({
   freeText: {
     fontSize: 15,
     lineHeight: 21,
+  },
+  foldHint: {
+    fontSize: 13,
+    lineHeight: 18,
+    paddingHorizontal: 12,
+    marginTop: -8,
+    paddingBottom: 4,
   },
   sectionTitle: {
     fontSize: 12,

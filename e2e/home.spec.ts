@@ -296,8 +296,8 @@ test('counts only the steps planned for today', async ({ page }) => {
   await expect(count).toHaveText('Today (1)');
   await page.getByTestId('today-big-done').click();
   await expect(count).toHaveText('Today');
-  await expect(page.getByTestId('today-free')).toHaveText(
-    'Nothing more planned for today',
+  await expect(page.getByTestId('today-free')).toContainText(
+    'All done for today',
   );
   await expect(page.getByTestId('today-big')).toHaveCount(0);
 });

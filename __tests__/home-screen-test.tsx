@@ -544,9 +544,7 @@ describe('HomeScreen', () => {
       await renderHome();
       await fireEvent.press(screen.getByTestId('corner-today'));
       expect(screen.getByTestId('today-title')).toHaveTextContent(/^Today$/);
-      expect(
-        screen.getByText('Nothing more planned for today'),
-      ).toBeOnTheScreen();
+      expect(screen.getByText('Nothing planned for today')).toBeOnTheScreen();
       expect(screen.queryByTestId('today-big')).toBeNull();
       // Pressing focus brings a step into today.
       await fireEvent.press(screen.getByTestId('if-time-toggle'));
