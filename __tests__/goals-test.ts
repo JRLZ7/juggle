@@ -8,6 +8,7 @@ import {
   isOverdue,
   MAX_GOAL_LENGTH,
   matchesQuery,
+  NO_DEADLINE,
   newGoalId,
   rankGoals,
   renameGoal,
@@ -136,7 +137,7 @@ describe('deadlineFromPreset', () => {
 describe('createGoal', () => {
   it('cycles tints by existing count', () => {
     const existing = Array.from({ length: 7 }, (_, i) => goal({ id: `e${i}` }));
-    const created = createGoal('Ship it', 'none', existing, NOW, 'new');
+    const created = createGoal('Ship it', NO_DEADLINE, existing, NOW, 'new');
     expect(created.tint).toBe('teal');
     expect(created.tint).toBe(TINT_ORDER[1]);
     expect(created).toMatchObject({
@@ -147,9 +148,18 @@ describe('createGoal', () => {
     });
   });
 
-  it('stores the preset deadline as an ISO string', () => {
-    const created = createGoal('Ship it', '1w', [], NOW, 'new');
-    expect(created.deadline).toBe(new Date(2026, 5, 22, 12).toISOString());
+  it('stores the deadline and the start of a range', () => {
+    const when = {
+      deadline: new Date(2026, 5, 29).toISOString(),
+      deadlineEarliest: new Date(2026, 5, 22).toISOString(),
+    };
+    const created = createGoal('Ship it', when, [], NOW, 'new');
+    expect(created).toMatchObject(when);
+  });
+
+  it('leaves the range start out when there is none', () => {
+    const created = createGoal('Ship it', NO_DEADLINE, [], NOW, 'new');
+    expect(created).not.toHaveProperty('deadlineEarliest');
   });
 });
 

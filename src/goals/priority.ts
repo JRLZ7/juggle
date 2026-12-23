@@ -71,8 +71,8 @@ export function priorityScore(goal: Goal, now: Date): number {
 }
 
 /**
- * Goals from most to least wanting attention: the focused goal first, then
- * by score, ties to the oldest goal.
+ * Goals from most to least wanting attention: focused goals first, then the
+ * rest, each by score, ties to the oldest goal.
  */
 export function rankByPriority(goals: readonly Goal[], now: Date): Goal[] {
   const scored = goals.map((goal) => ({
@@ -90,14 +90,19 @@ export function rankByPriority(goals: readonly Goal[], now: Date): Goal[] {
   return scored.map((entry) => entry.goal);
 }
 
-/** Focuses one goal (unfocusing any other), or unfocuses it. */
+/**
+ * Focuses exactly these goals (unfocusing any others), or unfocuses these.
+ */
 export function setFocus(
   goals: readonly Goal[],
-  id: string,
+  ids: string | readonly string[],
   on: boolean,
 ): Goal[] {
+  const chosen = new Set(typeof ids === 'string' ? [ids] : ids);
   return goals.map((goal) => {
-    const pinned = goal.id === id ? on : on ? false : goal.pinned === true;
+    const pinned = on
+      ? chosen.has(goal.id)
+      : goal.pinned === true && !chosen.has(goal.id);
     if (pinned === (goal.pinned === true)) return goal;
     const next = { ...goal };
     if (pinned) next.pinned = true;

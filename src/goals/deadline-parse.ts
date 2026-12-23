@@ -4,6 +4,8 @@
  * the screen can show a hint instead of guessing.
  */
 
+import type { GoalWhen } from './goals';
+
 export interface ParsedDeadline {
   /** The deadline itself: the last day that still counts. */
   latest: Date;
@@ -330,4 +332,19 @@ export function describeDeadline(parsed: ParsedDeadline, now: Date): string {
     )}, ${howFar(parsed.latest, now)}`;
   }
   return `${shortDate(parsed.latest, now)}, ${howFar(parsed.latest, now)}`;
+}
+
+/** A short form for tight spots: "Fri Jan 9" or "Jan 6 to Jan 13". */
+export function shortDeadline(parsed: ParsedDeadline, now: Date): string {
+  if (!parsed.earliest) return shortDate(parsed.latest, now);
+  const from = shortDate(parsed.earliest, now, false);
+  return `${from} to ${shortDate(parsed.latest, now, false)}`;
+}
+
+/** A parsed deadline as a goal saves it; null means no deadline. */
+export function whenFromParsed(parsed: ParsedDeadline | null): GoalWhen {
+  if (!parsed) return { deadline: null };
+  const when: GoalWhen = { deadline: parsed.latest.toISOString() };
+  if (parsed.earliest) when.deadlineEarliest = parsed.earliest.toISOString();
+  return when;
 }

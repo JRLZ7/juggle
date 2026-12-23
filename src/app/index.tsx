@@ -1,5 +1,13 @@
+import Feather from '@expo/vector-icons/Feather';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import {
   useReducedMotion,
   useSharedValue,
@@ -16,7 +24,9 @@ import { GoalMenu } from '@/components/goal-menu';
 import { MissedCard } from '@/components/missed-card';
 import { INDICATOR_HEIGHT, type Page, PageFlip } from '@/components/page-flip';
 import { SearchBar } from '@/components/search-bar';
+import { SelectionBar } from '@/components/selection-bar';
 import { type RowOrigin, Taskboard } from '@/components/taskboard';
+import { Toast, type ToastState } from '@/components/toast';
 import {
   bubbleOnScreen,
   type Frame,
@@ -26,13 +36,13 @@ import {
 } from '@/components/watch-field';
 import {
   createGoal,
-  type DeadlinePreset,
   type Goal,
+  type GoalWhen,
   matchesQuery,
   newGoalId,
   type Step,
 } from '@/goals/goals';
-import { newlyMissed, rankByPriority } from '@/goals/priority';
+import { newlyMissed, rankByPriority, setFocus } from '@/goals/priority';
 import { todayTasks } from '@/goals/tasks';
 import { useGoals } from '@/goals/use-goals';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
@@ -53,7 +63,11 @@ const PREVIEW_ID = 'preview';
 export const WIDE_LAYOUT = 900;
 const PANEL_WIDTH = 340;
 /** Room kept clear of the folded page corner beside the search bar. */
-const CORNER_ROOM = 36;
+const CORNER_ROOM = 44;
+/** Room the Select button needs beside a centered search bar. */
+const SELECT_ROOM = 96;
+/** How far the toast's top sits above the bottom of the field. */
+const TOAST_LIFT = 48;
 /** A bubble shrunk below this by the fisheye is brought to the center. */
 const VISIBLE_SCALE = 0.85;
 /** The missed-deadline burst: optional pan, the pop, then the reshuffle. */
@@ -84,7 +98,7 @@ export default function HomeScreen() {
   const wide = window.width >= WIDE_LAYOUT;
   const reducedMotion = useReducedMotion();
   const now = useNow();
-  const { goals, ready, add, rename, remove, update, focus, missed, replace } =
+  const { goals, ready, add, rename, remove, update, missed, replace } =
     useGoals();
   const [query, setQuery] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -106,6 +120,11 @@ export default function HomeScreen() {
   const [restingBottom, setRestingBottom] = useState<number | null>(null);
   const [burst, setBurst] = useState<Burst | null>(null);
   const [notices, setNotices] = useState<string[]>([]);
+  // The goals picked in select mode; null outside it.
+  const [selection, setSelection] = useState<string[] | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const goalsRef = useRef(goals);
+  goalsRef.current = goals;
 
   // Deadlines that just passed hold the layout as it was a moment before,
   // so their bubbles burst in place and the field reshuffles afterwards.
@@ -236,8 +255,8 @@ export default function HomeScreen() {
     return { bubble, pan, spot };
   };
 
-  const onCreate = (text: string, preset: DeadlinePreset) => {
-    const goal = add(text, preset);
+  const onCreate = (text: string, when: GoalWhen) => {
+    const goal = add(text, when);
     const placed = placeNew(goal, goals);
     if (
       placed &&
@@ -247,11 +266,8 @@ export default function HomeScreen() {
     }
   };
 
-  const flyTarget = (
-    text: string,
-    preset: DeadlinePreset,
-  ): FlyTarget | undefined => {
-    const preview = createGoal(text, preset, goals, now, PREVIEW_ID);
+  const flyTarget = (text: string, when: GoalWhen): FlyTarget | undefined => {
+    const preview = createGoal(text, when, goals, now, PREVIEW_ID);
     const placed = placeNew(preview, goals);
     if (!placed) return undefined;
     return {
@@ -309,8 +325,55 @@ export default function HomeScreen() {
   );
 
   const onFinishTask = (goal: Goal, step: Step) => {
-    update(goal.id, edits.finishStep(goal, step, newGoalId()));
+    const entryId = newGoalId();
+    update(goal.id, edits.finishStep(goal, step, entryId));
+    setToast({
+      id: Date.now(),
+      text: 'Finished.',
+      undo: () => {
+        const latest = goalsRef.current.find((g) => g.id === goal.id);
+        if (latest) update(goal.id, edits.undoFinish(latest, step, entryId));
+      },
+    });
   };
+
+  const selecting = selection !== null;
+  const selected = goals.filter((goal) => selection?.includes(goal.id));
+  const selectedIds = selected.map((goal) => goal.id);
+  const allFocused = selected.every((goal) => goal.pinned);
+  const onToggleSelected = useCallback((id: string) => {
+    setSelection((current) => {
+      if (!current) return [id];
+      return current.includes(id)
+        ? current.filter((entry) => entry !== id)
+        : [...current, id];
+    });
+  }, []);
+  const onToggleFocus = (ids: readonly string[], on: boolean) => {
+    replace((list) => setFocus(list, ids, on));
+    if (on) recenter();
+  };
+  const onDeleteSelected = () => {
+    const count = selected.length;
+    const ids = new Set(selectedIds);
+    replace((list) => list.filter((goal) => !ids.has(goal.id)));
+    setNotices((list) => list.filter((id) => !ids.has(id)));
+    setSelection(null);
+    setToast({
+      id: Date.now(),
+      text: count === 1 ? 'Deleted 1 goal.' : `Deleted ${count} goals.`,
+      undo: () => replace((list) => [...list, ...selected]),
+    });
+  };
+  // Escape leaves select mode on web.
+  useEffect(() => {
+    if (!selecting || Platform.OS !== 'web') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelection(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selecting]);
 
   const onFieldFrame = useCallback((frame: Frame) => {
     setFieldFrame((current) => (sameFrame(current, frame) ? current : frame));
@@ -346,6 +409,47 @@ export default function HomeScreen() {
   const rootStyle = [styles.root, { backgroundColor: theme.background }];
   if (!ready) return <View style={rootStyle} />;
 
+  // The search bar stays centered when there is room for Select beside it.
+  const columnWidth =
+    window.width - insets.left - PANEL_WIDTH - layout.screenPadding * 2;
+  const roomy = wide && columnWidth >= layout.maxContentWidth + SELECT_ROOM * 2;
+  const selectButton =
+    goals.length > 0 ? (
+      <Pressable
+        testID="select-toggle"
+        accessibilityRole="button"
+        accessibilityLabel={selecting ? 'Done selecting' : 'Select goals'}
+        onPress={() => setSelection(selecting ? null : [])}
+        style={({ pressed }) => [
+          styles.select,
+          wide ? styles.selectWide : styles.selectNarrow,
+          roomy && styles.selectRoomy,
+          {
+            backgroundColor: selecting ? theme.primaryFill : theme.surface,
+            borderColor: selecting ? theme.primaryFill : theme.border,
+            opacity: pressed ? 0.7 : 1,
+          },
+        ]}
+      >
+        {wide ? (
+          <Text
+            style={[
+              styles.selectText,
+              { color: selecting ? theme.onPrimary : theme.textPrimary },
+            ]}
+          >
+            {selecting ? 'Done' : 'Select'}
+          </Text>
+        ) : (
+          <Feather
+            name={selecting ? 'x' : 'check-circle'}
+            size={18}
+            color={selecting ? theme.onPrimary : theme.textSecondary}
+          />
+        )}
+      </Pressable>
+    ) : null;
+
   const goalsColumn = (
     <View
       style={[
@@ -363,11 +467,14 @@ export default function HomeScreen() {
       ]}
     >
       <View style={[styles.search, !wide && { paddingRight: CORNER_ROOM }]}>
-        <SearchBar
-          value={query}
-          onChange={setQuery}
-          onFocusChange={setSearchFocused}
-        />
+        <View style={styles.searchBar}>
+          <SearchBar
+            value={query}
+            onChange={setQuery}
+            onFocusChange={setSearchFocused}
+          />
+        </View>
+        {selectButton}
       </View>
       <View
         testID="home-middle"
@@ -397,14 +504,40 @@ export default function HomeScreen() {
           focusedId={detailsGoal ? detailsGoal.id : null}
           bursting={burst?.ids}
           burstDelay={burst?.delay}
+          selecting={selecting}
+          selectedIds={selectedIds}
+          onToggle={onToggleSelected}
         />
         {DevTools ? <DevTools goals={goals} onReplace={replace} /> : null}
       </View>
-      <CreateHost
-        onCreate={onCreate}
-        emptyState={goals.length === 0}
-        flyTarget={flyTarget}
-      />
+      <View>
+        {/* Hidden, not removed, while selecting: the field keeps its size. */}
+        <View
+          pointerEvents={selecting ? 'none' : 'auto'}
+          accessibilityElementsHidden={selecting}
+          importantForAccessibility={selecting ? 'no-hide-descendants' : 'auto'}
+          style={selecting ? styles.hidden : null}
+        >
+          <CreateHost
+            onCreate={onCreate}
+            emptyState={goals.length === 0}
+            flyTarget={flyTarget}
+          />
+        </View>
+        {selecting ? (
+          <View pointerEvents="box-none" style={styles.selection}>
+            <SelectionBar
+              count={selected.length}
+              allFocused={allFocused}
+              onToggleFocus={() => {
+                onToggleFocus(selectedIds, !allFocused);
+                setSelection(null);
+              }}
+              onDelete={onDeleteSelected}
+            />
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 
@@ -447,6 +580,17 @@ export default function HomeScreen() {
           today={taskboard}
         />
       )}
+      <Toast
+        toast={toast}
+        theme={theme}
+        testID="home"
+        style={{
+          bottom: undefined,
+          top: middleFrame.y + middleFrame.height - TOAST_LIFT,
+          right: wide ? PANEL_WIDTH : 0,
+        }}
+        onDone={() => setToast(null)}
+      />
       {noticeGoal ? (
         <View
           pointerEvents="box-none"
@@ -487,9 +631,7 @@ export default function HomeScreen() {
         onDelete={onDelete}
         onToggleFocus={(id) => {
           const target = goals.find((goal) => goal.id === id);
-          const on = !target?.pinned;
-          focus(id, on);
-          if (on) recenter();
+          onToggleFocus([id], !target?.pinned);
         }}
         onClose={() => setMenuId(null)}
       />
@@ -513,9 +655,50 @@ const styles = StyleSheet.create({
     borderLeftWidth: StyleSheet.hairlineWidth,
   },
   search: {
-    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  searchBar: {
+    flex: 1,
     maxWidth: layout.maxContentWidth,
-    alignSelf: 'center',
+  },
+  select: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  selectNarrow: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+  },
+  selectWide: {
+    width: 80,
+    height: 44,
+    borderRadius: 22,
+  },
+  selectRoomy: {
+    position: 'absolute',
+    right: 0,
+    top: 4,
+  },
+  selectText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  hidden: {
+    opacity: 0,
+    // Takes the form out of the tab order too.
+    ...Platform.select({ web: { visibility: 'hidden' } as object }),
+  },
+  selection: {
+    ...StyleSheet.absoluteFill,
+    maxWidth: layout.maxContentWidth,
+    width: '100%',
+    marginHorizontal: 'auto',
+    justifyContent: 'flex-end',
   },
   middle: {
     flex: 1,

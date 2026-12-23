@@ -131,7 +131,7 @@ test('a goal with the soonest deadline lands in the center', async ({
   for (const name of ['Learn CUDA basics', 'Read more', 'Call grandma']) {
     await createGoal(page, name);
   }
-  await page.getByTestId('chip-1w').click();
+  await page.getByTestId('when-chip-0').click();
   await createGoal(page, 'Ship the site');
   await page.waitForTimeout(900);
   const field = await page.getByTestId('bubble-field').boundingBox();
@@ -200,6 +200,12 @@ test('finishing a task on the taskboard moves the step to history', async ({
   await page.reload();
   const row = page.getByTestId('task-g1');
   await expect(row).toContainText('Write the intro');
+  await page.getByTestId('task-finish-g1').click();
+  await expect(row).toContainText('Pick a domain');
+  // Undo brings the step back; finishing it again moves on.
+  await page.getByTestId('home-undo').click();
+  await expect(row).toContainText('Write the intro');
+  await expect(page.getByTestId('home-toast')).toHaveCount(0);
   await page.getByTestId('task-finish-g1').click();
   await expect(row).toContainText('Pick a domain');
   const saved = await page.evaluate(() =>
@@ -369,4 +375,60 @@ test('dev tools fill the field, miss a deadline and leave real goals alone', asy
     page.getByRole('button', { name: 'My real goal', exact: true }),
   ).toBeVisible();
   await expect(bubbles).toHaveCount(0);
+});
+
+test('shift+click selects goals to delete together, and undo restores them', async ({
+  page,
+}) => {
+  for (const name of ['Alpha', 'Bravo', 'Charlie']) {
+    await createGoal(page, name);
+  }
+  const bubble = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await page.waitForTimeout(700);
+  await bubble('Alpha').click({ modifiers: ['Shift'], force: true });
+  await bubble('Bravo').click({ modifiers: ['Shift'], force: true });
+  await expect(page.getByTestId('selection-bar')).toContainText('2 selected');
+  await expect(page.getByTestId('details-card')).toHaveCount(0);
+  expect(await page.evaluate(() => `${window.getSelection()}`)).toBe('');
+
+  await page.getByTestId('selection-delete').click();
+  await expect(page.getByTestId('selection-bar')).toContainText(
+    'Delete 2 goals?',
+  );
+  await page.getByTestId('selection-confirm-delete').click();
+  await expect(bubble('Alpha')).toHaveCount(0);
+  await expect(bubble('Bravo')).toHaveCount(0);
+  await expect(bubble('Charlie')).toBeVisible();
+  await expect(page.getByTestId('home-toast')).toContainText(
+    'Deleted 2 goals.',
+  );
+  await page.getByTestId('home-undo').click();
+  await expect(bubble('Alpha')).toBeVisible();
+  await page.reload();
+  await expect(bubble('Alpha')).toBeVisible();
+  await expect(bubble('Bravo')).toBeVisible();
+});
+
+test('select mode focuses several goals, and Escape leaves it', async ({
+  page,
+}) => {
+  for (const name of ['Alpha', 'Bravo', 'Charlie']) {
+    await createGoal(page, name);
+  }
+  const bubble = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await page.waitForTimeout(700);
+  await page.getByTestId('select-toggle').click();
+  await bubble('Bravo').click({ force: true });
+  await bubble('Charlie').click({ force: true });
+  await page.getByTestId('selection-focus').click();
+  await expect(page.getByTestId('selection-bar')).toHaveCount(0);
+  await expect(bubble('Bravo')).toContainText('Focus');
+  await expect(bubble('Charlie')).toContainText('Focus');
+  await expect(bubble('Alpha')).not.toContainText('Focus');
+
+  await page.getByTestId('select-toggle').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('selection-bar')).toHaveCount(0);
 });

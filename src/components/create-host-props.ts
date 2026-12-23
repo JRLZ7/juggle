@@ -1,4 +1,4 @@
-import type { DeadlinePreset } from '@/goals/goals';
+import type { GoalWhen } from '@/goals/goals';
 
 /** Where a new goal's bubble will sit, in window coordinates. */
 export interface FlyTarget {
@@ -9,12 +9,12 @@ export interface FlyTarget {
 
 /** Props of CreateHost, shared by the iPhone and web versions. */
 export interface CreateHostProps {
-  onCreate(text: string, preset: DeadlinePreset): void;
+  onCreate(text: string, when: GoalWhen): void;
   emptyState: boolean;
   /**
    * Predicts where the bubble for this text and deadline will be placed, so
    * the iPhone card can fly into it. Undefined when it will not be on the
    * field. The web card does not fly and ignores it.
    */
-  flyTarget?(text: string, preset: DeadlinePreset): FlyTarget | undefined;
+  flyTarget?(text: string, when: GoalWhen): FlyTarget | undefined;
 }

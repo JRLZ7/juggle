@@ -2,6 +2,8 @@ import {
   describeDeadline,
   parseDeadline,
   shortDate,
+  shortDeadline,
+  whenFromParsed,
 } from '@/goals/deadline-parse';
 
 // Monday, Dec 21 2026, mid-morning.
@@ -98,5 +100,28 @@ describe('describeDeadline', () => {
     expect(range && describeDeadline(range, NOW)).toBe(
       'Mon Jan 4 to Mon Jan 11, in 3 weeks',
     );
+  });
+});
+
+describe('shortDeadline', () => {
+  it.each([
+    ['next friday', 'Fri Jan 1'],
+    ['2-3 weeks', 'Jan 4 to Jan 11'],
+  ])('shortens %s to %s', (text, expected) => {
+    const parsed = parseDeadline(text, NOW);
+    expect(parsed && shortDeadline(parsed, NOW)).toBe(expected);
+  });
+});
+
+describe('whenFromParsed', () => {
+  it('saves a day, a range, or no deadline as strings', () => {
+    expect(whenFromParsed(null)).toEqual({ deadline: null });
+    expect(whenFromParsed(parseDeadline('mar 3', NOW))).toEqual({
+      deadline: new Date(2027, 2, 3, 23, 59).toISOString(),
+    });
+    expect(whenFromParsed(parseDeadline('2-3 weeks', NOW))).toEqual({
+      deadline: new Date(2027, 0, 11, 23, 59).toISOString(),
+      deadlineEarliest: new Date(2027, 0, 4, 23, 59).toISOString(),
+    });
   });
 });

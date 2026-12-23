@@ -29,8 +29,8 @@ export const PANEL_PRESS_MS = 800;
 const CLICK_AFTER_MENU_MS = 700;
 let lastMenuAt = 0;
 
-type PressLike = {
-  nativeEvent?: { metaKey?: boolean; ctrlKey?: boolean };
+export type PressLike = {
+  nativeEvent?: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean };
 };
 
 /**
@@ -44,7 +44,7 @@ type PressLike = {
  */
 export function menuTriggerProps(
   open: () => void,
-  press?: () => void,
+  press?: (event?: PressLike) => void,
   delayLongPress = LONG_PRESS_MS,
 ): PressableProps {
   const props = {
@@ -63,7 +63,7 @@ export function menuTriggerProps(
         if (!recent) open();
         return;
       }
-      if (!recent) press?.();
+      if (!recent) press?.(event);
     },
   };
   return props as PressableProps;

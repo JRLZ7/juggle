@@ -15,6 +15,7 @@ import { GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, SlideInRight } from 'react-native-reanimated';
 
 import { menuTriggerProps, PANEL_PRESS_MS } from '@/components/goal-menu';
+import { Toast, type ToastState } from '@/components/toast';
 import {
   type Goal,
   type GoalDetails,
@@ -30,17 +31,19 @@ import type { Theme } from '@/theme/tokens';
 
 import {
   allDays,
+  dayKey,
   dayLabel,
   deadlineWords,
   edits,
-  type HistoryDay,
-  historyDays,
+  historyEntries,
   type LayoutGroup,
   milestoneStatus,
   milestoneStatusWords,
   notesPlaceholder,
+  progressWords,
   type StepGroup,
   stepGroups,
+  timeElapsed,
   whyReminder,
 } from './model';
 import {
@@ -49,8 +52,6 @@ import {
   PageHeader,
   PlanChips,
   SectionHeader,
-  Toast,
-  type ToastState,
 } from './parts';
 import { ReorderList } from './reorder-list';
 import { type PanelTarget, ResourceBadge, StepPanel } from './step-panel';
@@ -60,8 +61,7 @@ export type DetailsPage = 'main' | 'steps' | 'history';
 const STEP_ROW = 44;
 const STEPS_MAX_HEIGHT = STEP_ROW * 5;
 const FINISH_MS = 650;
-const DAY_CARD_WIDTH = 168;
-const DAY_CARD_ENTRIES = 3;
+const TILE_WIDTH = 168;
 const KEYBOARD_MS = 250;
 const PAGE_MS = 260;
 /** The card grows to at least this while a step's panel is open. */
@@ -210,6 +210,7 @@ export function DetailsContent({
   const stepsList = useRef<ScrollViewInstance>(null);
   const stepCount = useRef(steps.length);
   const progress = goalProgress(goal);
+  const elapsed = timeElapsed(goal, now);
   const chips = planChips(notes, goal.hiddenChips);
   const why = whyReminder(goal, now);
 
@@ -239,6 +240,14 @@ export function DetailsContent({
       apply((latest) => edits.finishStep(latest, step, entryId));
       setFinishing((ids) => ids.filter((id) => id !== step.id));
       setJustFinished(entryId);
+      setToast({
+        id: Date.now(),
+        text: 'Finished.',
+        undo: () => {
+          apply((latest) => edits.undoFinish(latest, step, entryId));
+          setJustFinished((id) => (id === entryId ? null : id));
+        },
+      });
     };
     pending.current.set(step.id, { timer: setTimeout(run, FINISH_MS), run });
   };
@@ -407,19 +416,43 @@ export function DetailsContent({
     <>
       <View style={styles.headerMeta} onLayout={track('deadline')}>
         <View style={styles.progressRow}>
-          {progress !== null ? (
+          <View
+            testID="details-progress"
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={progressWords(progress, elapsed)}
+            style={styles.trackWrap}
+          >
             <View
-              testID="details-progress"
-              style={[styles.track, { backgroundColor: tint.fill }]}
+              style={[
+                styles.track,
+                {
+                  // Neutral until there are steps to make progress on.
+                  backgroundColor: progress === null ? theme.border : tint.fill,
+                },
+              ]}
             >
               <View
                 style={[
                   styles.bar,
-                  { width: `${progress * 100}%`, backgroundColor: tint.text },
+                  {
+                    width: `${(progress ?? 0) * 100}%`,
+                    backgroundColor: tint.text,
+                  },
                 ]}
               />
             </View>
-          ) : null}
+            {elapsed === null ? null : (
+              <View
+                testID="details-time-marker"
+                pointerEvents="none"
+                style={[
+                  styles.timeMarker,
+                  { left: `${elapsed * 100}%`, backgroundColor: theme.danger },
+                ]}
+              />
+            )}
+          </View>
           <Pressable
             testID="details-deadline"
             accessibilityRole="button"
@@ -428,7 +461,6 @@ export function DetailsContent({
             hitSlop={8}
             style={({ hovered }) => [
               styles.deadline,
-              progress === null && styles.deadlineAlone,
               hovered && { backgroundColor: theme.surfaceMuted },
             ]}
           >
@@ -736,7 +768,18 @@ export function DetailsContent({
         </Animated.View>
       </ScrollView>
       {panelView}
-      <Toast toast={toast} theme={theme} onDone={() => setToast(null)} />
+      <Toast
+        toast={toast}
+        theme={theme}
+        // With the keyboard up, the bottom of the card is where the field
+        // being typed in sits.
+        style={
+          keyboardTop === null
+            ? null
+            : { top: headerHeight + 8, bottom: 'auto' }
+        }
+        onDone={() => setToast(null)}
+      />
     </View>
   );
 }
@@ -892,6 +935,10 @@ function MilestoneHeading({
   );
 }
 
+const webFitText = Platform.select({
+  web: { fieldSizing: 'content' } as object,
+});
+
 /** The goal's why: one quiet line under the title, edited in place. */
 function WhyLine({
   value,
@@ -904,7 +951,10 @@ function WhyLine({
 }) {
   const [draft, setDraft] = useState(value);
   const input = useRef<TextInputInstance>(null);
-  return (
+  const [focused, setFocused] = useState(false);
+  // An empty line looks like a field, so it is plain that you can fill it in.
+  const prompt = draft === '' || focused;
+  const field = (
     <DetailInput
       ref={input}
       testID="details-why"
@@ -913,7 +963,7 @@ function WhyLine({
       multiline
       scrollEnabled={false}
       placeholder="Why does this matter to you?"
-      placeholderTextColor={theme.textMuted}
+      placeholderTextColor={theme.textSecondary}
       accessibilityLabel="Why this goal matters"
       onKeyPress={(event) => {
         // Return finishes the line on web too, where a multiline field
@@ -931,13 +981,36 @@ function WhyLine({
           input.current?.blur();
         }
       }}
+      onFocus={() => setFocused(true)}
       onBlur={() => {
+        setFocused(false);
         const text = draft.trim().replace(/\s+/g, ' ');
         setDraft(text);
         if (text !== value) onSave(text);
       }}
-      style={[styles.why, { color: theme.textSecondary }]}
+      // A web text area is two lines tall unless told to fit its text.
+      {...(Platform.OS === 'web' ? { rows: 1 } : null)}
+      style={[styles.why, webFitText, { color: theme.textSecondary }]}
     />
+  );
+  return (
+    <Pressable
+      testID="details-why-box"
+      accessible={false}
+      focusable={false}
+      onPress={() => input.current?.focus()}
+      style={({ hovered }) => [
+        styles.whyBox,
+        prompt && { backgroundColor: theme.surfaceMuted },
+        focused && { borderColor: theme.textMuted },
+        hovered && !prompt && { backgroundColor: theme.surfaceMuted },
+      ]}
+    >
+      {prompt ? (
+        <Feather name="edit-3" size={13} color={theme.textSecondary} />
+      ) : null}
+      {field}
+    </Pressable>
   );
 }
 
@@ -1062,72 +1135,87 @@ function EntryLine({
   entry,
   theme,
   tintText,
-  compact,
+  day,
   onMenu,
 }: {
   entry: HistoryEntry;
   theme: Theme;
   tintText: string;
-  compact?: boolean;
+  /** Shown as a tile under this day label, instead of a plain row. */
+  day?: string;
   onMenu(): void;
 }) {
+  const tile = day !== undefined;
   return (
     <Pressable
       testID="history-entry"
-      accessibilityHint="Hold for resources and options"
-      {...menuTriggerProps(onMenu, undefined, PANEL_PRESS_MS)}
-      style={styles.entry}
+      accessibilityRole="button"
+      accessibilityHint="Opens its details"
+      {...menuTriggerProps(onMenu, onMenu, PANEL_PRESS_MS)}
+      style={({ pressed, hovered }) => [
+        styles.entry,
+        tile && styles.tile,
+        tile && { backgroundColor: theme.surfaceMuted },
+        (pressed || hovered) && styles.entryActive,
+      ]}
     >
-      <Feather
-        name="check"
-        size={compact ? 12 : 14}
-        color={tintText}
-        style={styles.entryCheck}
-      />
-      <View style={styles.entryBody}>
-        <Text
-          numberOfLines={compact ? 2 : undefined}
-          style={[
-            compact ? styles.entryTextSmall : styles.entryText,
-            { color: theme.textPrimary },
-          ]}
-        >
-          {entry.text}
+      {tile ? (
+        <Text style={[styles.dayLabel, { color: theme.textSecondary }]}>
+          {day}
         </Text>
-        {entry.note ? (
+      ) : null}
+      <View style={styles.entryRow}>
+        <Feather
+          name="check"
+          size={tile ? 12 : 14}
+          color={tintText}
+          style={styles.entryCheck}
+        />
+        <View style={styles.entryBody}>
           <Text
-            numberOfLines={compact ? 2 : undefined}
+            numberOfLines={tile ? 2 : undefined}
             style={[
-              compact ? styles.entryNoteSmall : styles.entryNote,
-              { color: theme.textSecondary },
+              tile ? styles.entryTextSmall : styles.entryText,
+              { color: theme.textPrimary },
             ]}
           >
-            {entry.note}
+            {entry.text}
           </Text>
-        ) : null}
-        {entry.milestoneTitle || entry.resources?.length ? (
-          <View style={styles.entryMeta}>
-            {entry.milestoneTitle ? (
-              <Text
-                testID="entry-milestone"
-                numberOfLines={1}
-                style={[styles.entryMilestone, { color: theme.textMuted }]}
-              >
-                {entry.milestoneTitle}
-              </Text>
-            ) : null}
-            {entry.resources?.length ? (
-              <View style={styles.entryLinks}>
-                <Feather name="link-2" size={11} color={theme.textMuted} />
+          {entry.note ? (
+            <Text
+              numberOfLines={tile ? 2 : undefined}
+              style={[
+                tile ? styles.entryNoteSmall : styles.entryNote,
+                { color: theme.textSecondary },
+              ]}
+            >
+              {entry.note}
+            </Text>
+          ) : null}
+          {entry.milestoneTitle || entry.resources?.length ? (
+            <View style={styles.entryMeta}>
+              {entry.milestoneTitle ? (
                 <Text
+                  testID="entry-milestone"
+                  numberOfLines={1}
                   style={[styles.entryMilestone, { color: theme.textMuted }]}
                 >
-                  {entry.resources.length}
+                  {entry.milestoneTitle}
                 </Text>
-              </View>
-            ) : null}
-          </View>
-        ) : null}
+              ) : null}
+              {entry.resources?.length ? (
+                <View style={styles.entryLinks}>
+                  <Feather name="link-2" size={11} color={theme.textMuted} />
+                  <Text
+                    style={[styles.entryMilestone, { color: theme.textMuted }]}
+                  >
+                    {entry.resources.length}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
       </View>
     </Pressable>
   );
@@ -1146,13 +1234,13 @@ function HistoryStrip({
   tintText: string;
   onMenu(entry: HistoryEntry): void;
 }) {
-  const days = historyDays(goal);
+  const entries = historyEntries(goal);
   const strip = useRef<ScrollViewInstance>(null);
   const seen = useRef(false);
-  if (days.length === 0) {
+  if (entries.length === 0) {
     return (
       <Text style={[styles.empty, { color: theme.textMuted }]}>
-        Finished steps show up here, one card per day.
+        Finished steps show up here, newest on the right.
       </Text>
     );
   }
@@ -1170,59 +1258,17 @@ function HistoryStrip({
         seen.current = true;
       }}
     >
-      {days.map((day) => (
-        <DayCard
-          key={day.key}
-          day={day}
-          now={now}
-          theme={theme}
-          tintText={tintText}
-          onMenu={onMenu}
-        />
-      ))}
-    </ScrollView>
-  );
-}
-
-function DayCard({
-  day,
-  now,
-  theme,
-  tintText,
-  onMenu,
-}: {
-  day: HistoryDay;
-  now: Date;
-  theme: Theme;
-  tintText: string;
-  onMenu(entry: HistoryEntry): void;
-}) {
-  const shown = day.entries.slice(-DAY_CARD_ENTRIES);
-  const more = day.entries.length - shown.length;
-  return (
-    <View
-      testID="history-day"
-      style={[styles.dayCard, { backgroundColor: theme.surfaceMuted }]}
-    >
-      <Text style={[styles.dayLabel, { color: theme.textSecondary }]}>
-        {dayLabel(day.key, now)}
-      </Text>
-      {shown.map((entry) => (
+      {entries.map((entry) => (
         <EntryLine
           key={entry.id}
           entry={entry}
           theme={theme}
           tintText={tintText}
-          compact
+          day={dayLabel(dayKey(new Date(entry.doneAt)), now)}
           onMenu={() => onMenu(entry)}
         />
       ))}
-      {more > 0 ? (
-        <Text style={[styles.more, { color: theme.textMuted }]}>
-          {more} more
-        </Text>
-      ) : null}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -1555,7 +1601,7 @@ const styles = StyleSheet.create({
   },
   titleBlock: {
     flex: 1,
-    gap: 2,
+    gap: 4,
   },
   title: {
     fontSize: 20,
@@ -1563,7 +1609,20 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     paddingTop: 4,
   },
+  // The text lines up with the title; the box reaches out around it.
+  whyBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginLeft: -10,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    borderRadius: 14,
+  },
   why: {
+    flex: 1,
     fontSize: 14,
     lineHeight: 19,
     paddingVertical: 2,
@@ -1666,8 +1725,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  track: {
+  // Taller than the bar, so the time marker can stick out of it.
+  trackWrap: {
     flex: 1,
+    minWidth: 72,
+    height: 16,
+    justifyContent: 'center',
+  },
+  timeMarker: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 2,
+    marginLeft: -1,
+    borderRadius: 1,
+  },
+  track: {
     height: 6,
     borderRadius: 3,
     overflow: 'hidden',
@@ -1685,10 +1758,6 @@ const styles = StyleSheet.create({
     marginRight: -6,
     borderRadius: 10,
     flexShrink: 1,
-  },
-  deadlineAlone: {
-    marginLeft: -6,
-    marginRight: 0,
   },
   meta: {
     fontSize: 13,
@@ -1753,28 +1822,30 @@ const styles = StyleSheet.create({
   stripScroll: {
     marginHorizontal: -20,
   },
-  // Day cards share one height, so the row reads as even tiles instead
+  // Tiles share one height, so the row reads as even tiles instead
   // of a ragged edge with a gap under the short ones.
   strip: {
     gap: 8,
     alignItems: 'stretch',
     paddingHorizontal: 20,
   },
-  dayCard: {
-    width: DAY_CARD_WIDTH,
+  tile: {
+    width: TILE_WIDTH,
     borderRadius: 16,
     padding: 12,
-    gap: 6,
   },
   dayLabel: {
     fontSize: 12,
     fontWeight: '600',
     marginBottom: 2,
   },
-  more: {
-    fontSize: 12,
-  },
   entry: {
+    gap: 6,
+  },
+  entryActive: {
+    opacity: 0.7,
+  },
+  entryRow: {
     flexDirection: 'row',
     gap: 6,
     alignItems: 'flex-start',

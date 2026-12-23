@@ -215,21 +215,34 @@ export function deadlineFromPreset(
   }
 }
 
+/** A goal's deadline as saved: plain strings, so it can cross threads. */
+export interface GoalWhen {
+  /** The deadline (the latest day that still counts), ISO. */
+  deadline: string | null;
+  /** For a range like "2-3 weeks", the day to aim for, ISO. */
+  deadlineEarliest?: string;
+}
+
+export const NO_DEADLINE: GoalWhen = { deadline: null };
+
 export function createGoal(
   text: string,
-  preset: DeadlinePreset,
+  when: GoalWhen,
   existing: readonly Goal[],
   now: Date,
   id: string,
 ): Goal {
-  const deadline = deadlineFromPreset(preset, now);
-  return {
+  const goal: Goal = {
     id,
     text,
     createdAt: now.toISOString(),
-    deadline: deadline === null ? null : deadline.toISOString(),
+    deadline: when.deadline,
     tint: TINT_ORDER[existing.length % TINT_ORDER.length] ?? 'purple',
   };
+  if (when.deadline !== null && when.deadlineEarliest) {
+    goal.deadlineEarliest = when.deadlineEarliest;
+  }
+  return goal;
 }
 
 export function renameGoal(

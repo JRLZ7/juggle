@@ -187,6 +187,9 @@ export function WatchField({
   focusedId = null,
   bursting = [],
   burstDelay = 0,
+  selecting = false,
+  selectedIds = [],
+  onToggle,
 }: {
   layout: WatchLayout;
   offsetX: SharedValue<number>;
@@ -202,6 +205,10 @@ export function WatchField({
   /** Goals whose missed-deadline burst is playing. */
   bursting?: readonly string[];
   burstDelay?: number;
+  /** While choosing several goals, presses toggle them. */
+  selecting?: boolean;
+  selectedIds?: readonly string[];
+  onToggle?(id: string): void;
 }) {
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
@@ -221,6 +228,9 @@ export function WatchField({
     panning.current || Date.now() - lastPanAt.current < 250;
   const select = (id: string) => {
     if (!justPanned()) onSelect(id);
+  };
+  const toggle = (id: string) => {
+    if (!justPanned()) onToggle?.(id);
   };
   const openMenu = (id: string) => {
     if (!justPanned()) onOpenMenu(id);
@@ -362,10 +372,16 @@ export function WatchField({
         offsetY.value = withSpring(clampY, SPRING);
       }, WHEEL_SETTLE_MS);
     };
+    // Shift+click selects goals, so it must not highlight text too.
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.shiftKey) event.preventDefault();
+    };
+    node.addEventListener('mousedown', onMouseDown);
     node.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       clearTimeout(timer);
       node.removeEventListener('wheel', onWheel);
+      node.removeEventListener('mousedown', onMouseDown);
     };
   }, [offsetX, offsetY]);
 
@@ -439,7 +455,10 @@ export function WatchField({
                   textScale={layout.textScale}
                   focus={focus}
                   focusCenter={focusCenter}
+                  selecting={selecting}
+                  selected={selectedIds.includes(bubble.id)}
                   onSelect={select}
+                  onToggle={toggle}
                   onOpenMenu={openMenu}
                 />
               ))

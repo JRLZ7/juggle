@@ -2,27 +2,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   createGoal,
-  type DeadlinePreset,
   deleteGoal,
   type Goal,
   type GoalDetails,
+  type GoalWhen,
   newGoalId,
   renameGoal,
   updateGoal,
 } from './goals';
-import { markMissed, setFocus } from './priority';
+import { markMissed } from './priority';
 import { type GoalStore, localGoalStore } from './storage';
 
 export function useGoals(store: GoalStore = localGoalStore): {
   goals: Goal[];
   ready: boolean;
-  add(text: string, preset: DeadlinePreset): Goal;
+  add(text: string, when: GoalWhen): Goal;
   rename(id: string, text: string): void;
   remove(id: string): void;
   update(id: string, patch: GoalDetails): void;
-  focus(id: string, on: boolean): void;
   missed(ids: string[]): void;
-  /** Swaps the whole list, for the dev tools. */
+  /** Edits the whole list at once, for changes to several goals. */
   replace(change: (goals: readonly Goal[]) => Goal[]): void;
 } {
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -72,11 +71,11 @@ export function useGoals(store: GoalStore = localGoalStore): {
   }, []);
 
   const add = useCallback(
-    (text: string, preset: DeadlinePreset): Goal => {
+    (text: string, when: GoalWhen): Goal => {
       assertLoaded();
       const goal = createGoal(
         text,
-        preset,
+        when,
         latest.current,
         new Date(),
         newGoalId(),
@@ -111,14 +110,6 @@ export function useGoals(store: GoalStore = localGoalStore): {
     [assertLoaded, commit],
   );
 
-  const focus = useCallback(
-    (id: string, on: boolean) => {
-      assertLoaded();
-      commit(setFocus(latest.current, id, on));
-    },
-    [assertLoaded, commit],
-  );
-
   const missed = useCallback(
     (ids: string[]) => {
       assertLoaded();
@@ -142,7 +133,6 @@ export function useGoals(store: GoalStore = localGoalStore): {
     rename,
     remove,
     update,
-    focus,
     missed,
     replace,
   };

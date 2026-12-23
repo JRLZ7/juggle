@@ -1,3 +1,4 @@
+import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -12,10 +13,10 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { fisheyePull, fisheyeScale } from '@/bubbles/watch';
-import { type Goal, goalProgress } from '@/goals/goals';
+import type { Goal } from '@/goals/goals';
 import { useTheme } from '@/theme/tokens';
 
-import { menuTriggerProps } from './goal-menu';
+import { menuTriggerProps, type PressLike } from './goal-menu';
 
 const FADE_MS = 350;
 /** How long a bubble takes to glide to a new spot in the layout. */
@@ -36,8 +37,10 @@ const OVERDUE_DIAMETER = 128;
 const FOCUS_PUSH = 60;
 const FOCUS_SCALE = 0.92;
 const FOCUS_OPACITY = 0.25;
-/** Opacity of the progress fill, a soft level of the tint's strong colour. */
-const PROGRESS_OPACITY = 0.22;
+/** The check on a selected bubble. */
+const BADGE = 26;
+/** A touch browser can report one hold twice (long press, context menu). */
+const HOLD_ECHO_MS = 700;
 
 /** The burst when a deadline passes. */
 const BURST_MS = 700;
@@ -74,7 +77,10 @@ export function Bubble({
   textScale = 1,
   focus,
   focusCenter,
+  selecting = false,
+  selected = false,
   onSelect,
+  onToggle,
   onOpenMenu,
 }: {
   goal: Goal;
@@ -99,7 +105,11 @@ export function Bubble({
   focus?: SharedValue<number>;
   /** Grid position of the opened bubble, or null if none. */
   focusCenter?: { x: number; y: number; id: string } | null;
+  /** While choosing several goals, any press toggles this one. */
+  selecting?: boolean;
+  selected?: boolean;
   onSelect(id: string): void;
+  onToggle?(id: string): void;
   onOpenMenu(id: string): void;
 }) {
   const theme = useTheme();
@@ -248,7 +258,24 @@ export function Bubble({
     opacity: 0.7 * (1 - burst.value),
     transform: [{ scale: 1 + 0.9 * burst.value }],
   }));
-  const progress = goalProgress(goal) ?? 0;
+
+  const lastHold = useRef(0);
+  const press = (event?: PressLike) => {
+    if (selecting || event?.nativeEvent?.shiftKey) onToggle?.(goal.id);
+    else onSelect(goal.id);
+  };
+  const hold = () => {
+    if (!selecting) {
+      onOpenMenu(goal.id);
+      return;
+    }
+    if (!matches || Date.now() - lastHold.current < HOLD_ECHO_MS) return;
+    lastHold.current = Date.now();
+    onToggle?.(goal.id);
+  };
+  const ring = selected ? 3 : goal.pinned && !selecting ? 2 : 0;
+  // On the circle's edge, up and to the right.
+  const badgeAt = radius * Math.SQRT1_2;
 
   return (
     <>
@@ -296,13 +323,10 @@ export function Bubble({
           testID={`bubble-${goal.id}`}
           accessibilityRole="button"
           accessibilityLabel={goal.text}
-          accessibilityState={{ disabled: !matches }}
+          accessibilityState={{ disabled: !matches, selected }}
           // Faded bubbles stay pressable so their menu still opens; only
           // opening is off.
-          {...menuTriggerProps(
-            () => onOpenMenu(goal.id),
-            matches ? () => onSelect(goal.id) : undefined,
-          )}
+          {...menuTriggerProps(hold, matches ? press : undefined)}
           style={({ pressed }) => [
             styles.circle,
             {
@@ -310,21 +334,9 @@ export function Bubble({
               backgroundColor: tint.fill,
               transform: [{ scale: pressed ? 0.97 : 1 }],
             },
-            goal.pinned ? { borderWidth: 2, borderColor: tint.text } : null,
+            ring > 0 ? { borderWidth: ring, borderColor: tint.text } : null,
           ]}
         >
-          {progress > 0 ? (
-            <View
-              pointerEvents="none"
-              style={[
-                styles.progress,
-                {
-                  height: `${progress * 100}%`,
-                  backgroundColor: tint.text,
-                },
-              ]}
-            />
-          ) : null}
           <Text
             numberOfLines={labelLines}
             style={[
@@ -345,6 +357,23 @@ export function Bubble({
             </Text>
           ) : null}
         </Pressable>
+        {selected ? (
+          <View
+            testID={`selected-${goal.id}`}
+            pointerEvents="none"
+            style={[
+              styles.badge,
+              {
+                left: radius + badgeAt - BADGE / 2,
+                top: radius - badgeAt - BADGE / 2,
+                backgroundColor: tint.text,
+                borderColor: theme.background,
+              },
+            ]}
+          >
+            <Feather name="check" size={14} color={tint.fill} />
+          </View>
+        ) : null}
       </Animated.View>
     </>
   );
@@ -407,13 +436,16 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 6,
     overflow: 'hidden',
+    userSelect: 'none',
   },
-  progress: {
+  badge: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    opacity: PROGRESS_OPACITY,
+    width: BADGE,
+    height: BADGE,
+    borderRadius: BADGE / 2,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   label: {
     fontWeight: '500',

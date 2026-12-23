@@ -1,9 +1,12 @@
 import {
   edits,
+  historyEntries,
   isQuiet,
   milestoneStatus,
   milestoneStatusWords,
+  progressWords,
   stepGroups,
+  timeElapsed,
   whyReminder,
 } from '@/components/details/model';
 import {
@@ -309,5 +312,67 @@ describe('why reminder', () => {
         NOW,
       ),
     ).toBe(true);
+  });
+});
+
+describe('timeElapsed', () => {
+  const due = (createdAt: string, deadline: string | null): Goal => ({
+    ...base,
+    createdAt,
+    deadline,
+  });
+
+  it('is null without a deadline or with dates it cannot read', () => {
+    expect(timeElapsed(due(ago(10), null), NOW)).toBeNull();
+    expect(timeElapsed(due(ago(10), 'soon'), NOW)).toBeNull();
+    expect(timeElapsed(due('long ago', ago(-1)), NOW)).toBeNull();
+  });
+
+  it('runs from the day the goal was made to its deadline', () => {
+    expect(timeElapsed(due(ago(0), ago(-10)), NOW)).toBe(0);
+    expect(timeElapsed(due(ago(5), ago(-5)), NOW)).toBe(0.5);
+    expect(timeElapsed(due(ago(10), ago(2)), NOW)).toBe(1);
+  });
+
+  it('copes with a deadline before the goal was made', () => {
+    expect(timeElapsed(due(ago(1), ago(3)), NOW)).toBe(1);
+    expect(timeElapsed(due(ago(-3), ago(-1)), NOW)).toBe(0);
+  });
+});
+
+describe('progressWords', () => {
+  it('covers progress and time', () => {
+    expect(progressWords(null, null)).toBe('No steps yet');
+    expect(progressWords(0.5, 0.254)).toBe(
+      '50% of steps done, 25% of the time passed',
+    );
+  });
+});
+
+describe('historyEntries', () => {
+  it('lists finished steps oldest first', () => {
+    const goal: Goal = {
+      ...base,
+      history: [
+        { id: 'new', text: 'new', doneAt: ago(1) },
+        { id: 'old', text: 'old', doneAt: ago(4) },
+        { id: 'bad', text: 'bad', doneAt: 'never' },
+      ],
+    };
+    expect(historyEntries(goal).map((entry) => entry.id)).toEqual([
+      'old',
+      'new',
+    ]);
+  });
+});
+
+describe('undoFinish', () => {
+  it('puts a finished step back exactly as it was', () => {
+    const target = planned.steps?.[1] as Step;
+    const done = apply(planned, edits.finishStep(planned, target, 'e1'));
+    expect(done.steps).not.toContainEqual(target);
+    const undone = apply(done, edits.undoFinish(done, target, 'e1'));
+    expect(stepGroups(undone)).toEqual(stepGroups(planned));
+    expect(undone.history).toEqual(planned.history);
   });
 });

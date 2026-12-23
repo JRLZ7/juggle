@@ -31,6 +31,37 @@ export function deadlineWords(goal: Goal, now: Date): string {
   return `Due ${day}`;
 }
 
+/**
+ * Share of the goal's time that has passed, 0 (the day it was made) to 1 (its
+ * deadline), or null without a deadline.
+ */
+export function timeElapsed(goal: Goal, now: Date): number | null {
+  if (goal.deadline === null) return null;
+  const start = new Date(goal.createdAt).getTime();
+  const end = new Date(goal.deadline).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end)) return null;
+  if (end <= start) return now.getTime() >= end ? 1 : 0;
+  return Math.min(1, Math.max(0, (now.getTime() - start) / (end - start)));
+}
+
+/** What a screen reader says for the progress bar. */
+export function progressWords(
+  progress: number | null,
+  elapsed: number | null,
+): string {
+  const percent = (share: number) => `${Math.round(share * 100)}%`;
+  const done =
+    progress === null ? 'No steps yet' : `${percent(progress)} of steps done`;
+  return elapsed === null
+    ? done
+    : `${done}, ${percent(elapsed)} of the time passed`;
+}
+
+/** Finished steps, oldest first; ones without a readable date are left out. */
+export function historyEntries(goal: Goal): HistoryEntry[] {
+  return historyDays(goal).flatMap((day) => day.entries);
+}
+
 /** The notes prompt that fits where the goal is right now. */
 export function notesPlaceholder(goal: Goal, now: Date): string {
   if (isOverdue(goal, now)) return 'What got in the way? A sentence is plenty.';
@@ -325,6 +356,13 @@ export const edits = {
     return {
       steps: (goal.steps ?? []).filter((s) => s.id !== step.id),
       history: [...(goal.history ?? []), entry],
+    };
+  },
+  /** Takes a finished step back out of history, to where it was. */
+  undoFinish(goal: Goal, step: Step, entryId: string): GoalDetails {
+    return {
+      steps: [...(goal.steps ?? []).filter((s) => s.id !== step.id), step],
+      history: (goal.history ?? []).filter((e) => e.id !== entryId),
     };
   },
   /** Replaces the resources of a step or a history entry. */

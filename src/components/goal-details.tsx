@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { DetailsContent, type DetailsPage } from '@/components/details/content';
-import { type Goal, type GoalDetails, goalProgress } from '@/goals/goals';
+import type { Goal, GoalDetails } from '@/goals/goals';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { useTheme } from '@/theme/tokens';
 
@@ -235,11 +235,6 @@ export function GoalDetailsCard({
       transform: [{ translateY: dragY.value }],
     };
   }, [from.left, from.top, from.size, left, width, fill, surface]);
-  // The bubble's progress level fades as the bubble becomes the card.
-  const progress = goalProgress(goal) ?? 0;
-  const fillStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(focus.value, [0, 0.4], [0.22, 0], 'clamp'),
-  }));
   const labelStyle = useAnimatedStyle(() => ({
     opacity: interpolate(focus.value, [0, 0.3], [1, 0], 'clamp'),
   }));
@@ -273,16 +268,6 @@ export function GoalDetailsCard({
         testID="details-card"
         style={[styles.card, { borderColor: theme.border }, cardStyle]}
       >
-        {progress > 0 ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.ghostFill,
-              { height: `${progress * 100}%`, backgroundColor: tint.text },
-              fillStyle,
-            ]}
-          />
-        ) : null}
         <Animated.View
           pointerEvents="none"
           style={[styles.ghostLabel, labelStyle]}
@@ -332,12 +317,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
     boxShadow: '0 12px 40px rgba(0, 0, 0, 0.18)',
-  },
-  ghostFill: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
   },
   ghostLabel: {
     position: 'absolute',

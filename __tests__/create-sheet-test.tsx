@@ -13,6 +13,7 @@ import {
 import { getAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
 import { CreateSheet as Sheet } from '@/components/create-sheet';
+import { NO_DEADLINE } from '@/goals/goals';
 
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
@@ -138,7 +139,7 @@ test('submitting runs onCreate after the fly-up and collapses the sheet', async 
   await finishAnimations();
 
   expect(onCreate).toHaveBeenCalledTimes(1);
-  expect(onCreate).toHaveBeenCalledWith('Ship Juggle v1', 'none');
+  expect(onCreate).toHaveBeenCalledWith('Ship Juggle v1', NO_DEADLINE);
   expect(screen.queryByTestId('create-input')).toBeNull();
   expect(screen.getByTestId('sheet-handle')).toBeTruthy();
 });
@@ -157,7 +158,7 @@ test('the card flies into the spot the new bubble will take', async () => {
   await layoutCard();
 
   await submit('Ship Juggle v1');
-  expect(flyTarget).toHaveBeenCalledWith('Ship Juggle v1', 'none');
+  expect(flyTarget).toHaveBeenCalledWith('Ship Juggle v1', NO_DEADLINE);
   // Just before the end of the 450 ms fly-up.
   await act(async () => {
     jest.advanceTimersByTime(440);
@@ -186,7 +187,7 @@ test('with reduced motion onCreate runs at once', async () => {
 
   await submit('Ship Juggle v1');
 
-  expect(onCreate).toHaveBeenCalledWith('Ship Juggle v1', 'none');
+  expect(onCreate).toHaveBeenCalledWith('Ship Juggle v1', NO_DEADLINE);
   expect(screen.queryByTestId('sheet-ghost')).toBeNull();
   await finishAnimations();
   expect(screen.queryByTestId('create-input')).toBeNull();
@@ -279,7 +280,7 @@ test('a second submit during the fly-up never loses the first goal', async () =>
   await finishAnimations();
 
   expect(onCreate).toHaveBeenCalledTimes(1);
-  expect(onCreate).toHaveBeenCalledWith('Ship Juggle v1', 'none');
+  expect(onCreate).toHaveBeenCalledWith('Ship Juggle v1', NO_DEADLINE);
 });
 
 test('empty state starts open with the heading', async () => {
@@ -291,4 +292,67 @@ test('empty state starts open with the heading', async () => {
   expect(
     within(screen.getByTestId('sheet-card')).queryByText('New goal'),
   ).toBeNull();
+});
+
+describe('the deadline field', () => {
+  async function openSheet(onCreate = jest.fn()) {
+    jest.mocked(useReducedMotion).mockReturnValue(true);
+    await render(<CreateSheet onCreate={onCreate} emptyState={false} />);
+    await fireEvent.press(screen.getByTestId('sheet-handle'));
+    await layoutCard();
+    return onCreate;
+  }
+  const typeWhen = (text: string) =>
+    fireEvent(screen.getByTestId('create-when'), 'changeText', text);
+  const returnInWhen = () =>
+    fireEvent(screen.getByTestId('create-when'), 'submitEditing');
+
+  test('the first Return accepts the guess, the second adds the goal', async () => {
+    const onCreate = await openSheet();
+    await fireEvent(
+      screen.getByTestId('create-input'),
+      'changeText',
+      'Ship Juggle v1',
+    );
+    await typeWhen('2-3 weeks');
+    expect(screen.getByLabelText(/^Use deadline/)).toBeTruthy();
+    await returnInWhen();
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/^Deadline .*, clear$/)).toBeTruthy();
+    await returnInWhen();
+    expect(onCreate).toHaveBeenCalledWith('Ship Juggle v1', {
+      deadline: expect.any(String),
+      deadlineEarliest: expect.any(String),
+    });
+  });
+
+  test('a guess nobody accepted still counts', async () => {
+    const onCreate = await openSheet();
+    await typeWhen('mar 3');
+    await submit('Ship Juggle v1');
+    expect(onCreate).toHaveBeenCalledWith('Ship Juggle v1', {
+      deadline: expect.any(String),
+    });
+  });
+
+  test('a deadline it cannot read asks again instead of guessing', async () => {
+    const onCreate = await openSheet();
+    await typeWhen('whenever');
+    await submit('Ship Juggle v1');
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(screen.getByTestId('create-error')).toHaveTextContent(
+      'Try a date like Mar 3, or 2 weeks',
+    );
+    await typeWhen('');
+    expect(screen.queryByTestId('create-error')).toBeNull();
+  });
+
+  test('an example fills the field, and the pill clears it', async () => {
+    await openSheet();
+    await fireEvent.press(screen.getByTestId('when-chip-1'));
+    expect(screen.getByTestId('create-when').props.value).toBe('2-3 weeks');
+    await fireEvent.press(screen.getByTestId('when-guess'));
+    expect(screen.getByTestId('create-when').props.value).toBe('');
+    expect(screen.getByTestId('when-chip-0')).toBeTruthy();
+  });
 });

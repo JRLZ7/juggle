@@ -1,9 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
-import type { Goal } from '@/goals/goals';
+import { type Goal, type GoalWhen, NO_DEADLINE } from '@/goals/goals';
 import { type GoalStore, localGoalStore } from '@/goals/storage';
 import { useGoals } from '@/goals/use-goals';
+
+const WHEN: GoalWhen = {
+  deadline: new Date(2027, 0, 9, 23, 59).toISOString(),
+};
 
 beforeEach(async () => {
   await AsyncStorage.clear();
@@ -20,7 +24,7 @@ describe('useGoals', () => {
     const first = await renderHook(() => useGoals());
     await waitFor(() => expect(first.result.current.ready).toBe(true));
     await act(async () => {
-      first.result.current.add('Learn CUDA', '1w');
+      first.result.current.add('Learn CUDA', WHEN);
     });
     expect(first.result.current.goals).toHaveLength(1);
 
@@ -37,7 +41,7 @@ describe('useGoals', () => {
     await waitFor(() => expect(result.current.ready).toBe(true));
     let id = '';
     await act(async () => {
-      id = result.current.add('Old name', 'none').id;
+      id = result.current.add('Old name', NO_DEADLINE).id;
     });
     await act(async () => {
       result.current.rename(id, 'New name');
@@ -56,8 +60,8 @@ describe('useGoals', () => {
     const { result } = await renderHook(() => useGoals());
     await waitFor(() => expect(result.current.ready).toBe(true));
     await act(async () => {
-      result.current.add('One', 'none');
-      result.current.add('Two', 'none');
+      result.current.add('One', NO_DEADLINE);
+      result.current.add('Two', NO_DEADLINE);
     });
     expect(result.current.goals.map((g) => g.text)).toEqual(['One', 'Two']);
     expect((await localGoalStore.load()).map((g) => g.text)).toEqual([
@@ -85,7 +89,7 @@ describe('useGoals', () => {
     };
     const { result } = await renderHook(() => useGoals(store));
     expect(result.current.ready).toBe(false);
-    expect(() => result.current.add('X', 'none')).toThrow(
+    expect(() => result.current.add('X', NO_DEADLINE)).toThrow(
       'Goals are still loading',
     );
     expect(() => result.current.rename('s', 'Y')).toThrow(
@@ -125,8 +129,8 @@ describe('useGoals', () => {
     const { result } = await renderHook(() => useGoals(store));
     await waitFor(() => expect(result.current.ready).toBe(true));
     await act(async () => {
-      result.current.add('One', 'none');
-      result.current.add('Two', 'none');
+      result.current.add('One', NO_DEADLINE);
+      result.current.add('Two', NO_DEADLINE);
     });
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(warn).toHaveBeenCalled();

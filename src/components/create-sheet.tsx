@@ -28,7 +28,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import type { DeadlinePreset } from '@/goals/goals';
+import type { GoalWhen } from '@/goals/goals';
 import { layout, useTheme } from '@/theme/tokens';
 
 import { CARD_PADDING, CreateForm } from './create-form';
@@ -162,23 +162,23 @@ export function CreateSheet({
     cardY.value = withSpring(0, SPRING);
   };
 
-  const finishCreate = (text: string, preset: DeadlinePreset) => {
-    onCreate(text, preset);
+  const finishCreate = (text: string, when: GoalWhen) => {
+    onCreate(text, when);
     hide();
   };
 
-  const handleCreate = (text: string, preset: DeadlinePreset) => {
+  const handleCreate = (text: string, when: GoalWhen) => {
     // A second submit during the fly-up would cancel the first one's timing.
     if (flyingRef.current) return;
     Keyboard.dismiss();
     const rect = cardRect.current;
     if (reducedMotion || !rect) {
-      onCreate(text, preset);
+      onCreate(text, when);
       close();
       return;
     }
     // Into the spot the new bubble will take, or the screen center.
-    const target = flyTarget?.(text, preset) ?? {
+    const target = flyTarget?.(text, when) ?? {
       x: window.width / 2,
       y: window.height / 2,
       diameter: FLY_DIAMETER,
@@ -205,7 +205,7 @@ export function CreateSheet({
       { duration: FLY_MS, easing: Easing.in(Easing.quad) },
       (done) => {
         'worklet';
-        if (done) scheduleOnRN(finishCreate, text, preset);
+        if (done) scheduleOnRN(finishCreate, text, when);
       },
     );
   };

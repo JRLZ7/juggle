@@ -57,6 +57,17 @@
 - Sign-in: Google and Microsoft, details to decide.
 - AI connector: probably v3.
 
+## Feedback on the combined spike (2026-12-23)
+
+- Decided: history is a horizontal strip with one tile per finished step; a plain click opens an entry; every check-off shows a short Undo popup; bubbles no longer fill up; the new-goal form uses the typed deadline with a guess; the why line looks editable from the start; the progress bar always shows (empty and neutral at first) with a red line for time passed between creation and deadline.
+- Decided: select several goals (Select button top right, or shift+click), then Focus or Delete; more actions later.
+- Next version: keyboard shortcuts for common commands.
+- Not urgent: the bubbles need a visual upgrade.
+- Open: steps need a time, since not every step is for today. Proposal: type it in the step ("call mentor fri"), no time means Later.
+- Open: new layout for steps, history and notes. Options shown: A plan grouped by time with tabs for History and Notes, B one timeline, C next step first. Claude suggested A with C's big step on top, and milestones as a small label under each step.
+- Open: whether Today suggests a step for goals with nothing set for today ("If you have time").
+- Open: what happens when a goal's last step is finished (there is no way to complete a goal yet).
+
 ## Open
 
 - AI likely means a pay-per-use API key, not a Claude subscription. Confirm details.

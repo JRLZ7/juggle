@@ -10,19 +10,22 @@ import {
 } from 'react-native';
 
 import {
-  type DeadlinePreset,
+  describeDeadline,
+  parseDeadline,
+  shortDeadline,
+  whenFromParsed,
+} from '@/goals/deadline-parse';
+import {
+  type GoalWhen,
   goalTextError,
   MAX_GOAL_LENGTH,
   validateGoalText,
 } from '@/goals/goals';
 import { useTheme } from '@/theme/tokens';
 
-const CHIPS: readonly { preset: DeadlinePreset; label: string }[] = [
-  { preset: 'none', label: 'No deadline' },
-  { preset: '1w', label: '1 week' },
-  { preset: '1m', label: '1 month' },
-  { preset: '3m', label: '3 months' },
-];
+/** Example deadlines, shown until something is typed. */
+const EXAMPLES = ['1 week', '2-3 weeks', '3 months'] as const;
+const UNREADABLE = 'Try a date like Mar 3, or 2 weeks';
 
 const COUNTER_FROM = 10;
 
@@ -33,19 +36,32 @@ export function CreateForm({
   onCreate,
   showLabel = true,
 }: {
-  onCreate(text: string, preset: DeadlinePreset): void;
+  onCreate(text: string, when: GoalWhen): void;
   /** Hide the small "New goal" label when a heading already titles the card. */
   showLabel?: boolean;
 }) {
   const theme = useTheme();
   const [text, setText] = useState('');
-  const [preset, setPreset] = useState<DeadlinePreset>('none');
+  const [due, setDue] = useState('');
+  // Whether the person accepted the guess; it is used either way.
+  const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
+  const [dueFocused, setDueFocused] = useState(false);
 
   const left = MAX_GOAL_LENGTH - text.length;
   const blank = text.trim().length === 0;
   const showCounter = left <= COUNTER_FROM;
+
+  const now = new Date();
+  const guess = parseDeadline(due, now);
+  const noDue = due.trim().length === 0;
+
+  const changeDue = (next: string, accepted = false) => {
+    setDue(next);
+    setConfirmed(accepted);
+    if (error) setError(null);
+  };
 
   const submit = () => {
     const result = validateGoalText(text);
@@ -53,9 +69,14 @@ export function CreateForm({
       setError(goalTextError(result.reason));
       return;
     }
-    onCreate(result.text, preset);
+    if (!guess && !noDue) {
+      setError(UNREADABLE);
+      return;
+    }
+    onCreate(result.text, whenFromParsed(guess));
     setText('');
-    setPreset('none');
+    setDue('');
+    setConfirmed(false);
     setError(null);
   };
 
@@ -99,7 +120,7 @@ export function CreateForm({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           maxLength={MAX_GOAL_LENGTH}
-          placeholder="Learn CUDA within 2 weeks"
+          placeholder="Learn CUDA basics"
           placeholderTextColor={theme.textMuted}
           accessibilityLabel="New goal"
           returnKeyType="done"
@@ -134,38 +155,102 @@ export function CreateForm({
         </Text>
       ) : null}
 
-      <View style={styles.chips}>
-        {CHIPS.map((chip) => {
-          const active = chip.preset === preset;
-          return (
+      {/* One fixed-height row whatever is typed, so the card never resizes. */}
+      <View
+        style={[
+          styles.dueRow,
+          { borderColor: dueFocused ? theme.textMuted : theme.border },
+        ]}
+      >
+        <Feather name="calendar" size={15} color={theme.textMuted} />
+        <TextInput
+          testID="create-when"
+          value={due}
+          onChangeText={(next) => changeDue(next)}
+          onFocus={() => setDueFocused(true)}
+          onBlur={() => setDueFocused(false)}
+          // The first Return accepts the guess, the next one adds the goal.
+          onSubmitEditing={() => {
+            if (guess && !confirmed) setConfirmed(true);
+            else submit();
+          }}
+          placeholder="By when?"
+          placeholderTextColor={theme.textMuted}
+          accessibilityLabel="Deadline, optional"
+          accessibilityHint="Type a date like Mar 3, or 2 weeks"
+          autoCorrect={false}
+          autoCapitalize="none"
+          returnKeyType="done"
+          submitBehavior="submit"
+          // react-native-web reads the older prop instead of submitBehavior.
+          {...(Platform.OS === 'web' ? { blurOnSubmit: false } : null)}
+          style={[styles.dueInput, { color: theme.textPrimary }]}
+        />
+        {noDue ? (
+          EXAMPLES.map((example, index) => (
             <Pressable
-              key={chip.preset}
-              testID={`chip-${chip.preset}`}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: active, checked: active }}
-              onPress={() => setPreset(chip.preset)}
-              style={({ pressed }) => [
+              key={example}
+              testID={`when-chip-${index}`}
+              accessibilityRole="button"
+              accessibilityLabel={`Deadline in ${example}`}
+              onPress={() => changeDue(example, true)}
+              hitSlop={{ top: 6, bottom: 6 }}
+              style={({ pressed, hovered }) => [
                 styles.chip,
-                active
-                  ? {
-                      backgroundColor: theme.primaryFill,
-                      borderColor: theme.primaryFill,
-                    }
-                  : { borderColor: theme.border },
-                { opacity: pressed ? 0.7 : 1 },
+                {
+                  backgroundColor: theme.surfaceMuted,
+                  opacity: pressed || hovered ? 0.7 : 1,
+                },
               ]}
             >
-              <Text
-                style={[
-                  styles.chipText,
-                  { color: active ? theme.onPrimary : theme.textSecondary },
-                ]}
-              >
-                {chip.label}
+              <Text style={[styles.chipText, { color: theme.textSecondary }]}>
+                {example}
               </Text>
             </Pressable>
-          );
-        })}
+          ))
+        ) : guess ? (
+          <Pressable
+            testID="when-guess"
+            accessibilityRole="button"
+            accessibilityLabel={
+              confirmed
+                ? `Deadline ${describeDeadline(guess, now)}, clear`
+                : `Use deadline ${describeDeadline(guess, now)}`
+            }
+            onPress={() => (confirmed ? changeDue('') : setConfirmed(true))}
+            hitSlop={{ top: 6, bottom: 6 }}
+            style={({ pressed, hovered }) => [
+              styles.chip,
+              styles.guess,
+              confirmed
+                ? {
+                    backgroundColor: theme.primaryFill,
+                    borderColor: theme.primaryFill,
+                  }
+                : { borderColor: theme.textMuted },
+              { opacity: pressed || hovered ? 0.7 : 1 },
+            ]}
+          >
+            <Feather
+              name={confirmed ? 'check' : 'corner-down-left'}
+              size={12}
+              color={confirmed ? theme.onPrimary : theme.textSecondary}
+            />
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.chipText,
+                { color: confirmed ? theme.onPrimary : theme.textPrimary },
+              ]}
+            >
+              {shortDeadline(guess, now)}
+            </Text>
+          </Pressable>
+        ) : (
+          <Text style={[styles.hint, { color: theme.textMuted }]}>
+            Try Mar 3
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -217,22 +302,45 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     marginTop: -4,
   },
-  // Sized so all four chips share one row on a 375 pt wide phone; narrower
-  // screens wrap.
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  chip: {
+  // The input gives way first, so the row fits a 375 pt wide phone.
+  dueRow: {
     height: 36,
-    paddingHorizontal: 8,
     borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 10,
+    paddingRight: 5,
+    gap: 4,
+  },
+  dueInput: {
+    flex: 1,
+    minWidth: 0,
+    alignSelf: 'stretch',
+    paddingVertical: 0,
+    paddingLeft: 3,
+    fontSize: 13,
+    ...Platform.select({ web: { outlineStyle: 'none' } as object }),
+  },
+  chip: {
+    height: 26,
+    paddingHorizontal: 6,
+    borderRadius: 13,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  guess: {
+    paddingHorizontal: 10,
+    borderWidth: 1,
   },
   chipText: {
     fontSize: 12,
     fontWeight: '500',
+  },
+  hint: {
+    fontSize: 12,
+    paddingRight: 9,
   },
 });

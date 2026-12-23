@@ -102,6 +102,15 @@ describe('setFocus', () => {
     const none = setFocus(focused, 'b', false);
     expect(none.some((g) => g.pinned)).toBe(false);
   });
+
+  it('focuses several together, replacing the ones before', () => {
+    const goals = [goal('a', { pinned: true }), goal('b'), goal('c')];
+    const focused = setFocus(goals, ['b', 'c'], true);
+    expect(focused.map((g) => g.pinned === true)).toEqual([false, true, true]);
+    // Unfocusing leaves the others focused.
+    const one = setFocus(focused, ['b'], false);
+    expect(one.map((g) => g.pinned === true)).toEqual([false, false, true]);
+  });
 });
 
 describe('missed deadlines', () => {

@@ -189,23 +189,61 @@ describe('HomeScreen', () => {
     expect(screen.getByTestId('details-card')).toBeOnTheScreen();
   });
 
-  it('resets the deadline chip to no deadline after creating', async () => {
+  it('saves the deadline picked in the new-goal form', async () => {
     await renderHome();
-    await fireEvent.press(screen.getByTestId('chip-1w'));
-    expect(
-      screen.getByTestId('chip-1w').props.accessibilityState.selected,
-    ).toBe(true);
+    await fireEvent.press(screen.getByTestId('when-chip-0'));
     await fireEvent.changeText(screen.getByTestId('create-input'), 'Ship it');
     await fireEvent.press(screen.getByTestId('create-submit'));
 
     const [saved] = await localGoalStore.load();
     expect(saved?.deadline).not.toBeNull();
-    expect(
-      screen.getByTestId('chip-none').props.accessibilityState.selected,
-    ).toBe(true);
-    expect(
-      screen.getByTestId('chip-1w').props.accessibilityState.selected,
-    ).toBe(false);
+  });
+
+  describe('select mode', () => {
+    const three = [
+      goal('a', 'Alpha'),
+      goal('b', 'Bravo', { pinned: true }),
+      goal('c', 'Charlie'),
+    ];
+
+    it('toggles bubbles by press and hold instead of opening them', async () => {
+      await localGoalStore.save(three);
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('select-toggle'));
+      expect(screen.getByText('Tap goals to select them')).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId('bubble-a'));
+      await fireEvent(screen.getByTestId('bubble-c'), 'longPress');
+      expect(screen.getByText('2 selected')).toBeOnTheScreen();
+      expect(screen.queryByTestId('details-card')).toBeNull();
+      expect(screen.queryByTestId('goal-menu-card')).toBeNull();
+      expect(
+        screen.getByTestId('bubble-a').props.accessibilityState.selected,
+      ).toBe(true);
+      await fireEvent.press(screen.getByTestId('bubble-a'));
+      expect(screen.getByText('1 selected')).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId('select-toggle'));
+      expect(screen.queryByTestId('selection-bar')).toBeNull();
+    });
+
+    it('focuses exactly the selected goals', async () => {
+      await localGoalStore.save(three);
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('select-toggle'));
+      await fireEvent.press(screen.getByTestId('bubble-a'));
+      await fireEvent.press(screen.getByTestId('bubble-c'));
+      await fireEvent.press(screen.getByTestId('selection-focus'));
+      expect(screen.queryByTestId('selection-bar')).toBeNull();
+      const saved = await localGoalStore.load();
+      expect(saved.filter((g) => g.pinned).map((g) => g.id)).toEqual([
+        'a',
+        'c',
+      ]);
+    });
+
+    it('is not offered without goals', async () => {
+      await renderHome();
+      expect(screen.queryByTestId('select-toggle')).toBeNull();
+    });
   });
 
   it('sizes an overdue goal largest, as before, scaled to the grid', async () => {
