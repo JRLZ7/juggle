@@ -1,10 +1,10 @@
 import {
+  daysLeftWords,
   edits,
   historyEntries,
   isQuiet,
   milestoneStatus,
   milestoneStatusWords,
-  progressWords,
   stepGroups,
   timeElapsed,
   whyReminder,
@@ -12,7 +12,6 @@ import {
 import {
   type Goal,
   type GoalDetails,
-  goalProgress,
   type Step,
   updateGoal,
 } from '@/goals/goals';
@@ -59,27 +58,6 @@ const planned: Goal = {
 
 const apply = (goal: Goal, patch: GoalDetails): Goal =>
   updateGoal([goal], goal.id, patch)[0] as Goal;
-
-describe('goalProgress', () => {
-  it('leaves carried-over updates out', () => {
-    expect(
-      goalProgress({
-        ...base,
-        history: [{ id: 'h', text: 'Update', doneAt: ago(1), kind: 'update' }],
-      }),
-    ).toBeNull();
-    expect(
-      goalProgress({
-        ...base,
-        steps: [step('s', 0)],
-        history: [
-          { id: 'h', text: 'Update', doneAt: ago(1), kind: 'update' },
-          { id: 'h2', text: 'Done', doneAt: ago(1) },
-        ],
-      }),
-    ).toBe(0.5);
-  });
-});
 
 describe('stepGroups', () => {
   it('puts loose steps first, then milestones in order, with progress', () => {
@@ -340,12 +318,25 @@ describe('timeElapsed', () => {
   });
 });
 
-describe('progressWords', () => {
-  it('covers progress and time', () => {
-    expect(progressWords(null, null)).toBe('No steps yet');
-    expect(progressWords(0.5, 0.254)).toBe(
-      '50% of steps done, 25% of the time passed',
-    );
+describe('daysLeftWords', () => {
+  const words = (deadline: string | null) =>
+    daysLeftWords({ ...base, deadline }, NOW);
+
+  it('counts calendar days to the deadline', () => {
+    expect(words(ago(-12))).toBe('12 days left');
+    expect(words(ago(-1))).toBe('1 day left');
+    expect(words(ago(-0.01))).toBe('Due today');
+  });
+
+  it('counts the days since a missed one', () => {
+    expect(words(ago(0.01))).toBe('Just passed');
+    expect(words(ago(1))).toBe('1 day over');
+    expect(words(ago(3))).toBe('3 days over');
+  });
+
+  it('is null without a deadline it can read', () => {
+    expect(words(null)).toBeNull();
+    expect(words('soon')).toBeNull();
   });
 });
 

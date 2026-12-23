@@ -22,7 +22,6 @@ test('the why of a brand new goal can be clicked anywhere and typed', async ({
   page,
 }) => {
   await openNewGoal(page, 'Learn guitar');
-  await expect(page.getByTestId('details-progress')).toBeVisible();
   // The icon at the left edge, not the text field itself.
   await page
     .getByTestId('details-why-box')

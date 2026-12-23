@@ -1,4 +1,4 @@
-import { shortDate } from '@/goals/deadline-parse';
+import { daysUntil, shortDate } from '@/goals/deadline-parse';
 import {
   finishedSteps,
   type Goal,
@@ -33,29 +33,31 @@ export function deadlineWords(goal: Goal, now: Date): string {
 }
 
 /**
- * Share of the goal's time that has passed, 0 (the day it was made) to 1 (its
- * deadline), or null without a deadline.
+ * Share of the goal's days that have passed, 0 (the day it was made) to 1
+ * (its deadline day), or null without a deadline. Moves once a day.
  */
 export function timeElapsed(goal: Goal, now: Date): number | null {
   if (goal.deadline === null) return null;
-  const start = new Date(goal.createdAt).getTime();
-  const end = new Date(goal.deadline).getTime();
-  if (Number.isNaN(start) || Number.isNaN(end)) return null;
-  if (end <= start) return now.getTime() >= end ? 1 : 0;
-  return Math.min(1, Math.max(0, (now.getTime() - start) / (end - start)));
+  const start = new Date(goal.createdAt);
+  const end = new Date(goal.deadline);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+  if (isOverdue(goal, now)) return 1;
+  const total = daysUntil(end, start);
+  if (total <= 0) return daysUntil(end, now) <= 0 ? 1 : 0;
+  return Math.min(1, Math.max(0, daysUntil(now, start) / total));
 }
 
-/** What a screen reader says for the progress bar. */
-export function progressWords(
-  progress: number | null,
-  elapsed: number | null,
-): string {
-  const percent = (share: number) => `${Math.round(share * 100)}%`;
-  const done =
-    progress === null ? 'No steps yet' : `${percent(progress)} of steps done`;
-  return elapsed === null
-    ? done
-    : `${done}, ${percent(elapsed)} of the time passed`;
+/** "12 days left", "Due today", "3 days over", or null without a deadline. */
+export function daysLeftWords(goal: Goal, now: Date): string | null {
+  if (goal.deadline === null) return null;
+  const end = new Date(goal.deadline);
+  if (Number.isNaN(end.getTime())) return null;
+  const left = daysUntil(end, now);
+  const days = (count: number) => (count === 1 ? '1 day' : `${count} days`);
+  if (isOverdue(goal, now)) {
+    return left < 0 ? `${days(-left)} over` : 'Just passed';
+  }
+  return left <= 0 ? 'Due today' : `${days(left)} left`;
 }
 
 /** Finished steps, oldest first; ones without a readable date are left out. */

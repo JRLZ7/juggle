@@ -22,8 +22,8 @@ import {
   finishedSteps,
   type Goal,
   type GoalDetails,
-  goalProgress,
   type HistoryEntry,
+  isOverdue,
   type Milestone,
   newGoalId,
   openSteps,
@@ -38,6 +38,7 @@ import {
   allDays,
   dayKey,
   dayLabel,
+  daysLeftWords,
   dayWord,
   deadlineWords,
   edits,
@@ -46,7 +47,6 @@ import {
   milestoneStatus,
   milestoneStatusWords,
   notesPlaceholder,
-  progressWords,
   type StepGroup,
   stepGroups,
   timeElapsed,
@@ -252,11 +252,13 @@ export function DetailsContent({
   const milestoneGroups = groups.filter((g) => g.milestone !== null);
   const currentGroup =
     status?.current != null ? milestoneGroups[status.current - 1] : undefined;
-  const progress = goalProgress(goal);
   // Every step is finished: ask what's next, or if this is it.
   const allFinished =
     !done && openSteps(goal).length === 0 && finishedSteps(goal).length > 0;
+  // A done goal has no clock running.
   const elapsed = done ? null : timeElapsed(goal, now);
+  const daysLeft = daysLeftWords(goal, now);
+  const overdue = isOverdue(goal, now);
   const chips = planChips(notes, goal.hiddenChips);
   const why = whyReminder(goal, now);
 
@@ -789,46 +791,47 @@ export function DetailsContent({
   const main = (
     <>
       <View style={styles.headerMeta} onLayout={track('deadline')}>
-        <View style={styles.progressRow}>
+        {elapsed === null ? null : (
           <View
-            testID="details-progress"
+            testID="details-time"
             accessible
             accessibilityRole="progressbar"
-            accessibilityLabel={progressWords(progress, elapsed)}
-            style={styles.trackWrap}
+            accessibilityLabel={`Time: ${daysLeft}`}
+            style={[
+              styles.track,
+              {
+                // In the dark the tint would read as a full bar.
+                backgroundColor:
+                  overdue || theme.dark ? theme.border : tint.fill,
+              },
+            ]}
           >
             <View
+              testID="details-time-passed"
               style={[
-                styles.track,
+                styles.bar,
                 {
-                  // Neutral until there are steps to make progress on, and
-                  // in the dark, where the tint would read as a full bar.
-                  backgroundColor:
-                    progress === null || theme.dark ? theme.border : tint.fill,
+                  width: `${elapsed * 100}%`,
+                  // Gray, not red: the date passed, the goal did not fail.
+                  backgroundColor: overdue ? theme.textMuted : tint.text,
                 },
               ]}
-            >
-              <View
-                style={[
-                  styles.bar,
-                  {
-                    width: `${(progress ?? 0) * 100}%`,
-                    backgroundColor: tint.text,
-                  },
-                ]}
-              />
-            </View>
-            {elapsed === null ? null : (
-              <View
-                testID="details-time-marker"
-                pointerEvents="none"
-                style={[
-                  styles.timeMarker,
-                  { left: `${elapsed * 100}%`, backgroundColor: theme.danger },
-                ]}
-              />
-            )}
+            />
           </View>
+        )}
+        <View style={styles.deadlineRow}>
+          {elapsed === null ? null : (
+            <Text
+              testID="details-days-left"
+              numberOfLines={1}
+              style={[
+                styles.daysLeft,
+                { color: overdue ? theme.textSecondary : theme.textPrimary },
+              ]}
+            >
+              {daysLeft}
+            </Text>
+          )}
           <Pressable
             testID="details-deadline"
             accessibilityRole="button"
@@ -837,6 +840,8 @@ export function DetailsContent({
             hitSlop={8}
             style={({ hovered }) => [
               styles.deadline,
+              // On its own it lines up with the left edge instead.
+              elapsed === null && styles.deadlineAlone,
               hovered && { backgroundColor: theme.surfaceMuted },
             ]}
           >
@@ -2125,27 +2130,17 @@ const styles = StyleSheet.create({
     marginRight: -6,
   },
   headerMeta: {
-    gap: 12,
+    gap: 8,
   },
-  progressRow: {
+  deadlineRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 12,
   },
-  // Taller than the bar, so the time marker can stick out of it.
-  trackWrap: {
-    flex: 1,
-    minWidth: 72,
-    height: 16,
-    justifyContent: 'center',
-  },
-  timeMarker: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 2,
-    marginLeft: -1,
-    borderRadius: 1,
+  daysLeft: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   track: {
     height: 6,
@@ -2165,6 +2160,9 @@ const styles = StyleSheet.create({
     marginRight: -6,
     borderRadius: 10,
     flexShrink: 1,
+  },
+  deadlineAlone: {
+    marginLeft: -6,
   },
   meta: {
     fontSize: 13,

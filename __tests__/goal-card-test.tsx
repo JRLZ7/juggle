@@ -7,6 +7,7 @@ import { useSharedValue } from 'react-native-reanimated';
 import { GoalDetailsCard } from '@/components/goal-details';
 import { finishGoal, type Goal, updateGoal } from '@/goals/goals';
 import { setFocusStep, undoFinishGoal } from '@/goals/plan';
+import { lightTheme } from '@/theme/tokens';
 
 const NOW = new Date(2026, 11, 23, 12);
 const DAY = 24 * 60 * 60 * 1000;
@@ -52,19 +53,36 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it('shows an empty progress bar on a goal without steps', async () => {
+it('shows no time bar without a deadline', async () => {
   await render(<Host initial={fresh} />);
-  expect(screen.getByTestId('details-progress')).toHaveProp(
-    'accessibilityLabel',
-    'No steps yet',
-  );
-  expect(screen.queryByTestId('details-time-marker')).toBeNull();
+  expect(screen.getByText('No deadline')).toBeOnTheScreen();
+  expect(screen.queryByTestId('details-time')).toBeNull();
+  expect(screen.queryByTestId('details-days-left')).toBeNull();
 });
 
-it('marks how much of the time has passed', async () => {
-  await render(<Host initial={{ ...fresh, deadline: ago(-5) }} />);
-  const marker = screen.getByTestId('details-time-marker');
-  expect(StyleSheet.flatten(marker.props.style).left).toBe('50%');
+const barFill = () =>
+  StyleSheet.flatten(screen.getByTestId('details-time-passed').props.style);
+
+it('fills the bar by days passed, not by steps finished', async () => {
+  await render(
+    <Host
+      initial={{
+        ...fresh,
+        deadline: ago(-5),
+        history: [{ id: 'a', text: 'Buy strings', doneAt: ago(1) }],
+      }}
+    />,
+  );
+  expect(barFill().width).toBe('50%');
+  expect(barFill().backgroundColor).toBe(lightTheme.tints.purple.text);
+  expect(screen.getByText('5 days left')).toBeOnTheScreen();
+});
+
+it('grays the bar out once the goal is overdue', async () => {
+  await render(<Host initial={{ ...fresh, deadline: ago(3) }} />);
+  expect(barFill().width).toBe('100%');
+  expect(barFill().backgroundColor).toBe(lightTheme.textMuted);
+  expect(screen.getByText('3 days over')).toBeOnTheScreen();
 });
 
 it('opens a finished step with a plain tap', async () => {

@@ -163,13 +163,6 @@ export function finishedSteps(goal: Goal): HistoryEntry[] {
   return (goal.history ?? []).filter((entry) => entry.kind !== 'update');
 }
 
-/** Share of steps finished, 0 to 1, or null while there are no steps. */
-export function goalProgress(goal: Goal): number | null {
-  const done = finishedSteps(goal).length;
-  const total = done + (goal.steps?.length ?? 0);
-  return total === 0 ? null : done / total;
-}
-
 export const MAX_GOAL_LENGTH = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
