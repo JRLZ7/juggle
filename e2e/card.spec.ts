@@ -182,3 +182,46 @@ test('groups steps under a milestone and attaches a link from the step panel', a
     'Try real research',
   );
 });
+
+test('finishing the last step asks what is next, and the goal can be done', async ({
+  page,
+}) => {
+  await openNewGoal(page, 'Learn guitar');
+  const add = page.getByTestId('step-add-input');
+  await add.fill('Tune it');
+  await add.press('Enter');
+  await expect(page.getByTestId('goal-done')).toBeVisible();
+  await card(page).getByTestId('big-step-done').click();
+  await expect(page.getByTestId('goal-done-card')).toContainText(
+    "What's next, or is it done?",
+  );
+  await expect(page.getByTestId('taskboard')).toContainText(
+    "What's next, or is it done?",
+  );
+
+  // Adding a step answers the question.
+  await add.fill('Learn a chord');
+  await add.press('Enter');
+  await expect(page.getByTestId('goal-done-card')).toHaveCount(0);
+  await card(page).getByTestId('big-step-done').click();
+
+  await page.getByTestId('goal-done').click();
+  await expect(card(page)).toContainText('Goal done');
+  await page.getByTestId('details-close').click();
+  await expect(card(page)).toHaveCount(0);
+  const bubble = page.getByRole('button', {
+    name: 'Learn guitar',
+    exact: true,
+  });
+  await expect(bubble).toHaveCount(0);
+
+  // Still there after a reload, and it can be opened again.
+  await page.reload();
+  await page.getByTestId('done-goals-toggle').click();
+  await page.getByRole('button', { name: /^Learn guitar, done/ }).click();
+  await page.getByTestId('goal-reopen').click();
+  await page.getByTestId('details-close').click();
+  await expect(card(page)).toHaveCount(0);
+  await expect(bubble).toBeVisible();
+  await expect(page.getByTestId('done-goals')).toHaveCount(0);
+});

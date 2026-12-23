@@ -5,8 +5,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
 
 import { GoalDetailsCard } from '@/components/goal-details';
-import { type Goal, updateGoal } from '@/goals/goals';
-import { setFocusStep } from '@/goals/plan';
+import { finishGoal, type Goal, updateGoal } from '@/goals/goals';
+import { setFocusStep, undoFinishGoal } from '@/goals/plan';
 
 const NOW = new Date(2026, 11, 23, 12);
 const DAY = 24 * 60 * 60 * 1000;
@@ -35,6 +35,10 @@ function Host({ initial }: { initial: Goal }) {
           setGoals((list) => updateGoal(list, id, patch))
         }
         onFocusStep={(id) => setGoals((list) => setFocusStep(list, id, NOW))}
+        onDone={() => setGoals((list) => finishGoal(list, initial.id, NOW))}
+        onReopen={(before) =>
+          setGoals((list) => undoFinishGoal(list, initial.id, NOW, before))
+        }
         onClosed={() => {}}
       />
     </GestureHandlerRootView>
@@ -208,4 +212,39 @@ it('keeps notes typed right before switching tabs', async () => {
   await fireEvent.press(screen.getByTestId('tab-plan'));
   await fireEvent.press(screen.getByTestId('tab-notes'));
   expect(screen.getByTestId('details-notes')).toHaveProp('value', 'Mondays');
+});
+
+it("asks what's next once every step is finished", async () => {
+  await render(
+    <Host
+      initial={{
+        ...fresh,
+        history: [{ id: 'a', text: 'Buy strings', doneAt: ago(1) }],
+      }}
+    />,
+  );
+  screen.getByText("What's next, or is it done?");
+  // Offered once, in the question itself.
+  expect(screen.getAllByText('Mark goal as done')).toHaveLength(1);
+});
+
+it('can mark a goal as done while steps are left, and open it again', async () => {
+  await render(
+    <Host initial={{ ...fresh, steps: [step('s', 'Tune it', 0, ago(0))] }} />,
+  );
+  await fireEvent.press(screen.getByTestId('goal-done'));
+  screen.getByText('Goal done');
+  screen.getByText('Finished Dec 23');
+  screen.getByText('Left unfinished');
+  expect(screen.queryByTestId('big-step')).toBeNull();
+  expect(screen.queryByTestId('step-add-input')).toBeNull();
+  await fireEvent.press(screen.getByTestId('goal-reopen'));
+  screen.getByTestId('big-step');
+  expect(screen.queryByText('Goal done')).toBeNull();
+});
+
+it('does not ask what is next on a goal that never had steps', async () => {
+  await render(<Host initial={fresh} />);
+  expect(screen.queryByText("What's next, or is it done?")).toBeNull();
+  screen.getByTestId('goal-done');
 });

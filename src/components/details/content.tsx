@@ -18,13 +18,16 @@ import Animated, { FadeIn, SlideInRight } from 'react-native-reanimated';
 import { BigStepCard } from '@/components/big-step';
 import { menuTriggerProps, PANEL_PRESS_MS } from '@/components/goal-menu';
 import { Toast, type ToastState } from '@/components/toast';
+import { shortDate } from '@/goals/deadline-parse';
 import {
+  finishedSteps,
   type Goal,
   type GoalDetails,
   goalProgress,
   type HistoryEntry,
   type Milestone,
   newGoalId,
+  openSteps,
   type Step,
 } from '@/goals/goals';
 import { type Bucket, dueLabel, goalBigStep, goalPlan } from '@/goals/plan';
@@ -95,7 +98,9 @@ export function DetailsContent({
   escapeRef,
   onNaturalHeight,
   onUpdate,
-  onFocusStep,
+  onFocusStep: focusStep,
+  onDone,
+  onReopen,
   onClose,
 }: {
   goal: Goal;
@@ -112,9 +117,17 @@ export function DetailsContent({
   onUpdate(patch: GoalDetails): void;
   /** Makes a step the one focus across all goals; null clears it. */
   onFocusStep?(stepId: string | null): void;
+  onDone(): void;
+  /** Opens a done goal again; `before` is how it was, if known. */
+  onReopen(before?: Goal): void;
   onClose(): void;
 }) {
   const tint = theme.tints[goal.tint];
+  const done = Boolean(goal.doneAt);
+  // A done goal is out of the plan, so none of its steps can be the focus.
+  const onFocusStep = done ? undefined : focusStep;
+  // The goal just before it was marked as done, to undo exactly that.
+  const beforeDone = useRef<Goal | undefined>(undefined);
   // Edits are built from the latest goal, even from a timer.
   const goalRef = useRef(goal);
   goalRef.current = goal;
@@ -233,7 +246,7 @@ export function DetailsContent({
   }
 
   const plan = goalPlan(goal, now);
-  const big = goalBigStep(goal, now);
+  const big = done ? null : goalBigStep(goal, now);
   const hasSteps = big !== null;
   const groups = stepGroups(goal);
   const status = milestoneStatus(goal);
@@ -241,7 +254,10 @@ export function DetailsContent({
   const currentGroup =
     status?.current != null ? milestoneGroups[status.current - 1] : undefined;
   const progress = goalProgress(goal);
-  const elapsed = timeElapsed(goal, now);
+  // Every step is finished: ask what's next, or if this is it.
+  const allFinished =
+    !done && openSteps(goal).length === 0 && finishedSteps(goal).length > 0;
+  const elapsed = done ? null : timeElapsed(goal, now);
   const chips = planChips(notes, goal.hiddenChips);
   const why = whyReminder(goal, now);
 
@@ -249,23 +265,32 @@ export function DetailsContent({
   const [scrollContent, setScrollContent] = useState<number | null>(null);
   const naturalRef = useRef(onNaturalHeight);
   naturalRef.current = onNaturalHeight;
-  const footerShown = page === 'main' && tab === 'plan';
+  const onPlan = page === 'main' && tab === 'plan';
+  const footerShown = onPlan && !done;
   const planHeight = useRef(0);
   useEffect(() => {
     if (scrollContent === null) return;
     const natural = Math.ceil(
       scrollContent + headerHeight + (footerShown ? footerHeight : 0),
     );
-    if (footerShown) planHeight.current = natural;
+    if (onPlan) planHeight.current = natural;
     // History and Notes keep Plan's height, so the tabs stay put under the
     // finger when switching.
     const floor = panel
       ? PANEL_MIN_HEIGHT
-      : page === 'main' && !footerShown
+      : page === 'main' && !onPlan
         ? planHeight.current
         : 0;
     naturalRef.current(Math.max(natural, floor));
-  }, [scrollContent, headerHeight, footerHeight, footerShown, page, panel]);
+  }, [
+    scrollContent,
+    headerHeight,
+    footerHeight,
+    footerShown,
+    onPlan,
+    page,
+    panel,
+  ]);
 
   const saveNotes = () => {
     if (notes !== (goal.notes ?? '')) {
@@ -283,6 +308,19 @@ export function DetailsContent({
     Keyboard.dismiss();
     setTab(next);
     scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  const markDone = () => {
+    Keyboard.dismiss();
+    beforeDone.current = goalRef.current;
+    setJustFinished(null);
+    setToast(null);
+    onDone();
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+  const reopen = () => {
+    onReopen(beforeDone.current);
+    beforeDone.current = undefined;
   };
 
   /** Moves a step to history, with Undo and a chance to say how it went. */
@@ -458,7 +496,9 @@ export function DetailsContent({
           ? 'Add a step'
           : hasSteps
             ? 'Add a step, like: call mentor fri'
-            : "What's one small thing to do next?"
+            : allFinished
+              ? 'Add the next step'
+              : "What's one small thing to do next?"
       }
       onFocus={focusing('add')}
       onAdd={(text, due) => {
@@ -530,7 +570,7 @@ export function DetailsContent({
     </GestureDetector>
   );
 
-  const groupsShown = BUCKETS.map(({ key, title }) => {
+  const planGroups = BUCKETS.map(({ key, title }) => {
     const all = plan[key].filter((step) => step.id !== big?.step.id);
     const rows =
       key === 'later' && !laterOpen
@@ -542,6 +582,19 @@ export function DetailsContent({
         : all;
     return { key, title, rows, hidden: all.length - rows.length };
   }).filter((group) => group.rows.length > 0);
+  const leftOver = done ? openSteps(goal) : [];
+  const groupsShown = !done
+    ? planGroups
+    : leftOver.length > 0
+      ? [
+          {
+            key: 'later' as const,
+            title: 'Left unfinished',
+            rows: leftOver,
+            hidden: 0,
+          },
+        ]
+      : [];
   const editPlan = {
     theme,
     testID: 'steps-see-all',
@@ -571,6 +624,26 @@ export function DetailsContent({
           )}
         </View>
       ) : null}
+      {done ? (
+        <DoneCard
+          title="Goal done"
+          line={`Finished ${shortDate(new Date(goal.doneAt ?? ''), now, false)}`}
+          action="Open it again"
+          testID="goal-reopen"
+          tint={tint}
+          onPress={reopen}
+        />
+      ) : null}
+      {allFinished ? (
+        <DoneCard
+          title="What's next, or is it done?"
+          line="Add the next step below, or call it done."
+          action="Mark goal as done"
+          testID="goal-done"
+          tint={tint}
+          onPress={markDone}
+        />
+      ) : null}
       {finishedEntry ? (
         <View onLayout={track('how')}>
           <HowDidItGo
@@ -589,9 +662,9 @@ export function DetailsContent({
           />
         </View>
       ) : null}
-      {groupsShown.length === 0 ? (
+      {groupsShown.length === 0 && !done ? (
         <SectionHeader
-          title={big ? 'Nothing else planned' : 'No steps yet'}
+          title={big || allFinished ? 'Nothing else planned' : 'No steps yet'}
           {...editPlan}
         />
       ) : null}
@@ -600,7 +673,7 @@ export function DetailsContent({
           <SectionHeader
             title={title}
             theme={theme}
-            {...(index === 0 ? editPlan : null)}
+            {...(index === 0 && !done ? editPlan : null)}
           />
           {rows.map((step) => stepRow(step, key))}
           {hidden > 0 ? (
@@ -625,12 +698,41 @@ export function DetailsContent({
           ) : null}
         </View>
       ))}
-      <View style={styles.refine}>
-        <Ionicons name="sparkles-outline" size={15} color={theme.textMuted} />
-        <Text style={[styles.refineText, { color: theme.textMuted }]}>
-          Refine with AI
-        </Text>
-      </View>
+      {done ? null : (
+        <View style={styles.planActions}>
+          <View style={styles.refine}>
+            <Ionicons
+              name="sparkles-outline"
+              size={15}
+              color={theme.textMuted}
+            />
+            <Text style={[styles.refineText, { color: theme.textMuted }]}>
+              Refine with AI
+            </Text>
+          </View>
+          {allFinished ? null : (
+            <Pressable
+              testID="goal-done"
+              accessibilityRole="button"
+              onPress={markDone}
+              hitSlop={12}
+              style={({ pressed }) => [
+                styles.refine,
+                { opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Feather
+                name="check-circle"
+                size={14}
+                color={theme.textSecondary}
+              />
+              <Text style={[styles.refineText, { color: theme.textSecondary }]}>
+                Mark goal as done
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
     </>
   );
 
@@ -1248,6 +1350,48 @@ function WhyLine({
       ) : null}
       {field}
     </Pressable>
+  );
+}
+
+/** A calm message about the whole goal, with one thing to do about it. */
+function DoneCard({
+  title,
+  line,
+  action,
+  testID,
+  tint,
+  onPress,
+}: {
+  title: string;
+  line: string;
+  action: string;
+  testID: string;
+  tint: { fill: string; text: string };
+  onPress(): void;
+}) {
+  return (
+    <View
+      testID={`${testID}-card`}
+      style={[styles.doneCard, { backgroundColor: tint.fill }]}
+    >
+      <View style={styles.doneWords}>
+        <Text style={[styles.doneTitle, { color: tint.text }]}>{title}</Text>
+        <Text style={[styles.doneLine, { color: tint.text }]}>{line}</Text>
+      </View>
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.doneButton,
+          { backgroundColor: tint.text, opacity: pressed ? 0.7 : 1 },
+        ]}
+      >
+        <Text style={[styles.doneButtonText, { color: tint.fill }]}>
+          {action}
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -2222,6 +2366,43 @@ const styles = StyleSheet.create({
     minHeight: 220,
     paddingVertical: 8,
     textAlignVertical: 'top',
+  },
+  // The same shape as the big step it takes the place of.
+  doneCard: {
+    borderRadius: 18,
+    padding: 16,
+    gap: 14,
+  },
+  doneWords: {
+    gap: 4,
+  },
+  doneTitle: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '500',
+  },
+  doneLine: {
+    fontSize: 14,
+    lineHeight: 20,
+    opacity: 0.8,
+  },
+  doneButton: {
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  doneButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  planActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    columnGap: 24,
+    rowGap: 12,
   },
   refine: {
     flexDirection: 'row',

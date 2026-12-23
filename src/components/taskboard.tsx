@@ -16,7 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { shortDate } from '@/goals/deadline-parse';
-import type { Goal, Step } from '@/goals/goals';
+import { finishedSteps, type Goal, type Step } from '@/goals/goals';
 import {
   type BoardRow,
   bucketOf,
@@ -305,11 +305,15 @@ function AddRow({
   onOpen(goalId: string, origin: RowOrigin | null): void;
 }) {
   const theme = useTheme();
+  const label =
+    finishedSteps(goal).length > 0
+      ? "What's next, or is it done?"
+      : 'Add a first step';
   return (
     <Pressable
       testID={`task-add-${goal.id}`}
       accessibilityRole="button"
-      accessibilityLabel={`Add a first step, ${goal.text}`}
+      accessibilityLabel={`${label}, ${goal.text}`}
       onPress={(event) => onOpen(goal.id, touchOrigin(event))}
       style={({ pressed, hovered }) => [
         styles.row,
@@ -328,7 +332,7 @@ function AddRow({
         <Text
           style={[styles.step, styles.stepQuiet, { color: theme.textMuted }]}
         >
-          Add a first step
+          {label}
         </Text>
         <GoalLine goal={goal} day={null} />
       </View>

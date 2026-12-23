@@ -37,6 +37,7 @@ import {
 import {
   createGoal,
   doneGoals,
+  finishGoal,
   type Goal,
   type GoalWhen,
   matchesQuery,
@@ -45,7 +46,7 @@ import {
   type Step,
   updateGoal,
 } from '@/goals/goals';
-import { setFocusStep, todayBoard } from '@/goals/plan';
+import { setFocusStep, todayBoard, undoFinishGoal } from '@/goals/plan';
 import { newlyMissed, rankByPriority, setFocus } from '@/goals/priority';
 import { useGoals } from '@/goals/use-goals';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
@@ -361,6 +362,11 @@ export default function HomeScreen() {
   const onFocusStep = (stepId: string | null) =>
     replace((list) => setFocusStep(list, stepId, new Date()));
 
+  const onGoalDone = (id: string) =>
+    replace((list) => finishGoal(list, id, new Date()));
+  const onReopenGoal = (id: string, before?: Goal) =>
+    replace((list) => undoFinishGoal(list, id, new Date(), before));
+
   const selecting = selection !== null;
   const selected = active.filter((goal) => selection?.includes(goal.id));
   const selectedIds = selected.map((goal) => goal.id);
@@ -650,6 +656,8 @@ export default function HomeScreen() {
           openDeadline={details.deadline}
           onUpdate={update}
           onFocusStep={onFocusStep}
+          onDone={() => onGoalDone(detailsGoal.id)}
+          onReopen={(before) => onReopenGoal(detailsGoal.id, before)}
           onClosed={() => setDetails(null)}
         />
       ) : null}

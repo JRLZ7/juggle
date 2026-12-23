@@ -71,6 +71,8 @@ export function GoalDetailsCard({
   openDeadline = false,
   onUpdate,
   onFocusStep,
+  onDone,
+  onReopen,
   onClosed,
 }: {
   goal: Goal;
@@ -82,6 +84,10 @@ export function GoalDetailsCard({
   onUpdate(id: string, patch: GoalDetails): void;
   /** Makes a step the one focus across all goals; null clears it. */
   onFocusStep?(stepId: string | null): void;
+  /** Marks the goal as done. */
+  onDone(): void;
+  /** Opens a done goal again; `before` is how it was, if known. */
+  onReopen(before?: Goal): void;
   onClosed(): void;
 }) {
   const theme = useTheme();
@@ -167,6 +173,12 @@ export function GoalDetailsCard({
         if (finished) focus.value = 0;
         done(finished);
       });
+      return;
+    }
+    // A done goal has no bubble to shrink back into, so it fades away.
+    if (goal.doneAt) {
+      focus.value = withDelay(FADE_MS, withTiming(0, { duration: FADE_MS }));
+      fade.value = withTiming(0, { duration: FADE_MS }, done);
       return;
     }
     content.value = withTiming(0, { duration: CONTENT_OUT_MS });
@@ -304,6 +316,8 @@ export function GoalDetailsCard({
             onNaturalHeight={onNaturalHeight}
             onUpdate={(patch) => onUpdate(goal.id, patch)}
             onFocusStep={onFocusStep}
+            onDone={onDone}
+            onReopen={onReopen}
             onClose={close}
           />
         </Animated.View>

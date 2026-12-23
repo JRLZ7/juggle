@@ -1,5 +1,5 @@
 import { daysUntil, endOfDay, shortDate } from './deadline-parse';
-import { type Goal, openSteps, type Step } from './goals';
+import { type Goal, openSteps, reopenGoal, type Step } from './goals';
 import { rankByPriority } from './priority';
 
 /** When a step is planned: today (or missed), in the next week, or later. */
@@ -134,4 +134,21 @@ export function setFocusStep(
       }),
     };
   });
+}
+
+/**
+ * Takes back marking a goal as done, giving it the focus it had before.
+ * `before` is the goal as it was, when that is still known.
+ */
+export function undoFinishGoal(
+  goals: readonly Goal[],
+  id: string,
+  now: Date,
+  before?: Goal,
+): Goal[] {
+  const back = reopenGoal(goals, id).map((goal) =>
+    goal.id === id && before?.pinned ? { ...goal, pinned: true } : goal,
+  );
+  const focus = before?.steps?.find((step) => step.focus);
+  return focus ? setFocusStep(back, focus.id, now) : back;
 }

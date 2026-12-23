@@ -7,6 +7,7 @@ import {
   openGoals,
   reopenGoal,
 } from '@/goals/goals';
+import { undoFinishGoal } from '@/goals/plan';
 import { localGoalStore, STORAGE_KEY } from '@/goals/storage';
 
 const NOW = new Date(2026, 11, 23, 12);
@@ -61,4 +62,19 @@ it('keeps a saved done date and drops a broken one', async () => {
     JSON.stringify([done, { ...goal('b'), doneAt: 'soon' }]),
   );
   expect(await localGoalStore.load()).toEqual([done, goal('b')]);
+});
+
+it('undo gives back the focus a goal had', () => {
+  const due = NOW.toISOString();
+  const before = goal('a', {
+    pinned: true,
+    steps: [{ ...step, due, focus: true }],
+  });
+  const undone = undoFinishGoal(
+    finishGoal([before], 'a', NOW),
+    'a',
+    NOW,
+    before,
+  );
+  expect(undone).toEqual([before]);
 });
