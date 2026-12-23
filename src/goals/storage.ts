@@ -193,6 +193,11 @@ function cleanGoal(goal: Goal): Goal {
     delete clean.hiddenChips;
   }
   if (typeof entry.deadlineEarliest !== 'string') delete clean.deadlineEarliest;
+  if (
+    typeof entry.doneAt !== 'string' ||
+    Number.isNaN(Date.parse(entry.doneAt))
+  )
+    delete clean.doneAt;
   return clean;
 }
 

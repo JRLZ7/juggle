@@ -78,6 +78,8 @@ export interface Goal {
   pinned?: boolean;
   /** The deadline that passed and was already shown as missed, ISO. */
   missedDeadline?: string;
+  /** When the person marked the goal as done, ISO. Missing while it is open. */
+  doneAt?: string;
 }
 
 /** The editable details of a goal. */
@@ -107,6 +109,46 @@ export function updateGoal(
     for (const key of Object.keys(patch) as (keyof GoalDetails)[]) {
       if (patch[key] === undefined) delete next[key];
     }
+    return next;
+  });
+}
+
+/** Goals still being worked on. */
+export function openGoals(goals: readonly Goal[]): Goal[] {
+  return goals.filter((goal) => !goal.doneAt);
+}
+
+/** Goals marked as done, newest first. */
+export function doneGoals(goals: readonly Goal[]): Goal[] {
+  return goals
+    .filter((goal) => goal.doneAt)
+    .sort((a, b) => Date.parse(b.doneAt ?? '') - Date.parse(a.doneAt ?? ''));
+}
+
+/**
+ * Marks a goal as done. Its steps, history and notes stay, but it lets go of
+ * the focus, so opening it again later never makes a second focus step.
+ */
+export function finishGoal(
+  goals: readonly Goal[],
+  id: string,
+  now: Date,
+): Goal[] {
+  return goals.map((goal) => {
+    if (goal.id !== id) return goal;
+    const { pinned: _pinned, ...next } = goal;
+    if (next.steps) {
+      next.steps = next.steps.map(({ focus: _focus, ...step }) => step);
+    }
+    return { ...next, doneAt: now.toISOString() };
+  });
+}
+
+/** Opens a done goal again. */
+export function reopenGoal(goals: readonly Goal[], id: string): Goal[] {
+  return goals.map((goal) => {
+    if (goal.id !== id) return goal;
+    const { doneAt: _doneAt, ...next } = goal;
     return next;
   });
 }
