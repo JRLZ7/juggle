@@ -156,21 +156,21 @@ describe('HomeScreen', () => {
     expect(label.props.numberOfLines).toBe(3);
   });
 
-  it('gives a smaller bubble with a caption two lines so its corners stay clear', async () => {
+  it('gives a bubble with a caption two lines so its corners stay clear', async () => {
     const text = 'Finish the quarterly tax forms';
-    await localGoalStore.save([goal('calm', text, { pinned: true })]);
+    await localGoalStore.save([
+      goal('calm', text, { pinned: true }),
+      goal('late', text, late(DAY)),
+    ]);
     await renderHome(353, 480);
-    const bubble = screen.getByTestId('bubble-calm');
-    expect(within(bubble).getByText('Focus')).toBeOnTheScreen();
-    expect(within(bubble).getByText(text).props.numberOfLines).toBe(2);
-  });
-
-  it('keeps three lines for a full-size overdue bubble', async () => {
-    const text = 'Finish the quarterly tax forms';
-    await localGoalStore.save([goal('late', text, late(DAY))]);
-    await renderHome(353, 480);
-    const label = within(screen.getByTestId('bubble-late')).getByText(text);
-    expect(label.props.numberOfLines).toBe(3);
+    for (const [id, caption] of [
+      ['calm', 'Focus'],
+      ['late', 'Overdue'],
+    ] as const) {
+      const bubble = within(screen.getByTestId(`bubble-${id}`));
+      expect(bubble.getByText(caption)).toBeOnTheScreen();
+      expect(bubble.getByText(text).props.numberOfLines).toBe(2);
+    }
   });
 
   it('labels an overdue goal', async () => {
@@ -252,14 +252,13 @@ describe('HomeScreen', () => {
     });
   });
 
-  it('sizes an overdue goal largest, as before, scaled to the grid', async () => {
+  it('sizes bubbles by their place on the field, not by their deadline', async () => {
     await localGoalStore.save([
       goal('late', 'File taxes', late(DAY)),
       goal('calm', 'Read more'),
     ]);
     await renderHome(335, 480);
-    const ratio = bubbleStyle('late').width / bubbleStyle('calm').width;
-    expect(ratio).toBeCloseTo(128 / 84, 5);
+    expect(bubbleStyle('late').width).toBe(bubbleStyle('calm').width);
   });
 
   it('shows every goal on the field, with no hidden list', async () => {

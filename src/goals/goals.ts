@@ -165,12 +165,6 @@ export function finishedSteps(goal: Goal): HistoryEntry[] {
 
 export const MAX_GOAL_LENGTH = 30;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const NO_DEADLINE_DIAMETER = 84;
-const MAX_DIAMETER = 128;
-const MIN_DIAMETER = 80;
-const FAR_DEADLINE_DAYS = 90;
-
 /** Deadline as epoch ms, or null when missing or not a valid date string. */
 function deadlineTime(goal: Goal): number | null {
   if (goal.deadline === null) return null;
@@ -302,13 +296,14 @@ export function matchesQuery(goal: Goal, query: string): boolean {
   return words.every((word) => text.includes(word));
 }
 
-export function bubbleDiameter(goal: Goal, now: Date): number {
-  const time = deadlineTime(goal);
-  if (time === null) return NO_DEADLINE_DIAMETER;
-  const daysLeft = (time - now.getTime()) / DAY_MS;
-  if (daysLeft <= 0) return MAX_DIAMETER;
-  const progress = Math.min(daysLeft, FAR_DEADLINE_DAYS) / FAR_DEADLINE_DAYS;
-  return Math.round(MAX_DIAMETER - (MAX_DIAMETER - MIN_DIAMETER) * progress);
+/**
+ * Share of a goal's steps that are finished, 0 to 1. Null when it has no
+ * steps at all, so there is nothing to be behind on.
+ */
+export function stepProgress(goal: Goal): number | null {
+  const done = finishedSteps(goal).length;
+  const total = done + openSteps(goal).length;
+  return total > 0 ? done / total : null;
 }
 
 export function newGoalId(): string {

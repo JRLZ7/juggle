@@ -1,8 +1,9 @@
 /**
  * The Apple Watch style field: goals sit on a honeycomb grid, the most
- * important at the center and the rest spiralling outward. Bubbles shrink as
- * they near the edge of the viewport (a fisheye), so the middle is roomy and
- * the edges hint at what is further out.
+ * important at the center and the rest spiralling outward. The middle bubble
+ * is the biggest and each ring out is smaller, with less space around it;
+ * dragging grows whichever bubbles come closer. Near the edge of the
+ * viewport bubbles shrink further, so they are not cut off.
  */
 
 export interface Cell {
@@ -60,11 +61,11 @@ export function spiralCells(
 }
 
 /** Smallest a bubble gets right at the viewport edge. */
-export const EDGE_SCALE = 0.42;
+export const EDGE_SCALE = 0.6;
 /** Share of the way to the edge that stays at full size. */
-const FLAT_SHARE = 0.42;
+const FLAT_SHARE = 0.76;
 /** Beyond the edge, bubbles vanish by this far past it. */
-const FADE_PAST_EDGE = 0.3;
+const FADE_PAST_EDGE = 0.15;
 /** Roundness of the region: 2 is an ellipse, higher is closer to the frame. */
 const ROUNDNESS = 3;
 
@@ -109,12 +110,96 @@ export function fisheyeScale(
 }
 
 /**
- * How far a shrunk bubble moves toward the center, so the space it gave up
- * closes and the edge stays packed, like the Watch.
+ * Sizes and gaps, as shares of a first-ring bubble. Both fall off with each
+ * ring by RING_FALLOFF: sizes from CENTER_SCALE through 1 toward FAR_SCALE,
+ * gaps from CENTER_GAP toward FAR_GAP.
  */
-export function fisheyePull(scale: number, pitch: number): number {
+export const CENTER_SCALE = 1.6;
+const FAR_SCALE = 0.4;
+const CENTER_GAP = 0.24;
+const FAR_GAP = 0.04;
+const RING_FALLOFF = Math.log((CENTER_SCALE - FAR_SCALE) / (1 - FAR_SCALE));
+
+/** Size of a bubble this many rings from the middle. */
+function ringScale(rings: number): number {
   'worklet';
-  return (1 - Math.min(1, Math.max(0, scale))) * pitch * 0.5;
+  return (
+    FAR_SCALE + (CENTER_SCALE - FAR_SCALE) * Math.exp(-RING_FALLOFF * rings)
+  );
+}
+
+/**
+ * How far from the middle that bubble sits: all the sizes and gaps on the
+ * way there added up, so neighbours keep clear of each other at any size.
+ */
+function ringDistance(rings: number): number {
+  'worklet';
+  const near = CENTER_SCALE - FAR_SCALE + CENTER_GAP - FAR_GAP;
+  return (
+    (FAR_SCALE + FAR_GAP) * rings +
+    (near * (1 - Math.exp(-RING_FALLOFF * rings))) / RING_FALLOFF
+  );
+}
+
+/** Distance from the middle to the first ring, in first-ring bubbles. */
+export const FIRST_RING = ringDistance(1);
+
+/**
+ * Where a bubble is drawn, as an offset from the viewport center, and its
+ * scale, for its grid spot (already panned). `diameter` is the size of a
+ * first-ring bubble.
+ */
+export function placeBubble(
+  dx: number,
+  dy: number,
+  halfWidth: number,
+  halfHeight: number,
+  pitch: number,
+  diameter: number,
+): { x: number; y: number; scale: number } {
+  'worklet';
+  const length = Math.hypot(dx, dy);
+  if (length < 0.001 || !(pitch > 0))
+    return { x: 0, y: 0, scale: CENTER_SCALE };
+  const rings = length / pitch;
+  const reach = ringDistance(rings) * diameter;
+  const size = ringScale(rings);
+  const edge = fisheyeScale(
+    (dx / length) * reach,
+    (dy / length) * reach,
+    halfWidth,
+    halfHeight,
+  );
+  // A bubble that shrinks at the edge also moves in, clear of the frame.
+  const at = Math.max(0, reach - (1 - edge) * size * diameter * 0.75);
+  return {
+    x: (dx / length) * at,
+    y: (dy / length) * at,
+    scale: size * edge,
+  };
+}
+
+/**
+ * The pan offset nearest to this one that puts a bubble exactly in the
+ * middle, so the field never rests between two half-grown bubbles.
+ */
+export function nearestRest(
+  cells: readonly Cell[],
+  offsetX: number,
+  offsetY: number,
+): Cell {
+  'worklet';
+  let best = { x: 0, y: 0 };
+  let least = Number.POSITIVE_INFINITY;
+  for (const cell of cells) {
+    const distance = Math.hypot(cell.x + offsetX, cell.y + offsetY);
+    if (distance < least) {
+      least = distance;
+      // Subtracting from 0 keeps -0 out.
+      best = { x: 0 - cell.x, y: 0 - cell.y };
+    }
+  }
+  return best;
 }
 
 /** Soft resistance past a limit, like iOS scroll views. */

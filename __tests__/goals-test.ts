@@ -1,5 +1,4 @@
 import {
-  bubbleDiameter,
   createGoal,
   deadlineFromPreset,
   deleteGoal,
@@ -12,6 +11,7 @@ import {
   newGoalId,
   rankGoals,
   renameGoal,
+  stepProgress,
   TINT_ORDER,
   validateGoalText,
 } from '@/goals/goals';
@@ -177,25 +177,21 @@ describe('matchesQuery', () => {
   });
 });
 
-describe('bubbleDiameter', () => {
-  it('is 84 without a deadline', () => {
-    expect(bubbleDiameter(goal(), NOW)).toBe(84);
+describe('stepProgress', () => {
+  const step = (id: string) => ({ id, text: id, createdAt: '', order: 0 });
+  const entry = (id: string) => ({ id, text: id, doneAt: '' });
+
+  it('is null for a goal with no steps at all', () => {
+    expect(stepProgress(goal())).toBeNull();
+    const update = { ...entry('u'), kind: 'update' as const };
+    expect(stepProgress(goal({ history: [update] }))).toBeNull();
   });
 
-  it('is 128 when overdue', () => {
-    expect(bubbleDiameter(goal({ deadline: daysFromNow(-1) }), NOW)).toBe(128);
-  });
-
-  it('shrinks linearly to 80 at 90 days', () => {
-    expect(bubbleDiameter(goal({ deadline: daysFromNow(90) }), NOW)).toBe(80);
-    expect(bubbleDiameter(goal({ deadline: daysFromNow(45) }), NOW)).toBe(104);
-    expect(bubbleDiameter(goal({ deadline: daysFromNow(400) }), NOW)).toBe(80);
-  });
-
-  it('treats an invalid deadline as none', () => {
-    const d = bubbleDiameter(goal({ deadline: 'nope' }), NOW);
-    expect(d).toBe(84);
-    expect(Number.isNaN(d)).toBe(false);
+  it('is the share of steps that are finished', () => {
+    const steps = [step('a'), step('b'), step('c')];
+    expect(stepProgress(goal({ steps }))).toBe(0);
+    expect(stepProgress(goal({ steps, history: [entry('d')] }))).toBe(0.25);
+    expect(stepProgress(goal({ history: [entry('d')] }))).toBe(1);
   });
 });
 

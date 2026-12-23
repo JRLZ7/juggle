@@ -12,35 +12,31 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { fisheyePull, fisheyeScale } from '@/bubbles/watch';
-import type { Goal } from '@/goals/goals';
-import { ON_BOLD, useTheme } from '@/theme/tokens';
+import { CENTER_SCALE, placeBubble } from '@/bubbles/watch';
+import { type Goal, stepProgress } from '@/goals/goals';
+import { useTheme } from '@/theme/tokens';
 
 import { menuTriggerProps, type PressLike } from './goal-menu';
+import { ProgressRing } from './progress-ring';
 
 const FADE_MS = 350;
 /** How long a bubble takes to glide to a new spot in the layout. */
 const MOVE_MS = 520;
 const FADED_OPACITY = 0.08;
 
-const FONT_SIZE = 13;
 const MIN_FONT_SIZE = 11;
-const MAX_FONT_SIZE = 17;
-/** Bubbles at least this wide (before field scaling) use the full font size. */
-const FULL_FONT_DIAMETER = 80;
+const MAX_FONT_SIZE = 15;
+/** Label size as a share of the bubble. */
+const FONT_SHARE = 0.125;
 /** Share of the diameter the label may use, so short words stay whole. */
-const TEXT_WIDTH_RATIO = 0.84;
-/** Unshrunk diameter of an overdue bubble (before field scaling). */
-const OVERDUE_DIAMETER = 128;
+const TEXT_WIDTH_RATIO = 0.82;
 
 /** How far other bubbles move away from an opened one. */
 const FOCUS_PUSH = 60;
 const FOCUS_SCALE = 0.92;
 const FOCUS_OPACITY = 0.25;
-/** Space between a bubble and the ring around it. */
-const RING_GAP = 3;
 /** The check on a selected bubble. */
-const BADGE = 26;
+const BADGE = 24;
 /** A touch browser can report one hold twice (long press, context menu). */
 const HOLD_ECHO_MS = 700;
 
@@ -49,12 +45,11 @@ const BURST_MS = 700;
 const APPEAR_MS = 420;
 const PARTICLES = 10;
 
-/** Label size for a bubble of this diameter in a field of this scale. */
-export function bubbleFontSize(diameter: number, textScale = 1): number {
-  const shrink = Math.min(1, diameter / (FULL_FONT_DIAMETER * textScale));
+/** Label size for a bubble of this diameter. */
+export function bubbleFontSize(diameter: number): number {
   return Math.max(
     MIN_FONT_SIZE,
-    Math.min(MAX_FONT_SIZE, FONT_SIZE * textScale * shrink),
+    Math.min(MAX_FONT_SIZE, diameter * FONT_SHARE),
   );
 }
 
@@ -76,7 +71,6 @@ export function Bubble({
   overdue,
   bursting = false,
   burstDelay = 0,
-  textScale = 1,
   focus,
   focusCenter,
   selecting = false,
@@ -101,8 +95,6 @@ export function Bubble({
   /** Plays the missed-deadline burst; the bubble reappears when it ends. */
   bursting?: boolean;
   burstDelay?: number;
-  /** The field's bubble scale; the label grows along with it. */
-  textScale?: number;
   /** 0 to 1 while a goal's details card opens; 1 is fully open. */
   focus?: SharedValue<number>;
   /** Grid position of the opened bubble, or null if none. */
@@ -117,12 +109,13 @@ export function Bubble({
   const theme = useTheme();
   const tint = theme.tints[goal.tint];
   const reducedMotion = useReducedMotion();
-  const fontSize = bubbleFontSize(diameter, textScale);
-  // Three full-width lines plus a caption only clear the circle's curve at
-  // full size; a shrunk bubble with a caption gets two lines.
+  // Drawn at the size it has in the middle and scaled down elsewhere, so the
+  // big one stays sharp.
+  const box = diameter * CENTER_SCALE;
+  const fontSize = bubbleFontSize(diameter) * CENTER_SCALE;
+  // A caption takes the room of the third line.
   const caption = overdue ? 'Overdue' : goal.pinned ? 'Focus' : null;
-  const shrunk = diameter < OVERDUE_DIAMETER * textScale - 0.5;
-  const labelLines = caption && shrunk ? 2 : 3;
+  const labelLines = caption ? 2 : 3;
   const opacity = useSharedValue(matches ? 1 : FADED_OPACITY);
   // The grid position glides when the layout changes; a new bubble starts in
   // place.
@@ -180,7 +173,7 @@ export function Bubble({
     });
   }, [bursting, burstDelay, burst, appear, reducedMotion]);
 
-  const radius = diameter / 2;
+  const radius = box / 2;
   const isFocused = focusCenter?.id === goal.id;
   const focusX = focusCenter?.x ?? 0;
   const focusY = focusCenter?.y ?? 0;
@@ -191,16 +184,9 @@ export function Bubble({
   const animatedStyle = useAnimatedStyle(() => {
     const sx = gridX.value + offsetX.value;
     const sy = gridY.value + offsetY.value;
-    const scale = fisheyeScale(sx, sy, halfWidth, halfHeight);
-    const pull = fisheyePull(scale, pitch);
-    const length = Math.hypot(sx, sy);
-    let px = sx;
-    let py = sy;
-    if (length > 0.001) {
-      const toward = Math.min(pull, length);
-      px -= (sx / length) * toward;
-      py -= (sy / length) * toward;
-    }
+    const spot = placeBubble(sx, sy, halfWidth, halfHeight, pitch, diameter);
+    let px = spot.x;
+    let py = spot.y;
     // Bubbles move straight away from the opened one.
     const f = hasFocus ? (focus?.value ?? 0) : 0;
     if (hasFocus && !isFocused) {
@@ -223,11 +209,18 @@ export function Bubble({
       transform: [
         { translateX: halfWidth + px - radius },
         { translateY: halfHeight + py - radius },
-        { scale: scale * (1 - (1 - FOCUS_SCALE) * f) * popped * back },
+        {
+          scale:
+            (spot.scale / CENTER_SCALE) *
+            (1 - (1 - FOCUS_SCALE) * f) *
+            popped *
+            back,
+        },
       ],
     };
   }, [
     radius,
+    diameter,
     pitch,
     halfWidth,
     halfHeight,
@@ -243,19 +236,16 @@ export function Bubble({
   const burstFrameStyle = useAnimatedStyle(() => {
     const sx = gridX.value + offsetX.value;
     const sy = gridY.value + offsetY.value;
-    const scale = fisheyeScale(sx, sy, halfWidth, halfHeight);
-    const pull = fisheyePull(scale, pitch);
-    const length = Math.hypot(sx, sy);
-    const toward = length > 0.001 ? Math.min(pull, length) / length : 0;
+    const spot = placeBubble(sx, sy, halfWidth, halfHeight, pitch, diameter);
     return {
       opacity: burst.value > 0 && burst.value < 1 ? 1 : 0,
       transform: [
-        { translateX: halfWidth + sx * (1 - toward) - radius },
-        { translateY: halfHeight + sy * (1 - toward) - radius },
-        { scale: Math.max(scale, 0.6) },
+        { translateX: halfWidth + spot.x - radius },
+        { translateY: halfHeight + spot.y - radius },
+        { scale: Math.max(spot.scale, 0.6) / CENTER_SCALE },
       ],
     };
-  }, [radius, pitch, halfWidth, halfHeight]);
+  }, [radius, diameter, pitch, halfWidth, halfHeight]);
   const ringStyle = useAnimatedStyle(() => ({
     opacity: 0.7 * (1 - burst.value),
     transform: [{ scale: 1 + 0.9 * burst.value }],
@@ -275,9 +265,9 @@ export function Bubble({
     lastHold.current = Date.now();
     onToggle?.(goal.id);
   };
-  const ring = selected ? 3 : goal.pinned && !selecting ? 2 : 0;
   // On the circle's edge, up and to the right.
   const badgeAt = radius * Math.SQRT1_2;
+  const badge = BADGE * CENTER_SCALE;
 
   return (
     <>
@@ -285,11 +275,7 @@ export function Bubble({
         <Animated.View
           testID={`burst-${goal.id}`}
           pointerEvents="none"
-          style={[
-            styles.root,
-            { width: diameter, height: diameter },
-            burstFrameStyle,
-          ]}
+          style={[styles.root, { width: box, height: box }, burstFrameStyle]}
         >
           <Animated.View
             style={[
@@ -297,7 +283,7 @@ export function Bubble({
               {
                 borderRadius: radius,
                 borderWidth: 3,
-                borderColor: tint.bold,
+                borderColor: tint.line,
               },
               ringStyle,
             ]}
@@ -308,18 +294,14 @@ export function Bubble({
               key={i}
               index={i}
               radius={radius}
-              color={tint.bold}
+              color={tint.line}
               burst={burst}
             />
           ))}
         </Animated.View>
       ) : null}
       <Animated.View
-        style={[
-          styles.root,
-          { width: diameter, height: diameter },
-          animatedStyle,
-        ]}
+        style={[styles.root, { width: box, height: box }, animatedStyle]}
       >
         <Pressable
           testID={`bubble-${goal.id}`}
@@ -332,24 +314,24 @@ export function Bubble({
           style={({ pressed }) => [
             styles.circle,
             {
-              borderRadius: diameter / 2,
-              backgroundColor: tint.bold,
+              borderRadius: radius,
               transform: [{ scale: pressed ? 0.97 : 1 }],
             },
-            ring > 0
-              ? {
-                  boxShadow: `0 0 0 ${RING_GAP}px ${theme.background}, 0 0 0 ${RING_GAP + ring}px ${tint.bold}`,
-                }
-              : null,
           ]}
         >
+          <ProgressRing
+            size={box}
+            color={tint.line}
+            fill={selected ? tint.fill : theme.surface}
+            progress={stepProgress(goal)}
+          />
           <Text
             numberOfLines={labelLines}
             style={[
               styles.label,
               {
-                color: ON_BOLD,
-                maxWidth: diameter * TEXT_WIDTH_RATIO,
+                color: selected ? tint.text : theme.textPrimary,
+                maxWidth: box * TEXT_WIDTH_RATIO,
                 fontSize,
                 lineHeight: Math.round(fontSize * 1.3),
               },
@@ -357,7 +339,22 @@ export function Bubble({
           >
             {goal.text}
           </Text>
-          {caption ? <Text style={styles.caption}>{caption}</Text> : null}
+          {caption ? (
+            <Text
+              style={[
+                styles.caption,
+                {
+                  color: selected
+                    ? tint.text
+                    : overdue
+                      ? theme.danger
+                      : theme.textSecondary,
+                },
+              ]}
+            >
+              {caption}
+            </Text>
+          ) : null}
         </Pressable>
         {selected ? (
           <View
@@ -366,14 +363,17 @@ export function Bubble({
             style={[
               styles.badge,
               {
-                left: radius + badgeAt - BADGE / 2,
-                top: radius - badgeAt - BADGE / 2,
+                width: badge,
+                height: badge,
+                borderRadius: badge / 2,
+                left: radius + badgeAt - badge / 2,
+                top: radius - badgeAt - badge / 2,
                 backgroundColor: theme.primaryFill,
                 borderColor: theme.background,
               },
             ]}
           >
-            <Feather name="check" size={14} color={theme.onPrimary} />
+            <Feather name="check" size={badge * 0.54} color={theme.onPrimary} />
           </View>
         ) : null}
       </Animated.View>
@@ -442,10 +442,7 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: 'absolute',
-    width: BADGE,
-    height: BADGE,
-    borderRadius: BADGE / 2,
-    borderWidth: 2,
+    borderWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -455,10 +452,9 @@ const styles = StyleSheet.create({
   },
   caption: {
     marginTop: 4,
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: '600',
-    color: ON_BOLD,
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: '500',
   },
   particle: {
     position: 'absolute',

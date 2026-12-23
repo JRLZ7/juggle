@@ -7,8 +7,8 @@ export interface Tint {
   /** A soft background, and the text on it. */
   fill: string;
   text: string;
-  /** The goal's bubble and its dot, the same in light and dark. */
-  bold: string;
+  /** The outline of the goal's bubble, and its dot. */
+  line: string;
 }
 
 /** A history block's color, and its number on top. */
@@ -45,18 +45,6 @@ export interface Theme {
   tints: Record<TintName, Tint>;
 }
 
-/** Text on a bubble. Each bold color is dark enough for it to be read. */
-export const ON_BOLD = '#FFFFFF';
-
-const bold: Record<TintName, string> = {
-  purple: '#6259CF',
-  teal: '#0F7A5F',
-  coral: '#BF4A22',
-  pink: '#B83E6B',
-  blue: '#1F6FBF',
-  amber: '#94590D',
-};
-
 const historyGreens = {
   some: { fill: '#4CAF6B', text: '#0B2A16' },
   many: { fill: '#1B6E3A', text: '#FFFFFF' },
@@ -80,12 +68,12 @@ export const lightTheme: Theme = {
     tenUp: { fill: '#F2B705', text: '#4A3200' },
   },
   tints: {
-    purple: { fill: '#EEEDFE', text: '#3C3489', bold: bold.purple },
-    teal: { fill: '#E1F5EE', text: '#085041', bold: bold.teal },
-    coral: { fill: '#FAECE7', text: '#712B13', bold: bold.coral },
-    pink: { fill: '#FBEAF0', text: '#72243E', bold: bold.pink },
-    blue: { fill: '#E6F1FB', text: '#0C447C', bold: bold.blue },
-    amber: { fill: '#FAEEDA', text: '#633806', bold: bold.amber },
+    purple: { fill: '#EEEDFE', text: '#3C3489', line: '#6259CF' },
+    teal: { fill: '#E1F5EE', text: '#085041', line: '#0F7A5F' },
+    coral: { fill: '#FAECE7', text: '#712B13', line: '#BF4A22' },
+    pink: { fill: '#FBEAF0', text: '#72243E', line: '#B83E6B' },
+    blue: { fill: '#E6F1FB', text: '#0C447C', line: '#1F6FBF' },
+    amber: { fill: '#FAEEDA', text: '#633806', line: '#94590D' },
   },
 };
 
@@ -107,12 +95,12 @@ export const darkTheme: Theme = {
     tenUp: { fill: '#F7C948', text: '#3D2A00' },
   },
   tints: {
-    purple: { fill: '#3C3489', text: '#CECBF6', bold: bold.purple },
-    teal: { fill: '#085041', text: '#9FE1CB', bold: bold.teal },
-    coral: { fill: '#712B13', text: '#F5C4B3', bold: bold.coral },
-    pink: { fill: '#72243E', text: '#F4C0D1', bold: bold.pink },
-    blue: { fill: '#0C447C', text: '#B5D4F4', bold: bold.blue },
-    amber: { fill: '#633806', text: '#FAC775', bold: bold.amber },
+    purple: { fill: '#3C3489', text: '#CECBF6', line: '#8983DB' },
+    teal: { fill: '#085041', text: '#9FE1CB', line: '#4B9B87' },
+    coral: { fill: '#712B13', text: '#F5C4B3', line: '#CF7759' },
+    pink: { fill: '#72243E', text: '#F4C0D1', line: '#CA6E90' },
+    blue: { fill: '#0C447C', text: '#B5D4F4', line: '#5793CF' },
+    amber: { fill: '#633806', text: '#FAC775', line: '#AF824A' },
   },
 };
 

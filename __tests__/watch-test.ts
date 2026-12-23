@@ -1,6 +1,10 @@
 import {
+  CENTER_SCALE,
   EDGE_SCALE,
+  FIRST_RING,
   fisheyeScale,
+  nearestRest,
+  placeBubble,
   rubberBand,
   spiralCells,
 } from '@/bubbles/watch';
@@ -60,6 +64,61 @@ describe('fisheyeScale', () => {
     expect(fisheyeScale(0, 190, 200, 300)).toBeGreaterThan(
       fisheyeScale(190, 0, 200, 300),
     );
+  });
+});
+
+describe('placeBubble', () => {
+  const SIZE = 100;
+  const PITCH = SIZE * FIRST_RING;
+  const place = (x: number, y: number) =>
+    placeBubble(x, y, 4000, 4000, PITCH, SIZE);
+
+  it('makes each ring smaller, with less space around it', () => {
+    const rings = [0, 1, 2, 3].map((ring) => place(ring * PITCH, 0));
+    expect(rings[0]).toEqual({ x: 0, y: 0, scale: CENTER_SCALE });
+    expect(rings[1]?.scale).toBeCloseTo(1, 5);
+    const gaps = rings.slice(1).map((spot, i) => {
+      const inner = rings[i] ?? spot;
+      expect(spot.scale).toBeLessThan(inner.scale - 0.1);
+      return spot.x - inner.x - ((spot.scale + inner.scale) * SIZE) / 2;
+    });
+    expect(gaps[0]).toBeGreaterThan(12);
+    expect(gaps[1]).toBeLessThan((gaps[0] ?? 0) - 2);
+    expect(gaps[2]).toBeLessThan((gaps[1] ?? 0) - 1);
+    expect(gaps[2]).toBeGreaterThan(2);
+  });
+
+  it('never lets bubbles touch, wherever the field is dragged', () => {
+    const cells = spiralCells(37, PITCH);
+    let least = Number.POSITIVE_INFINITY;
+    for (let dx = 0; dx <= PITCH; dx += 12) {
+      for (let dy = 0; dy <= PITCH; dy += 12) {
+        const spots = cells.map((c) => place(c.x + dx, c.y + dy));
+        for (const [i, a] of spots.entries()) {
+          for (const b of spots.slice(i + 1)) {
+            const gap =
+              Math.hypot(a.x - b.x, a.y - b.y) -
+              ((a.scale + b.scale) * SIZE) / 2;
+            least = Math.min(least, gap);
+          }
+        }
+      }
+    }
+    expect(least).toBeGreaterThan(2);
+  });
+});
+
+describe('nearestRest', () => {
+  const cells = spiralCells(7, 100);
+
+  it('settles on the nearest bubble, from inside or past the grid', () => {
+    expect(nearestRest(cells, 20, -30)).toEqual({ x: 0, y: 0 });
+    expect(nearestRest(cells, -70, 5).x).toBeCloseTo(-100, 5);
+    expect(nearestRest(cells, 900, 0).x).toBeCloseTo(100, 5);
+  });
+
+  it('stays put without goals', () => {
+    expect(nearestRest([], 40, 40)).toEqual({ x: 0, y: 0 });
   });
 });
 

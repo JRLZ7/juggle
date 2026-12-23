@@ -306,7 +306,7 @@ export default function HomeScreen() {
     return {
       x: fieldFrame.x + placed.spot.x,
       y: fieldFrame.y + placed.spot.y,
-      diameter: placed.bubble.diameter * placed.spot.scale,
+      diameter: fieldLayout.diameter * placed.spot.scale,
     };
   };
 
@@ -325,9 +325,8 @@ export default function HomeScreen() {
     return {
       x: fieldFrame.x + spot.x,
       y: fieldFrame.y + spot.y,
-      diameter: bubble.diameter * spot.scale,
-      fontSize:
-        bubbleFontSize(bubble.diameter, fieldLayout.textScale) * spot.scale,
+      diameter: fieldLayout.diameter * spot.scale,
+      fontSize: bubbleFontSize(fieldLayout.diameter) * spot.scale,
     };
   };
   const originRef = useRef(originOf);
@@ -573,7 +572,14 @@ export default function HomeScreen() {
         // is still too faint for iOS to catch touches), the field behind it
         // ignores presses.
         pointerEvents={details ? 'none' : 'auto'}
-        style={[styles.middle, { marginBottom: MIDDLE_MARGIN + keyboardInset }]}
+        style={[
+          styles.middle,
+          {
+            marginBottom: MIDDLE_MARGIN + keyboardInset,
+            // On a phone the bubbles use the full width.
+            marginHorizontal: wide ? 0 : -sidePadding,
+          },
+        ]}
         onLayout={(event) => {
           const frame = event.nativeEvent.layout;
           setMiddleFrame((current) =>

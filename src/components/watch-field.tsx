@@ -15,42 +15,32 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withDecay,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import {
-  fisheyePull,
-  fisheyeScale,
+  FIRST_RING,
+  nearestRest,
+  placeBubble,
   rubberBand,
   spiralCells,
 } from '@/bubbles/watch';
-import {
-  bubbleDiameter,
-  type Goal,
-  isOverdue,
-  matchesQuery,
-} from '@/goals/goals';
+import { type Goal, isOverdue, matchesQuery } from '@/goals/goals';
 import { useTheme } from '@/theme/tokens';
 
 import { Bubble } from './bubble';
 
-/** Largest base diameter bubbleDiameter gives (an overdue goal). */
-const MAX_BASE_DIAMETER = 128;
-/** Clear space between the largest neighbouring bubbles at full size. */
-const GRID_GAP = 10;
-/** Grid pitch: the field fits about this many cells across its short side. */
-const CELLS_ACROSS = 3;
-const MIN_PITCH = 116;
-const MAX_PITCH = 172;
-/** Momentum is gentle: only part of the release speed carries on. */
-const MOMENTUM = 0.6;
-const DECELERATION = 0.994;
+/** Size of a first-ring bubble: the middle one and both sides just fit. */
+const SIDE_MARGIN = 6;
+const MIN_DIAMETER = 76;
+const MAX_DIAMETER = 124;
+/** How far a release carries on, in seconds of its speed. */
+const MOMENTUM = 0.1;
 /** Two taps on empty space this close together recenter the field. */
 const DOUBLE_TAP_MS = 320;
-/** Wheel and trackpad scrolling settles back inside after this pause. */
+/** Wheel and trackpad scrolling settles on a bubble after this pause. */
 const WHEEL_SETTLE_MS = 140;
 const SPRING = { damping: 24, stiffness: 180, mass: 1 } as const;
 
@@ -59,7 +49,6 @@ export interface WatchBubble {
   /** Grid position, as an offset from the grid center. */
   x: number;
   y: number;
-  diameter: number;
   goal: Goal;
   overdue: boolean;
 }
@@ -69,8 +58,8 @@ export interface WatchLayout {
   height: number;
   /** Distance between neighbouring grid cells. */
   pitch: number;
-  /** How much labels grow with the bubbles. */
-  textScale: number;
+  /** Size of a bubble next to the middle one. */
+  diameter: number;
   /** How far the field pans each way, so any bubble can reach the center. */
   boundsX: number;
   boundsY: number;
@@ -84,11 +73,11 @@ export interface Frame {
   height: number;
 }
 
-/** Grid pitch for a field of this size. */
-export function gridPitch(width: number, height: number): number {
-  const short = Math.min(width, height);
-  if (!(short > 0)) return MIN_PITCH;
-  return Math.min(MAX_PITCH, Math.max(MIN_PITCH, short / CELLS_ACROSS));
+/** Size of a first-ring bubble in a field of this size. */
+function ringDiameter(width: number, height: number): number {
+  const half = Math.min(width, height) / 2 - SIDE_MARGIN;
+  const fits = half / (FIRST_RING + 0.5);
+  return Math.min(MAX_DIAMETER, Math.max(MIN_DIAMETER, fits));
 }
 
 /**
@@ -101,8 +90,8 @@ export function layoutWatch(
   now: Date,
 ): WatchLayout {
   const { width, height } = size;
-  const pitch = gridPitch(width, height);
-  const sizeScale = (pitch - GRID_GAP) / MAX_BASE_DIAMETER;
+  const diameter = ringDiameter(width, height);
+  const pitch = diameter * FIRST_RING;
   const cells = spiralCells(ranked.length, pitch, width / 2, height / 2);
   let boundsX = 0;
   let boundsY = 0;
@@ -114,7 +103,6 @@ export function layoutWatch(
       id: goal.id,
       x: cell.x,
       y: cell.y,
-      diameter: bubbleDiameter(goal, now) * sizeScale,
       goal,
       overdue: isOverdue(goal, now),
     };
@@ -123,7 +111,7 @@ export function layoutWatch(
     width,
     height,
     pitch,
-    textScale: Math.min(1.5, sizeScale),
+    diameter,
     boundsX,
     boundsY,
     bubbles,
@@ -132,7 +120,7 @@ export function layoutWatch(
 
 /**
  * Where a bubble is drawn in field coordinates for a pan offset, and how
- * much the fisheye shrinks it. Matches the bubble's animated style.
+ * much bigger or smaller. Matches the bubble's animated style.
  */
 export function bubbleOnScreen(
   layout: WatchLayout,
@@ -142,16 +130,18 @@ export function bubbleOnScreen(
 ): { x: number; y: number; scale: number } {
   const halfWidth = layout.width / 2;
   const halfHeight = layout.height / 2;
-  const sx = bubble.x + offsetX;
-  const sy = bubble.y + offsetY;
-  const scale = fisheyeScale(sx, sy, halfWidth, halfHeight);
-  const pull = fisheyePull(scale, layout.pitch);
-  const length = Math.hypot(sx, sy);
-  const toward = length > 0.001 ? Math.min(pull, length) / length : 0;
+  const spot = placeBubble(
+    bubble.x + offsetX,
+    bubble.y + offsetY,
+    halfWidth,
+    halfHeight,
+    layout.pitch,
+    layout.diameter,
+  );
   return {
-    x: halfWidth + sx * (1 - toward),
-    y: halfHeight + sy * (1 - toward),
-    scale,
+    x: halfWidth + spot.x,
+    y: halfHeight + spot.y,
+    scale: spot.scale,
   };
 }
 
@@ -171,7 +161,7 @@ export function offsetToCenter(
 /**
  * Draws a layout from layoutWatch on a field you can pan in any direction:
  * drag (one finger, or the mouse), or scroll with a wheel or trackpad on
- * web. A release carries on gently and settles back inside the grid.
+ * web. A release carries on gently and settles with a bubble in the middle.
  * Double tap empty space, or the recenter button, to return to the middle.
  */
 export function WatchField({
@@ -216,6 +206,7 @@ export function WatchField({
   const { boundsX, boundsY, pitch, width, height } = layout;
   const halfWidth = width / 2;
   const halfHeight = height / 2;
+  const cells = layout.bubbles.map(({ x, y }) => ({ x, y }));
 
   // A drag that ends over a bubble is not a tap on it.
   const panning = useRef(false);
@@ -248,38 +239,23 @@ export function WatchField({
 
   const settle = (vx: number, vy: number) => {
     'worklet';
-    const clampX = Math.max(-boundsX, Math.min(boundsX, offsetX.value));
-    const clampY = Math.max(-boundsY, Math.min(boundsY, offsetY.value));
+    const rest = nearestRest(
+      cells,
+      offsetX.value + vx * MOMENTUM,
+      offsetY.value + vy * MOMENTUM,
+    );
     if (reducedMotion) {
-      offsetX.value = withTiming(clampX, { duration: 180 });
-      offsetY.value = withTiming(clampY, { duration: 180 });
+      offsetX.value = withTiming(rest.x, { duration: 180 });
+      offsetY.value = withTiming(rest.y, { duration: 180 });
       return;
     }
-    offsetX.value = withDecay({
-      velocity: vx * MOMENTUM,
-      deceleration: DECELERATION,
-      clamp: [-boundsX, boundsX],
-      rubberBandEffect: true,
-      rubberBandFactor: 0.9,
-    });
-    offsetY.value = withDecay({
-      velocity: vy * MOMENTUM,
-      deceleration: DECELERATION,
-      clamp: [-boundsY, boundsY],
-      rubberBandEffect: true,
-      rubberBandFactor: 0.9,
-    });
+    offsetX.value = withSpring(rest.x, { ...SPRING, velocity: vx });
+    offsetY.value = withSpring(rest.y, { ...SPRING, velocity: vy });
   };
 
   const startX = useSharedValue(0);
   const startY = useSharedValue(0);
   const active = useSharedValue(false);
-  const settled = () => {
-    'worklet';
-    return (
-      Math.abs(offsetX.value) <= boundsX && Math.abs(offsetY.value) <= boundsY
-    );
-  };
   const pan = usePanGesture({
     testID: 'field-pan',
     minDistance: 6,
@@ -321,15 +297,15 @@ export function WatchField({
       if (active.value) {
         active.value = false;
         scheduleOnRN(setPanning, false);
-      } else if (!settled()) {
+      } else {
         settle(0, 0);
       }
     },
   });
 
   // Wheel and two-finger trackpad scrolling on web.
-  const bounds = useRef({ boundsX, boundsY, halfWidth, halfHeight });
-  bounds.current = { boundsX, boundsY, halfWidth, halfHeight };
+  const bounds = useRef({ boundsX, boundsY, cells });
+  bounds.current = { boundsX, boundsY, cells };
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const node = fieldRef.current as unknown as HTMLElement | null;
@@ -359,17 +335,13 @@ export function WatchField({
       timer = setTimeout(() => {
         panning.current = false;
         lastPanAt.current = Date.now();
-        const latest = bounds.current;
-        const clampX = Math.max(
-          -latest.boundsX,
-          Math.min(latest.boundsX, offsetX.value),
+        const rest = nearestRest(
+          bounds.current.cells,
+          offsetX.value,
+          offsetY.value,
         );
-        const clampY = Math.max(
-          -latest.boundsY,
-          Math.min(latest.boundsY, offsetY.value),
-        );
-        offsetX.value = withSpring(clampX, SPRING);
-        offsetY.value = withSpring(clampY, SPRING);
+        offsetX.value = withSpring(rest.x, SPRING);
+        offsetY.value = withSpring(rest.y, SPRING);
       }, WHEEL_SETTLE_MS);
     };
     // Shift+click selects goals, so it must not highlight text too.
@@ -443,7 +415,7 @@ export function WatchField({
                   goal={bubble.goal}
                   x={bubble.x}
                   y={bubble.y}
-                  diameter={bubble.diameter}
+                  diameter={layout.diameter}
                   pitch={pitch}
                   viewport={viewport}
                   offsetX={offsetX}
@@ -452,7 +424,6 @@ export function WatchField({
                   overdue={bubble.overdue}
                   bursting={bursting.includes(bubble.id)}
                   burstDelay={burstDelay}
-                  textScale={layout.textScale}
                   focus={focus}
                   focusCenter={focusCenter}
                   selecting={selecting}

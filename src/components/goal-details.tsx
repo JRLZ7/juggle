@@ -23,11 +23,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
-
 import { DetailsContent, type DetailsPage } from '@/components/details/content';
+import { RING_SHARE } from '@/components/progress-ring';
 import type { Goal, GoalDetails } from '@/goals/goals';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
-import { ON_BOLD, useTheme } from '@/theme/tokens';
+import { useTheme } from '@/theme/tokens';
 
 /** Where the card grows from: the bubble's center and size on screen. */
 export interface BubbleOrigin {
@@ -231,7 +231,9 @@ export function GoalDetailsCard({
     top: origin.y - origin.diameter / 2,
     size: origin.diameter,
   };
-  const fill = tint.bold;
+  const line = tint.line;
+  const lineWidth = origin.diameter * RING_SHARE;
+  const border = theme.border;
   const surface = theme.surface;
 
   const dimStyle = useAnimatedStyle(() => ({
@@ -245,11 +247,28 @@ export function GoalDetailsCard({
       width: interpolate(p, [0, 1], [from.size, width]),
       height: interpolate(p, [0, 1], [from.size, toHeight.value]),
       borderRadius: interpolate(p, [0, 1], [from.size / 2, CARD_RADIUS]),
-      backgroundColor: interpolateColor(p, [0, 0.7], [fill, surface]),
+      backgroundColor: surface,
+      borderColor: interpolateColor(p, [0, 0.7], [line, border]),
+      borderWidth: interpolate(
+        p,
+        [0, 0.7],
+        [lineWidth, StyleSheet.hairlineWidth],
+        'clamp',
+      ),
       opacity: fade.value,
       transform: [{ translateY: dragY.value }],
     };
-  }, [from.left, from.top, from.size, left, width, fill, surface]);
+  }, [
+    from.left,
+    from.top,
+    from.size,
+    left,
+    width,
+    line,
+    lineWidth,
+    border,
+    surface,
+  ]);
   const labelStyle = useAnimatedStyle(() => ({
     opacity: interpolate(focus.value, [0, 0.3], [1, 0], 'clamp'),
   }));
@@ -279,10 +298,7 @@ export function GoalDetailsCard({
           style={[StyleSheet.absoluteFill, styles.dim]}
         />
       </Animated.View>
-      <Animated.View
-        testID="details-card"
-        style={[styles.card, { borderColor: theme.border }, cardStyle]}
-      >
+      <Animated.View testID="details-card" style={[styles.card, cardStyle]}>
         <Animated.View
           pointerEvents="none"
           style={[styles.ghostLabel, labelStyle]}
@@ -292,7 +308,7 @@ export function GoalDetailsCard({
             style={[
               styles.ghostText,
               {
-                color: ON_BOLD,
+                color: theme.textPrimary,
                 maxWidth: origin.diameter * 0.84,
                 fontSize: origin.fontSize,
                 lineHeight: Math.round(origin.fontSize * 1.3),
@@ -333,7 +349,6 @@ const styles = StyleSheet.create({
   card: {
     position: 'absolute',
     overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
     boxShadow: '0 12px 40px rgba(0, 0, 0, 0.18)',
   },
   ghostLabel: {
