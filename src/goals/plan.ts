@@ -78,7 +78,7 @@ export interface BoardRow {
 }
 
 export interface TodayBoard {
-  /** The one step shown big, left out of the lists below. */
+  /** Today's one step shown big, left out of the lists below. */
   big: { goal: Goal; step: Step; chosen: boolean } | null;
   /** Everything planned for today or missed, by goal priority. */
   today: BoardRow[];
@@ -98,12 +98,52 @@ export function todayBoard(goals: readonly Goal[], now: Date): TodayBoard {
     }
   }
   const focus = today.find((row) => row.step.focus);
-  const next = focus ?? today[0] ?? ifTime.find((row) => row.step !== null);
-  const big = next?.step
-    ? { goal: next.goal, step: next.step, chosen: next === focus }
-    : null;
-  const rest = (row: BoardRow) => row.step === null || row.step !== big?.step;
-  return { big, today: today.filter(rest), ifTime: ifTime.filter(rest) };
+  // Only a step for today is shown big, never one borrowed from another day.
+  const next = focus ?? today[0];
+  return {
+    big: next ? { ...next, chosen: next === focus } : null,
+    today: today.filter((row) => row !== next),
+    ifTime,
+  };
+}
+
+/** Steps for spare time that belong under one title. */
+export interface SpareSection {
+  key: 'unplanned' | 'tomorrow' | 'week' | 'next-week' | 'later';
+  title: string;
+  rows: BoardRow[];
+}
+
+function spareKey({ step }: BoardRow, now: Date): SpareSection['key'] {
+  if (!step) return 'unplanned';
+  const due = dueDate(step);
+  if (!due) return 'later';
+  const days = daysUntil(due, now);
+  if (days <= 1) return 'tomorrow';
+  if (days < WEEK_DAYS) return 'week';
+  return days < WEEK_DAYS * 2 ? 'next-week' : 'later';
+}
+
+/** Rows for spare time by when they are planned, without empty sections. */
+export function spareSections(
+  rows: readonly BoardRow[],
+  now: Date,
+): SpareSection[] {
+  const sections: SpareSection[] = [
+    { key: 'unplanned', title: 'Needs a next step', rows: [] },
+    { key: 'tomorrow', title: 'Tomorrow', rows: [] },
+    { key: 'week', title: 'This week', rows: [] },
+    { key: 'next-week', title: 'Next week', rows: [] },
+    { key: 'later', title: 'Later', rows: [] },
+  ];
+  const time = ({ step }: BoardRow) =>
+    (step && dueDate(step)?.getTime()) ?? Number.MAX_VALUE;
+  // Sooner first; ties keep the order of the goals.
+  for (const row of [...rows].sort((a, b) => time(a) - time(b))) {
+    const key = spareKey(row, now);
+    sections.find((section) => section.key === key)?.rows.push(row);
+  }
+  return sections.filter((section) => section.rows.length > 0);
 }
 
 /**

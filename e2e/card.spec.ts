@@ -249,9 +249,15 @@ test('finishing the last step asks what is next, and the goal can be done', asyn
   await expect(page.getByTestId('goal-done-card')).toContainText(
     "What's next, or is it done?",
   );
-  await expect(page.getByTestId('taskboard')).toContainText(
-    "What's next, or is it done?",
-  );
+  // Today asks too, among the steps for spare time.
+  await page.getByTestId('details-close').click();
+  await expect(card(page)).toHaveCount(0);
+  await page.getByTestId('if-time-toggle').click();
+  await page
+    .getByTestId('if-time-unplanned')
+    .getByRole('button', { name: /^What's next, or is it done\?/ })
+    .click();
+  await expect(page.getByTestId('goal-done-card')).toBeVisible();
 
   // Adding a step answers the question.
   await add.fill('Learn a chord');

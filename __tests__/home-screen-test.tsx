@@ -539,12 +539,26 @@ describe('HomeScreen', () => {
       expect(screen.queryByTestId('task-s3')).toBeNull();
     });
 
-    it('shows no number when no step is for today', async () => {
+    it('says so when nothing is planned for today', async () => {
       await localGoalStore.save(withSteps().slice(1));
       await renderHome();
       await fireEvent.press(screen.getByTestId('corner-today'));
       expect(screen.getByTestId('today-title')).toHaveTextContent(/^Today$/);
+      expect(screen.getByText('Nothing planned for today')).toBeOnTheScreen();
+      expect(screen.queryByTestId('today-big')).toBeNull();
+      // Pressing focus brings a step into today.
+      await fireEvent.press(screen.getByTestId('if-time-toggle'));
+      expect(
+        within(screen.getByTestId('if-time-later')).getByTestId('task-b1'),
+      ).toBeOnTheScreen();
+      expect(
+        within(screen.getByTestId('if-time-unplanned')).getByTestId(
+          'task-add-bare',
+        ),
+      ).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId('task-focus-b1'));
       expect(screen.getByTestId('today-big')).toHaveTextContent(/Pick a book/);
+      expect(screen.queryByTestId('today-free')).toBeNull();
     });
 
     it('makes any step the focus and clears it again', async () => {
@@ -622,18 +636,6 @@ describe('HomeScreen', () => {
       expect(screen.getByTestId('task-add-bare')).toBeOnTheScreen();
       await fireEvent.press(toggle);
       expect(screen.queryByTestId('task-b1')).toBeNull();
-    });
-
-    it('opens steps for spare time when Today has nothing else', async () => {
-      await localGoalStore.save([goal('bare', 'Learn piano')]);
-      await renderHome();
-      await fireEvent.press(screen.getByTestId('corner-today'));
-      expect(expanded('if-time-toggle')).toBe(true);
-      expect(screen.getByTestId('task-add-bare')).toBeOnTheScreen();
-      // Folding it by hand wins over opening by itself.
-      await fireEvent.press(screen.getByTestId('if-time-toggle'));
-      expect(expanded('if-time-toggle')).toBe(false);
-      expect(screen.queryByTestId('task-add-bare')).toBeNull();
     });
 
     it('lists spare time before the goals done', async () => {
@@ -740,6 +742,7 @@ describe('HomeScreen', () => {
       ).toBe(true);
       // The focused goal leads the taskboard.
       await fireEvent.press(screen.getByTestId('corner-today'));
+      await fireEvent.press(screen.getByTestId('if-time-toggle'));
       const rows = screen.getAllByTestId(/^task-add-(late|calm)$/);
       expect(rows[0]?.props.testID).toBe('task-add-calm');
       await fireEvent.press(screen.getByTestId('page-indicator-goals'));

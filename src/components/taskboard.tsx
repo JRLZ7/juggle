@@ -19,13 +19,14 @@ import { shortDate } from '@/goals/deadline-parse';
 import { finishedSteps, type Goal, type Step } from '@/goals/goals';
 import {
   type BoardRow,
-  bucketOf,
   dueLabel,
+  spareSections,
   type TodayBoard,
 } from '@/goals/plan';
 import { useTheme } from '@/theme/tokens';
 
 import { BigStepCard } from './big-step';
+import { Tumbleweed } from './tumbleweed';
 
 /** How long a ticked circle shows its check before the step moves on. */
 const FINISH_MS = 420;
@@ -41,9 +42,8 @@ export interface RowOrigin {
 }
 
 /** "Today (5)": the steps planned for today, the big one included. */
-export function todayTitle({ big, today }: TodayBoard, now: Date): string {
-  const bigToday = big !== null && bucketOf(big.step, now) === 'today';
-  const count = today.length + (bigToday ? 1 : 0);
+export function todayTitle({ big, today }: TodayBoard): string {
+  const count = today.length + (big ? 1 : 0);
   return count > 0 ? `Today (${count})` : 'Today';
 }
 
@@ -79,12 +79,10 @@ export function Taskboard({
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
   const { big, today, ifTime } = board;
-  // Null until the person folds or unfolds it, then their choice holds.
-  const [ifTimeChoice, setIfTimeChoice] = useState<boolean | null>(null);
+  const [ifTimeOpen, setIfTimeOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
-  // With nothing else to show it starts open, so Today is never blank.
-  const ifTimeOpen = ifTimeChoice ?? (big === null && today.length === 0);
-  const empty = big === null && today.length === 0 && ifTime.length === 0;
+  const free = big === null && today.length === 0;
+  const empty = free && ifTime.length === 0;
   const move = reducedMotion ? undefined : LinearTransition.duration(MOVE_MS);
 
   const row = ({ goal, step }: BoardRow, quiet = false) => (
@@ -113,7 +111,7 @@ export function Taskboard({
           accessibilityRole="header"
           style={[styles.title, { color: theme.textPrimary }]}
         >
-          {todayTitle(board, now)}
+          {todayTitle(board)}
         </Text>
       </View>
       {empty ? (
@@ -151,6 +149,14 @@ export function Taskboard({
             </Animated.View>
           ) : null}
           {today.map((item) => row(item))}
+          {free && !empty ? (
+            <View testID="today-free" style={styles.free}>
+              <Tumbleweed color={theme.textMuted} />
+              <Text style={[styles.freeText, { color: theme.textSecondary }]}>
+                Nothing planned for today
+              </Text>
+            </View>
+          ) : null}
           {ifTime.length > 0 || done.length > 0 ? (
             <View style={styles.bottom}>
               {ifTime.length > 0 ? (
@@ -159,9 +165,22 @@ export function Taskboard({
                   title="If you have time"
                   count={ifTime.length}
                   open={ifTimeOpen}
-                  onToggle={() => setIfTimeChoice(!ifTimeOpen)}
+                  onToggle={() => setIfTimeOpen(!ifTimeOpen)}
                 >
-                  {ifTime.map((item) => row(item, true))}
+                  {spareSections(ifTime, now).map(({ key, title, rows }) => (
+                    <View key={key} testID={`if-time-${key}`}>
+                      <Text
+                        accessibilityRole="header"
+                        style={[
+                          styles.sectionTitle,
+                          { color: theme.textMuted },
+                        ]}
+                      >
+                        {title}
+                      </Text>
+                      {rows.map((item) => row(item, true))}
+                    </View>
+                  ))}
                 </Fold>
               ) : null}
               {done.length > 0 ? (
@@ -223,7 +242,8 @@ function StepRow({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const label = dueLabel(step, now);
-  const day = label === 'Today' ? null : label;
+  // Those two are said by the list the step is in.
+  const day = label === 'Today' || label === 'Tomorrow' ? null : label;
 
   const finish = () => {
     if (done) return;
@@ -524,6 +544,25 @@ const styles = StyleSheet.create({
   big: {
     marginHorizontal: 12,
     marginBottom: 8,
+  },
+  free: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    paddingVertical: 40,
+  },
+  freeText: {
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  sectionTitle: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 2,
   },
   // Rests at the bottom of a short list, and follows a long one.
   bottom: {

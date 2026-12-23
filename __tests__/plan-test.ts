@@ -7,6 +7,7 @@ import {
   goalBigStep,
   goalPlan,
   setFocusStep,
+  spareSections,
   todayBoard,
 } from '@/goals/plan';
 import { parseStep } from '@/goals/step-parse';
@@ -135,6 +136,29 @@ describe('todayBoard', () => {
     expect(board.big).toMatchObject({ step: { id: 'u1' }, chosen: false });
     expect(ids(board.today)).toEqual(['u2']);
     expect(ids(board.ifTime)).toEqual(['c1', undefined]);
+  });
+
+  it('never borrows the big step from another day', () => {
+    const board = todayBoard([calm, empty], NOW);
+    expect(board.big).toBeNull();
+    expect(board.today).toEqual([]);
+    expect(ids(board.ifTime)).toEqual(['c1', undefined]);
+  });
+
+  it('sorts spare time by when it is planned', () => {
+    const rows = [undefined, 14, 13, 7, 6, 2, 1].map((due, i) => ({
+      goal: calm,
+      step: step(`s${i}`, due),
+    }));
+    const sections = spareSections([...rows, { goal: empty, step: null }], NOW);
+    expect(sections.map(({ key, rows }) => [key, ids(rows)])).toEqual([
+      ['unplanned', [undefined]],
+      ['tomorrow', ['s6']],
+      ['week', ['s5', 's4']],
+      ['next-week', ['s3', 's2']],
+      ['later', ['s1', 's0']],
+    ]);
+    expect(spareSections([], NOW)).toEqual([]);
   });
 
   it('has one focus step at most, and moves it to today', () => {

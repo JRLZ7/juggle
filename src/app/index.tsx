@@ -549,7 +549,7 @@ export default function HomeScreen() {
           <Pressable
             testID="today-show"
             accessibilityRole="button"
-            accessibilityLabel={`Show ${todayTitle(board, layoutNow)}`}
+            accessibilityLabel={`Show ${todayTitle(board)}`}
             onPress={showToday}
             style={({ pressed }) => [
               styles.select,
@@ -562,7 +562,7 @@ export default function HomeScreen() {
             ]}
           >
             <Text style={[styles.selectText, { color: theme.textPrimary }]}>
-              {todayTitle(board, layoutNow)}
+              {todayTitle(board)}
             </Text>
           </Pressable>
         ) : null}
