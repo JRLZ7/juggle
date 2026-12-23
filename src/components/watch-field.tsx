@@ -1,6 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   type LayoutChangeEvent,
   Platform,
   Pressable,
@@ -375,6 +376,7 @@ export function WatchField({
 
   const lastTap = useRef(0);
   const onBackgroundPress = () => {
+    Keyboard.dismiss();
     const now = Date.now();
     if (now - lastTap.current < DOUBLE_TAP_MS) {
       lastTap.current = 0;

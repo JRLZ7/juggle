@@ -1,6 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -17,12 +18,14 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { nearestRest } from '@/bubbles/watch';
 import { bubbleFontSize } from '@/components/bubble';
 import { CreateHost } from '@/components/create-host';
 import type { FlyTarget } from '@/components/create-host-props';
 import { edits } from '@/components/details/model';
 import { type BubbleOrigin, GoalDetailsCard } from '@/components/goal-details';
 import { GoalMenu } from '@/components/goal-menu';
+import { MatchStepper } from '@/components/match-stepper';
 import { MissedCard } from '@/components/missed-card';
 import { INDICATOR_HEIGHT, type Page, PageFlip } from '@/components/page-flip';
 import { PANEL_TOGGLE, PanelToggle } from '@/components/panel-toggle';
@@ -35,6 +38,7 @@ import {
   type Frame,
   layoutWatch,
   offsetToCenter,
+  type WatchBubble,
   WatchField,
 } from '@/components/watch-field';
 import {
@@ -255,21 +259,78 @@ export default function HomeScreen() {
     return () => clearTimeout(reshuffle);
   }, [burst, recenter, reducedMotion]);
 
-  // Searching brings the best match to the center.
+  // Searching brings the best match to the center, and stepping goes on to
+  // the others, most important first.
+  const words = query.trim();
+  const matches = useMemo(
+    () =>
+      words
+        ? fieldLayout.bubbles.filter((b) => matchesQuery(b.goal, words))
+        : [],
+    [fieldLayout, words],
+  );
+  const [matchId, setMatchId] = useState<string | null>(null);
+  // Ahead of the state, so presses faster than the screen draws all count.
+  const matchRef = useRef<string | null>(null);
+  const indexOfMatch = (id: string | null) =>
+    Math.max(
+      0,
+      matches.findIndex((b) => b.id === id),
+    );
+  const matchIndex = indexOfMatch(matchId);
+  const goToMatch = useCallback(
+    (match: WatchBubble) => {
+      matchRef.current = match.id;
+      setMatchId(match.id);
+      panTo(offsetToCenter(layoutRef.current, match));
+    },
+    [panTo],
+  );
+  const stepMatch = (by: 1 | -1) => {
+    const from = indexOfMatch(matchRef.current);
+    const next = matches[(from + by + matches.length) % matches.length];
+    if (next) goToMatch(next);
+  };
+  /** The same as pressing the match: opens it, or picks it while selecting. */
+  const openMatch = () => {
+    const match = matches[indexOfMatch(matchRef.current)];
+    if (!match) return;
+    if (selecting) {
+      onToggleSelected(match.id);
+      return;
+    }
+    Keyboard.dismiss();
+    openDetails(match.id);
+  };
   const searched = useRef(false);
   useEffect(() => {
-    const words = query.trim();
     if (!words) {
       if (searched.current) recenter();
       searched.current = false;
+      matchRef.current = null;
       return;
     }
-    const current = layoutRef.current;
-    const match = current.bubbles.find((b) => matchesQuery(b.goal, words));
+    const match = layoutRef.current.bubbles.find((b) =>
+      matchesQuery(b.goal, words),
+    );
     if (!match) return;
     searched.current = true;
-    panTo(offsetToCenter(current, match));
-  }, [query, panTo, recenter]);
+    goToMatch(match);
+  }, [words, goToMatch, recenter]);
+
+  // A new field size (the keyboard, a rotation) rearranges the bubbles. The
+  // match stays in the middle; without one, the nearest bubble takes it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on resize
+  useEffect(() => {
+    if (!fieldReady) return;
+    const current = layoutRef.current;
+    const match = current.bubbles.find((b) => b.id === matchRef.current);
+    panTo(
+      match
+        ? offsetToCenter(current, match)
+        : nearestRest(current.bubbles, offsetX.value, offsetY.value),
+    );
+  }, [fieldFrame.width, fieldFrame.height]);
 
   /** Where a new goal will sit, and the pan that brings it into view. */
   const placeNew = (goal: Goal, list: readonly Goal[]) => {
@@ -541,6 +602,8 @@ export default function HomeScreen() {
             value={query}
             onChange={setQuery}
             onFocusChange={setSearchFocused}
+            onStep={matches.length > 1 ? stepMatch : undefined}
+            onOpen={matches.length > 0 ? openMatch : undefined}
           />
         </View>
         {selectButton}
@@ -605,6 +668,13 @@ export default function HomeScreen() {
           selectedIds={selectedIds}
           onToggle={onToggleSelected}
         />
+        {matches.length > 1 ? (
+          <MatchStepper
+            index={matchIndex}
+            count={matches.length}
+            onStep={stepMatch}
+          />
+        ) : null}
         {DevTools ? <DevTools goals={goals} onReplace={replace} /> : null}
       </View>
       <View>

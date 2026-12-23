@@ -4,14 +4,28 @@ import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { useTheme } from '@/theme/tokens';
 
+/** A key press; only the web says which modifier keys were down. */
+interface WebKey {
+  key: string;
+  shiftKey?: boolean;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+}
+
 export function SearchBar({
   value,
   onChange,
   onFocusChange,
+  onStep,
+  onOpen,
 }: {
   value: string;
   onChange(v: string): void;
   onFocusChange?(focused: boolean): void;
+  /** Goes to the next or previous match. Missing when there is no other. */
+  onStep?(by: 1 | -1): void;
+  /** Opens the match in the middle. Missing when nothing matches. */
+  onOpen?(): void;
 }) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
@@ -42,7 +56,26 @@ export function SearchBar({
         accessibilityLabel="Search your goals"
         autoCorrect={false}
         autoCapitalize="none"
-        returnKeyType="search"
+        returnKeyType={onStep ? 'next' : 'search'}
+        // With more matches to go through, the keyboard stays up. The web
+        // only knows the older blurOnSubmit.
+        submitBehavior={onStep ? 'submit' : 'blurAndSubmit'}
+        blurOnSubmit={!onStep}
+        onSubmitEditing={() => onStep?.(1)}
+        onKeyPress={(event) => {
+          const { key, shiftKey, metaKey, ctrlKey } =
+            event.nativeEvent as WebKey;
+          let action: (() => void) | undefined;
+          if (key === 'Enter' && (metaKey || ctrlKey)) action = onOpen;
+          else if (key === 'ArrowDown') action = onStep && (() => onStep(1));
+          else if (key === 'ArrowUp' || (key === 'Enter' && shiftKey)) {
+            action = onStep && (() => onStep(-1));
+          }
+          if (!action) return;
+          // Keeps the cursor in place, and Enter from also being a plain one.
+          event.preventDefault();
+          action();
+        }}
         style={[styles.input, { color: theme.textPrimary }]}
       />
       {value.length > 0 ? (
@@ -76,6 +109,8 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    // A web text box refuses to get narrow without this.
+    minWidth: 0,
     alignSelf: 'stretch',
     fontSize: 16,
     ...Platform.select({ web: { outlineStyle: 'none' } as object }),

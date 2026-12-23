@@ -45,6 +45,122 @@ test('creates goals, fades non-matches in search and keeps them after reload', a
   await expect(marathon).toBeVisible();
 });
 
+test('goes through every goal that matches a search', async ({ page }) => {
+  for (const name of ['Read a novel', 'Run', 'Read a paper', 'Read the news']) {
+    await createGoal(page, name);
+  }
+  const search = page.getByPlaceholder('Search your goals');
+  const count = page.getByTestId('match-count');
+  const field = await page.getByTestId('bubble-field').boundingBox();
+  if (!field) throw new Error('No bubble field');
+  /** The goal resting in the middle of the field. */
+  const middle = async () => {
+    await page.waitForTimeout(700);
+    return page.evaluate(
+      ([x, y]) =>
+        document
+          .elementFromPoint(x ?? 0, y ?? 0)
+          ?.closest('[data-testid^="bubble-"]')
+          ?.getAttribute('aria-label'),
+      [field.x + field.width / 2, field.y + field.height / 2],
+    );
+  };
+
+  await search.fill('run');
+  await expect(count).toBeHidden();
+  await search.fill('read');
+  await expect(count).toHaveText('1 of 3');
+  const seen = [await middle()];
+  await search.press('Enter');
+  await expect(count).toHaveText('2 of 3');
+  seen.push(await middle());
+  await page.getByTestId('match-next').click();
+  await expect(count).toHaveText('3 of 3');
+  seen.push(await middle());
+  expect([...seen].sort()).toEqual([
+    'Read a novel',
+    'Read a paper',
+    'Read the news',
+  ]);
+
+  await search.press('Enter');
+  await expect(count).toHaveText('1 of 3');
+  expect(await middle()).toBe(seen[0]);
+  await search.press('Shift+Enter');
+  await expect(count).toHaveText('3 of 3');
+  await search.press('ArrowUp');
+  await expect(count).toHaveText('2 of 3');
+  expect(await middle()).toBe(seen[1]);
+  await expect(search).toBeFocused();
+});
+
+test('fast Enters all count, and the match stays in the middle when the field changes size', async ({
+  page,
+}) => {
+  const names = ['Read a novel', 'Read a paper', 'Read the news', 'Read mail'];
+  for (const name of [...names, 'Run', 'Swim', 'Sleep']) {
+    await createGoal(page, name);
+  }
+  const search = page.getByPlaceholder('Search your goals');
+  await search.fill('read');
+  // Two presses before the page can draw in between.
+  await search.evaluate((input) => {
+    for (let i = 0; i < 2; i++) {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+    }
+  });
+  await expect(page.getByTestId('match-count')).toHaveText('3 of 4');
+
+  const middle = async () => {
+    await page.waitForTimeout(900);
+    const field = await page.getByTestId('bubble-field').boundingBox();
+    if (!field) throw new Error('No bubble field');
+    const found: string[] = [];
+    for (const name of names) {
+      const box = await page
+        .getByRole('button', { name, exact: true })
+        .first()
+        .boundingBox();
+      if (!box) continue;
+      const dx = box.x + box.width / 2 - (field.x + field.width / 2);
+      const dy = box.y + box.height / 2 - (field.y + field.height / 2);
+      if (Math.hypot(dx, dy) < 2) found.push(name);
+    }
+    return found;
+  };
+  const before = await middle();
+  expect(before).toHaveLength(1);
+  await page.setViewportSize({ width: 420, height: 900 });
+  expect(await middle()).toEqual(before);
+});
+
+test('Cmd+Enter opens the match in the middle, or picks it while selecting', async ({
+  page,
+}) => {
+  await createGoal(page, 'Read a novel');
+  await createGoal(page, 'Read a paper');
+  const search = page.getByPlaceholder('Search your goals');
+  const count = page.getByTestId('match-count');
+  const card = page.getByTestId('details-card');
+
+  await search.fill('read');
+  await search.press('Meta+Enter');
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await expect(count).toHaveText('1 of 2');
+
+  await page.getByTestId('select-toggle').click();
+  await search.press('Enter');
+  await expect(count).toHaveText('2 of 2');
+  await search.press('Control+Enter');
+  await expect(page.getByText('1 selected')).toBeVisible();
+  await expect(card).toBeHidden();
+  await expect(count).toHaveText('2 of 2');
+});
+
 test('deletes a goal from its right-click menu and it stays gone after reload', async ({
   page,
 }) => {
