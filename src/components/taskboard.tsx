@@ -535,7 +535,7 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: 20,
-    paddingBottom: 8,
+    paddingBottom: 16,
   },
   title: {
     fontSize: 24,
@@ -625,7 +625,7 @@ const styles = StyleSheet.create({
   row: {
     flex: 1,
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 12,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -638,7 +638,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 1,
   },
   addCircle: {
     borderStyle: 'dashed',

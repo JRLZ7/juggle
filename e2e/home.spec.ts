@@ -401,6 +401,23 @@ test('a done goal leaves the field and waits at the end of Today', async ({
   await expect(page.getByTestId('details-card')).toContainText('Read more');
 });
 
+test('Today lines up: its title with Select, and the buttons of each step', async ({
+  page,
+}) => {
+  await seedToday(page);
+  const middleOf = async (id: string) => {
+    const box = await page.getByTestId(id).boundingBox();
+    if (!box) throw new Error(`No ${id}`);
+    return box.y + box.height / 2;
+  };
+  const apart = async (a: string, b: string) =>
+    Math.abs((await middleOf(a)) - (await middleOf(b)));
+  await expect(page.getByTestId('task-s2')).toBeVisible();
+  expect(await apart('today-title', 'select-toggle')).toBeLessThan(1);
+  expect(await apart('task-finish-s2', 'task-s2')).toBeLessThan(1);
+  expect(await apart('task-finish-s2', 'task-focus-s2')).toBeLessThan(1);
+});
+
 test('counts only the steps planned for today', async ({ page }) => {
   await seedToday(page);
   const count = page.getByTestId('today-title');

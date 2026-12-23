@@ -716,7 +716,8 @@ export default function HomeScreen() {
       onFinish={onFinishTask}
       onFocus={onFocusStep}
       onOpen={openDetails}
-      insetTop={insets.top + 20}
+      // Beside the goals, the title lines up with the search bar and Select.
+      insetTop={insets.top + (wide ? 27 : 20)}
       insetBottom={wide ? insets.bottom : insets.bottom + INDICATOR_HEIGHT + 64}
     />
   );
