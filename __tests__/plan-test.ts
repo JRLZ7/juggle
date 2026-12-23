@@ -1,10 +1,9 @@
 import { edits } from '@/components/details/model';
 import { endOfDay } from '@/goals/deadline-parse';
+import { bucketOf, dueLabel } from '@/goals/due';
 import type { Goal, Step } from '@/goals/goals';
 import {
-  bucketOf,
   dayProgress,
-  dueLabel,
   finishedToday,
   goalBigStep,
   goalPlan,

@@ -7,8 +7,9 @@ import {
   withoutSamples,
   withSamples,
 } from '@/dev/sample-goals';
+import { bucketOf, dueLabel } from '@/goals/due';
 import { type Goal, validateGoalText } from '@/goals/goals';
-import { bucketOf, dueLabel, todayBoard } from '@/goals/plan';
+import { todayBoard } from '@/goals/plan';
 import { newlyMissed } from '@/goals/priority';
 import { localGoalStore } from '@/goals/storage';
 

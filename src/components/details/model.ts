@@ -1,4 +1,5 @@
 import { daysUntil, shortDate } from '@/goals/deadline-parse';
+import { bucketOf, dueLabel } from '@/goals/due';
 import {
   finishedSteps,
   type Goal,
@@ -10,7 +11,6 @@ import {
   openSteps,
   type Step,
 } from '@/goals/goals';
-import { bucketOf, dueLabel } from '@/goals/plan';
 import type { Resource } from '@/goals/resources';
 
 const DAY_MS = 24 * 60 * 60 * 1000;

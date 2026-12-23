@@ -13,8 +13,8 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { resourceIcon } from '@/components/details/step-panel';
 import { menuTriggerProps, PANEL_PRESS_MS } from '@/components/goal-menu';
+import { dueLabel } from '@/goals/due';
 import type { Goal, Step } from '@/goals/goals';
-import { dueLabel } from '@/goals/plan';
 import { resourceTitle } from '@/goals/resources';
 import { useTheme } from '@/theme/tokens';
 

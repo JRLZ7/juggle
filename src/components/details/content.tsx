@@ -18,6 +18,7 @@ import { BigStepCard } from '@/components/big-step';
 import { menuTriggerProps, PANEL_PRESS_MS } from '@/components/goal-menu';
 import { Toast, type ToastState } from '@/components/toast';
 import { shortDate } from '@/goals/deadline-parse';
+import { type Bucket, dueLabel } from '@/goals/due';
 import {
   finishedSteps,
   type Goal,
@@ -29,7 +30,7 @@ import {
   openSteps,
   type Step,
 } from '@/goals/goals';
-import { type Bucket, dueLabel, goalBigStep, goalPlan } from '@/goals/plan';
+import { goalBigStep, goalPlan } from '@/goals/plan';
 import { planChips } from '@/goals/plan-chips';
 import { parseStep } from '@/goals/step-parse';
 import type { Theme } from '@/theme/tokens';

@@ -16,10 +16,10 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { shortDate } from '@/goals/deadline-parse';
+import { dueLabel } from '@/goals/due';
 import { finishedSteps, type Goal, type Step } from '@/goals/goals';
 import {
   type BoardRow,
-  dueLabel,
   finishedToday,
   spareSections,
   type TodayBoard,
