@@ -2,13 +2,18 @@
 
 Juggle keeps the goals you are pursuing in view as floating bubbles, so none of them quietly drop out of sight. The closer a deadline, the bigger its bubble.
 
-## What v1 does
+## What it does
 
-- Shows each goal as a floating bubble, sized by how soon it is due.
-- Filters the bubbles with a search bar; goals that do not match fade out.
-- Creates a goal with an optional deadline: a card at the bottom on the web, a swipe-up sheet on iPhone.
-- Renames or deletes a goal: long-press on iPhone, right-click on the web.
+- Shows each goal as a floating bubble. The most urgent goals sit in the center.
+- Opens a goal into a card with its plan, history and notes. Plans can have milestones, and steps can hold links.
+- Reads dates as you type: "call mentor fri" plans a step for Friday.
+- Keeps one focus step, shown big, so there is always one clear thing to do next.
+- Collects the steps planned for today on a Today page, with a few more for when you have time.
+- Asks "What's next, or is it done?" after a goal's last step. Done goals wait at the end of Today and can be opened again.
+- Offers undo after finishing or deleting, and selects several goals at once.
 - Saves everything on the device. There is no account and no server.
+
+v2 is still being built, so expect changes.
 
 ## Requirements
 
