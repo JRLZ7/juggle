@@ -53,8 +53,8 @@ export interface WatchBubble {
   y: number;
   goal: Goal;
   overdue: boolean;
-  /** Share of today's steps that are done; null without any. */
-  progress: number | null;
+  /** Share of today's steps that are done; 0 without any. */
+  progress: number;
 }
 
 export interface WatchLayout {

@@ -167,8 +167,8 @@ describe('todayBoard', () => {
     const progress = (steps: Step[], history: ReturnType<typeof did>[] = []) =>
       todayProgress({ ...empty, steps, history }, NOW);
     // Nothing for today: other days and earlier work do not count.
-    expect(progress([])).toBeNull();
-    expect(progress([step('a', 1), step('b')], [did('x', -1)])).toBeNull();
+    expect(progress([])).toBe(0);
+    expect(progress([step('a', 1), step('b')], [did('x', -1)])).toBe(0);
     // Missed steps wait along with today's.
     expect(progress([step('a', 0), step('b', -2)])).toBe(0);
     expect(progress([step('a', 0), step('b', 3)], [did('x', 0)])).toBe(0.5);

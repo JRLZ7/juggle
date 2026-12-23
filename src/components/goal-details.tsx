@@ -24,7 +24,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { DetailsContent, type DetailsPage } from '@/components/details/content';
-import { ringLook } from '@/components/progress-ring';
+import { RING_SHARE, TRACK_OPACITY } from '@/components/progress-ring';
 import type { Goal, GoalDetails } from '@/goals/goals';
 import { todayProgress } from '@/goals/plan';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
@@ -232,9 +232,11 @@ export function GoalDetailsCard({
     top: origin.y - origin.diameter / 2,
     size: origin.diameter,
   };
-  const ring = ringLook(todayProgress(goal, now));
-  const line = withOpacity(tint.line, ring.opacity);
-  const lineWidth = origin.diameter * ring.share;
+  const line =
+    todayProgress(goal, now) < 1
+      ? withOpacity(tint.line, TRACK_OPACITY)
+      : tint.line;
+  const lineWidth = origin.diameter * RING_SHARE;
   const border = theme.border;
   const surface = theme.surface;
 

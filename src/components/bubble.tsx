@@ -93,8 +93,8 @@ export function Bubble({
   offsetY: SharedValue<number>;
   matches: boolean;
   overdue: boolean;
-  /** Share of today's steps that are done; null without any. */
-  progress: number | null;
+  /** Share of today's steps that are done; 0 without any. */
+  progress: number;
   /** Plays the missed-deadline burst; the bubble reappears when it ends. */
   bursting?: boolean;
   burstDelay?: number;

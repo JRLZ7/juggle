@@ -128,15 +128,15 @@ export function finishedToday(goals: readonly Goal[], now: Date): boolean {
 
 /**
  * Share of a goal's day that is done, 0 to 1: steps finished today, planned
- * or not, against those and what is still planned for today or missed. Null
- * when there is neither.
+ * or not, against those and what is still planned for today or missed. 0
+ * when there is neither: a full circle is earned.
  */
-export function todayProgress(goal: Goal, now: Date): number | null {
+export function todayProgress(goal: Goal, now: Date): number {
   const done = finishedSteps(goal).filter((entry) =>
     isToday(entry.doneAt, now),
   ).length;
   const total = done + goalPlan(goal, now).today.length;
-  return total > 0 ? done / total : null;
+  return total > 0 ? done / total : 0;
 }
 
 /** Steps for spare time that belong under one title. */
