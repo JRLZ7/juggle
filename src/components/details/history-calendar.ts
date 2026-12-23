@@ -1,4 +1,5 @@
 import type { Goal } from '@/goals/goals';
+import type { HistoryColors } from '@/theme/tokens';
 
 import { dayFromKey, dayKey, historyDays } from './model';
 
@@ -196,4 +197,15 @@ export function blockState(
   if (key < range.first || key > range.last) return 'outside';
   const count = counts.get(key) ?? 0;
   return key > today && count === 0 ? 'ahead' : { count };
+}
+
+/**
+ * How a day's count is colored. Few steps apart on purpose: three is already
+ * a great day, and ten is rare enough to turn gold.
+ */
+export function blockLevel(count: number): keyof HistoryColors {
+  if (count >= 10) return 'tenUp';
+  if (count >= 3) return 'threeUp';
+  if (count === 2) return 'two';
+  return count === 1 ? 'one' : 'none';
 }

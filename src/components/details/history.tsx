@@ -16,6 +16,7 @@ import type { Theme } from '@/theme/tokens';
 import {
   type BlockState,
   type BlockView,
+  blockLevel,
   blockState,
   countIn,
   type DayRange,
@@ -49,8 +50,6 @@ const VIEWS: { key: HistoryView; label: string }[] = [
   { key: 'month', label: 'Month' },
   { key: 'year', label: 'Year' },
 ];
-/** How strong a block is with 1, 2, and 3 or more finished. */
-const STRENGTH = [0.4, 0.75, 1];
 
 /** One finished step, as a plain row or as a tile in the strip. */
 export function EntryLine({
@@ -210,7 +209,6 @@ export function HistoryTab({
   now,
   theme,
   tintText,
-  tintFill,
   look,
   onLook,
   onSeeAll,
@@ -220,7 +218,6 @@ export function HistoryTab({
   now: Date;
   theme: Theme;
   tintText: string;
-  tintFill: string;
   look: HistoryLook;
   onLook(look: HistoryLook): void;
   onSeeAll(): void;
@@ -283,8 +280,6 @@ export function HistoryTab({
           goal={goal}
           now={now}
           theme={theme}
-          tintText={tintText}
-          tintFill={tintFill}
           view={view}
           day={look.day}
           onLook={onLook}
@@ -299,8 +294,6 @@ function HistoryBlocks({
   goal,
   now,
   theme,
-  tintText,
-  tintFill,
   view,
   day,
   onLook,
@@ -309,8 +302,6 @@ function HistoryBlocks({
   goal: Goal;
   now: Date;
   theme: Theme;
-  tintText: string;
-  tintFill: string;
   view: BlockView;
   day: string | null;
   onLook(look: HistoryLook): void;
@@ -327,9 +318,6 @@ function HistoryBlocks({
   const total = countIn(counts, period);
   const look: BlockLook = {
     theme,
-    tintText,
-    // In the dark the tint is strong enough to read as something finished.
-    emptyFill: theme.dark ? theme.border : tintFill,
     counts,
     range,
     today,
@@ -401,7 +389,6 @@ function HistoryBlocks({
             day={shown}
             now={now}
             theme={theme}
-            tintText={tintText}
             onMenu={onMenu}
           />
         </>
@@ -413,14 +400,12 @@ function HistoryBlocks({
 /** What every block needs to know to draw itself. */
 interface BlockLook {
   theme: Theme;
-  tintText: string;
-  emptyFill: string;
   counts: ReadonlyMap<string, number>;
   range: DayRange;
   today: string;
 }
 
-/** The color behind a block: outlined ahead, faint when passed, then stronger. */
+/** The color behind a block: only an outline while the day is still ahead. */
 function BlockFill({
   state,
   radius,
@@ -442,15 +427,13 @@ function BlockFill({
       />
     );
   }
-  const level = Math.min(state.count, STRENGTH.length);
   return (
     <View
       style={[
         styles.fill,
         {
           borderRadius: radius,
-          backgroundColor: level === 0 ? look.emptyFill : look.tintText,
-          opacity: STRENGTH[level - 1] ?? 1,
+          backgroundColor: look.theme.history[blockLevel(state.count)].fill,
         },
       ]}
     />
@@ -519,9 +502,7 @@ function DayBlocks({
                     {
                       color: muted
                         ? theme.textMuted
-                        : count >= 2
-                          ? theme.surface
-                          : theme.textPrimary,
+                        : theme.history[blockLevel(count)].text,
                     },
                     state === 'outside' && styles.outside,
                     key === today && styles.todayNumber,
@@ -632,14 +613,12 @@ function DayEntries({
   day,
   now,
   theme,
-  tintText,
   onMenu,
 }: {
   goal: Goal;
   day: string;
   now: Date;
   theme: Theme;
-  tintText: string;
   onMenu(entry: HistoryEntry): void;
 }) {
   const entries = historyDays(goal).find(({ key }) => key === day)?.entries;
@@ -654,7 +633,7 @@ function DayEntries({
             key={entry.id}
             entry={entry}
             theme={theme}
-            tintText={tintText}
+            tintText={theme.history.threeUp.fill}
             onMenu={() => onMenu(entry)}
           />
         ))

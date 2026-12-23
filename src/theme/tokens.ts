@@ -7,6 +7,22 @@ export interface Tint {
   text: string;
 }
 
+/** A history block's color, and its number on top. */
+export interface BlockColor {
+  fill: string;
+  text: string;
+}
+
+/** History blocks look the same on every goal, whatever its own color. */
+export interface HistoryColors {
+  /** A day that passed with nothing finished. */
+  none: BlockColor;
+  one: BlockColor;
+  two: BlockColor;
+  threeUp: BlockColor;
+  tenUp: BlockColor;
+}
+
 export interface Theme {
   dark: boolean;
   background: string;
@@ -19,6 +35,7 @@ export interface Theme {
   primaryFill: string;
   onPrimary: string;
   danger: string;
+  history: HistoryColors;
   tints: Record<TintName, Tint>;
 }
 
@@ -34,6 +51,13 @@ export const lightTheme: Theme = {
   primaryFill: '#1D1D1F',
   onPrimary: '#FFFFFF',
   danger: '#B42318',
+  history: {
+    none: { fill: '#EBEBE9', text: '#5F5F64' },
+    one: { fill: '#A3DDB0', text: '#12351F' },
+    two: { fill: '#4CAF6B', text: '#0B2A16' },
+    threeUp: { fill: '#1B6E3A', text: '#FFFFFF' },
+    tenUp: { fill: '#F2B705', text: '#4A3200' },
+  },
   tints: {
     purple: { fill: '#EEEDFE', text: '#3C3489' },
     teal: { fill: '#E1F5EE', text: '#085041' },
@@ -56,6 +80,13 @@ export const darkTheme: Theme = {
   primaryFill: '#F2F2F3',
   onPrimary: '#121214',
   danger: '#FF8A80',
+  history: {
+    none: { fill: '#303034', text: '#A8A8AE' },
+    one: { fill: '#24603A', text: '#D8F5E0' },
+    two: { fill: '#379A58', text: '#06180D' },
+    threeUp: { fill: '#7BE597', text: '#0A2413' },
+    tenUp: { fill: '#F7C948', text: '#3D2A00' },
+  },
   tints: {
     purple: { fill: '#3C3489', text: '#CECBF6' },
     teal: { fill: '#085041', text: '#9FE1CB' },

@@ -1,4 +1,5 @@
 import {
+  blockLevel,
   blockState,
   countIn,
   dayCounts,
@@ -152,4 +153,17 @@ it('tells days passed, ahead and outside the goal apart', () => {
   expect(state('2026-12-23')).toEqual({ count: 0 });
   expect(state('2026-12-24')).toBe('ahead');
   expect(state('2027-01-15')).toBe('outside');
+});
+
+it('has one green each for 1, 2 and 3 or more, and gold from 10', () => {
+  expect([0, 1, 2, 3, 5, 9, 10, 14].map(blockLevel)).toEqual([
+    'none',
+    'one',
+    'two',
+    'threeUp',
+    'threeUp',
+    'threeUp',
+    'tenUp',
+    'tenUp',
+  ]);
 });

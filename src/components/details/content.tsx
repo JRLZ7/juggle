@@ -733,7 +733,6 @@ export function DetailsContent({
       now={now}
       theme={theme}
       tintText={tint.text}
-      tintFill={tint.fill}
       look={historyLook}
       onLook={setHistoryLook}
       onSeeAll={() => onPage('history')}

@@ -192,7 +192,19 @@ const SAMPLES: readonly Sample[] = [
       },
       { text: 'Take a practice test', day: 4 },
     ],
-    done: [{ text: 'Review unit 1', daysAgo: 2 }],
+    // A gold day, and one of each green.
+    done: [
+      { text: 'Review unit 1', daysAgo: 6 },
+      ...Array.from({ length: 10 }, (_, i) => ({
+        text: `Solve practice problem ${i + 1}`,
+        daysAgo: 4,
+      })),
+      { text: 'Review unit 2', daysAgo: 2 },
+      { text: 'Watch the waves lecture', daysAgo: 2 },
+      { text: 'Review unit 3', daysAgo: 1 },
+      { text: 'Redo quiz 3', daysAgo: 1 },
+      { text: 'Ask about question 7', daysAgo: 1 },
+    ],
   },
   {
     // Untouched for weeks, with no deadline.
