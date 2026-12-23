@@ -82,3 +82,15 @@
 - Next: when both finish, merge home-screen into goal-details on the spike branch, verify (typecheck, lint, test, e2e), owner tries it on phone. Then write the real v2 spec from these notes and the spikes, plan it, and build it properly with reviews (like v1).
 - Open question for the owner: which browser showed the right-click bug (Safari untested).
 - Sign-in research: docs/research/signin-cloud-save.md (pick Supabase; owner decisions listed there).
+
+## Built: plan by day and the focus step (2026-12-23)
+
+Choices made while building, open to change once tested:
+
+- A plain tap on a step opens its panel. "When" and "Focus" live there.
+- Today shows a quieter "If you have time" list: the next step of goals with nothing planned for today.
+- Focusing a step plans it for today. Clearing the focus leaves it there. Moving a step off today removes its focus.
+- Undoing a finished focus step makes it the focus again.
+
+Known rough edges: History and Notes leave empty space at the bottom of the card; "Refine with AI" does nothing yet.
+Still to decide: what happens when a goal's last step is finished.

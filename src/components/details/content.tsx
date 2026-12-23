@@ -2,6 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -14,6 +15,7 @@ import {
 import { GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, SlideInRight } from 'react-native-reanimated';
 
+import { BigStepCard } from '@/components/big-step';
 import { menuTriggerProps, PANEL_PRESS_MS } from '@/components/goal-menu';
 import { Toast, type ToastState } from '@/components/toast';
 import {
@@ -23,16 +25,18 @@ import {
   type HistoryEntry,
   type Milestone,
   newGoalId,
-  openSteps,
   type Step,
 } from '@/goals/goals';
+import { type Bucket, dueLabel, goalBigStep, goalPlan } from '@/goals/plan';
 import { planChips } from '@/goals/plan-chips';
+import { parseStep } from '@/goals/step-parse';
 import type { Theme } from '@/theme/tokens';
 
 import {
   allDays,
   dayKey,
   dayLabel,
+  dayWord,
   deadlineWords,
   edits,
   historyEntries,
@@ -55,13 +59,21 @@ import {
 } from './parts';
 import { ReorderList } from './reorder-list';
 import { type PanelTarget, ResourceBadge, StepPanel } from './step-panel';
+import { type DetailsTab, Tabs } from './tabs';
 
 export type DetailsPage = 'main' | 'steps' | 'history';
 
 const STEP_ROW = 44;
-const STEPS_MAX_HEIGHT = STEP_ROW * 5;
 const FINISH_MS = 650;
-const TILE_WIDTH = 168;
+const TILE_WIDTH = 176;
+const TILE_HEIGHT = 200;
+/** Later shows this many steps until it is opened up. */
+const LATER_SHOWN = 3;
+const BUCKETS: { key: Bucket; title: string }[] = [
+  { key: 'today', title: 'Today' },
+  { key: 'week', title: 'This week' },
+  { key: 'later', title: 'Later' },
+];
 const KEYBOARD_MS = 250;
 const PAGE_MS = 260;
 /** The card grows to at least this while a step's panel is open. */
@@ -83,6 +95,7 @@ export function DetailsContent({
   escapeRef,
   onNaturalHeight,
   onUpdate,
+  onFocusStep,
   onClose,
 }: {
   goal: Goal;
@@ -97,6 +110,8 @@ export function DetailsContent({
   escapeRef: RefObject<(() => boolean) | null>;
   onNaturalHeight(height: number): void;
   onUpdate(patch: GoalDetails): void;
+  /** Makes a step the one focus across all goals; null clears it. */
+  onFocusStep?(stepId: string | null): void;
   onClose(): void;
 }) {
   const tint = theme.tints[goal.tint];
@@ -119,10 +134,14 @@ export function DetailsContent({
   const [notes, setNotes] = useState(goal.notes ?? '');
   const [dragging, setDragging] = useState(false);
   const [stepsEdit, setStepsEdit] = useState(false);
-  const [stepsOverflow, setStepsOverflow] = useState(false);
+  const [tab, setTab] = useState<DetailsTab>('plan');
+  const [laterOpen, setLaterOpen] = useState(false);
+  // Steps added since the card opened always show, even far down Later.
+  const openedAt = useRef(Date.now());
   // A hairline under the fixed header once content scrolls beneath it.
   const [scrolled, setScrolled] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(56);
+  const [footerHeight, setFooterHeight] = useState(0);
   // Steps ticked but not yet moved to history. Leaving the card finishes
   // them at once, so a quick close never loses one.
   const pending = useRef(
@@ -193,6 +212,19 @@ export function DetailsContent({
       sections.current[section] = event.nativeEvent.layout;
     };
 
+  // A step just added scrolls into view once its row is laid out.
+  const justAdded = useRef<string | null>(null);
+  const revealAdded = () => {
+    const section = justAdded.current;
+    if (!section) return;
+    justAdded.current = null;
+    editing.current = section;
+    setTimeout(() => {
+      revealRef.current();
+      editing.current = null;
+    }, 60);
+  };
+
   // A new page starts at its top.
   const shownPage = useRef(page);
   if (shownPage.current !== page) {
@@ -200,15 +232,14 @@ export function DetailsContent({
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
 
-  const steps = openSteps(goal);
+  const plan = goalPlan(goal, now);
+  const big = goalBigStep(goal, now);
+  const hasSteps = big !== null;
   const groups = stepGroups(goal);
   const status = milestoneStatus(goal);
-  const hasMilestones = status !== null;
   const milestoneGroups = groups.filter((g) => g.milestone !== null);
   const currentGroup =
     status?.current != null ? milestoneGroups[status.current - 1] : undefined;
-  const stepsList = useRef<ScrollViewInstance>(null);
-  const stepCount = useRef(steps.length);
   const progress = goalProgress(goal);
   const elapsed = timeElapsed(goal, now);
   const chips = planChips(notes, goal.hiddenChips);
@@ -218,12 +249,58 @@ export function DetailsContent({
   const [scrollContent, setScrollContent] = useState<number | null>(null);
   const naturalRef = useRef(onNaturalHeight);
   naturalRef.current = onNaturalHeight;
+  const footerShown = page === 'main' && tab === 'plan';
+  const planHeight = useRef(0);
   useEffect(() => {
     if (scrollContent === null) return;
-    const natural = Math.ceil(scrollContent + headerHeight);
-    naturalRef.current(panel ? Math.max(natural, PANEL_MIN_HEIGHT) : natural);
-  }, [scrollContent, headerHeight, panel]);
+    const natural = Math.ceil(
+      scrollContent + headerHeight + (footerShown ? footerHeight : 0),
+    );
+    if (footerShown) planHeight.current = natural;
+    // History and Notes keep Plan's height, so the tabs stay put under the
+    // finger when switching.
+    const floor = panel
+      ? PANEL_MIN_HEIGHT
+      : page === 'main' && !footerShown
+        ? planHeight.current
+        : 0;
+    naturalRef.current(Math.max(natural, floor));
+  }, [scrollContent, headerHeight, footerHeight, footerShown, page, panel]);
 
+  const saveNotes = () => {
+    if (notes !== (goal.notes ?? '')) {
+      onUpdate({ notes: notes.trim() ? notes : undefined });
+    }
+  };
+  /** Closes the keyboard first: it belongs to a field behind the panel. */
+  const openPanel = (next: NonNullable<Panel>) => {
+    Keyboard.dismiss();
+    setPanel(next);
+  };
+  const switchTab = (next: DetailsTab) => {
+    // Leaving the notes field by a tab may not blur it first on iPhone.
+    if (tab === 'notes') saveNotes();
+    Keyboard.dismiss();
+    setTab(next);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  /** Moves a step to history, with Undo and a chance to say how it went. */
+  const complete = (step: Step) => {
+    const entryId = newGoalId();
+    apply((latest) => edits.finishStep(latest, step, entryId));
+    setJustFinished(entryId);
+    setToast({
+      id: Date.now(),
+      text: 'Finished.',
+      undo: () => {
+        apply((latest) => edits.undoFinish(latest, step, entryId));
+        setJustFinished((id) => (id === entryId ? null : id));
+        // Another step may have become the focus since.
+        if (step.focus) onFocusStep?.(step.id);
+      },
+    });
+  };
   const finish = (step: Step) => {
     const waiting = pending.current.get(step.id);
     if (waiting) {
@@ -236,18 +313,8 @@ export function DetailsContent({
     setFinishing((ids) => [...ids, step.id]);
     const run = () => {
       pending.current.delete(step.id);
-      const entryId = newGoalId();
-      apply((latest) => edits.finishStep(latest, step, entryId));
       setFinishing((ids) => ids.filter((id) => id !== step.id));
-      setJustFinished(entryId);
-      setToast({
-        id: Date.now(),
-        text: 'Finished.',
-        undo: () => {
-          apply((latest) => edits.undoFinish(latest, step, entryId));
-          setJustFinished((id) => (id === entryId ? null : id));
-        },
-      });
+      complete(step);
     };
     pending.current.set(step.id, { timer: setTimeout(run, FINISH_MS), run });
   };
@@ -274,6 +341,21 @@ export function DetailsContent({
       tintFill={tint.fill}
       now={now}
       onClose={() => setPanel(null)}
+      onDue={(due) => {
+        if (panelTarget.kind !== 'step') return;
+        const { id } = panelTarget.step;
+        apply((latest) => edits.setDue(latest, id, due));
+      }}
+      onFocus={
+        onFocusStep &&
+        panelTarget.kind === 'step' &&
+        !(big?.chosen && big.step.id === panelTarget.step.id)
+          ? () => {
+              setPanel(null);
+              onFocusStep(panelTarget.step.id);
+            }
+          : undefined
+      }
       onResources={(resources) =>
         apply((latest) =>
           edits.setResources(
@@ -319,42 +401,78 @@ export function DetailsContent({
     />
   ) : null;
 
-  const stepRow = (step: Step) => (
-    <StepRow
-      key={step.id}
-      step={step}
-      theme={theme}
-      tintText={tint.text}
-      done={finishing.includes(step.id)}
-      editing={editingId === step.id}
-      onFinish={() => finish(step)}
-      onMenu={() => setPanel({ kind: 'step', id: step.id })}
-      onFocus={focusing('steps')}
-      onSave={(text) => {
-        setEditingId(null);
-        if (text && text !== step.text) {
-          apply((latest) => edits.editStep(latest, step.id, text));
+  const stepRow = (step: Step, bucket?: Bucket) => {
+    const label = dueLabel(step, now);
+    return (
+      <StepRow
+        key={step.id}
+        step={step}
+        theme={theme}
+        tintText={tint.text}
+        tintFill={tint.fill}
+        done={finishing.includes(step.id)}
+        editing={editingId === step.id}
+        // The plan is grouped by day, so rows name their milestone there.
+        milestone={
+          bucket
+            ? goal.milestones?.find((m) => m.id === step.milestoneId)?.title
+            : undefined
         }
-      }}
-    />
-  );
+        due={bucket === 'today' && label === 'Today' ? null : label}
+        missed={label?.startsWith('From ') ?? false}
+        onFocusStep={
+          bucket === 'today' && onFocusStep
+            ? () => onFocusStep(step.id)
+            : undefined
+        }
+        onFinish={() => finish(step)}
+        onMenu={() => openPanel({ kind: 'step', id: step.id })}
+        onFocus={focusing(bucket ?? 'steps')}
+        onSave={(raw) => {
+          setEditingId(null);
+          if (!raw || raw === step.text) return;
+          // A day typed at the end is picked up, unless it was already part
+          // of the step's words.
+          const typed = parseStep(raw, now);
+          const { due } = typed;
+          if (due && typed.phrase !== parseStep(step.text, now).phrase) {
+            apply((latest) => edits.editStep(latest, step.id, typed.text));
+            apply((latest) => edits.setDue(latest, step.id, due));
+          } else {
+            apply((latest) => edits.editStep(latest, step.id, raw));
+          }
+        }}
+      />
+    );
+  };
   const addStep = (milestoneId: string | null = null, compact = false) => (
     <AddStep
       key={milestoneId ?? 'loose'}
       theme={theme}
       tintText={tint.text}
+      tintFill={tint.fill}
+      now={now}
       compact={compact}
       placeholder={
         compact
           ? 'Add a step'
-          : hasMilestones
-            ? 'Add a step outside the milestones'
+          : hasSteps
+            ? 'Add a step, like: call mentor fri'
             : "What's one small thing to do next?"
       }
-      onFocus={focusing('steps')}
-      onAdd={(text) =>
-        apply((latest) => edits.addStep(latest, text, milestoneId))
-      }
+      onFocus={focusing('add')}
+      onAdd={(text, due) => {
+        apply((latest) => edits.addStep(latest, text, milestoneId, due));
+        const after = goalRef.current;
+        const added = after.steps?.at(-1);
+        const now = new Date();
+        justAdded.current =
+          goalBigStep(after, now)?.step.id === added?.id
+            ? 'big'
+            : (BUCKETS.find(({ key }) =>
+                goalPlan(after, now)[key].some((s) => s.id === added?.id),
+              )?.key ?? null);
+      }}
     />
   );
   const stepGroupsView = (list: StepGroup[], withAdd: boolean) =>
@@ -369,7 +487,7 @@ export function DetailsContent({
             tintText={tint.text}
           />
         ) : null}
-        {group.steps.map(stepRow)}
+        {group.steps.map((step) => stepRow(step))}
         {withAdd && group.milestone ? addStep(group.milestone.id, true) : null}
       </View>
     ));
@@ -412,6 +530,179 @@ export function DetailsContent({
     </GestureDetector>
   );
 
+  const groupsShown = BUCKETS.map(({ key, title }) => {
+    const all = plan[key].filter((step) => step.id !== big?.step.id);
+    const rows =
+      key === 'later' && !laterOpen
+        ? all.filter(
+            (step, index) =>
+              index < LATER_SHOWN ||
+              Date.parse(step.createdAt) >= openedAt.current,
+          )
+        : all;
+    return { key, title, rows, hidden: all.length - rows.length };
+  }).filter((group) => group.rows.length > 0);
+  const editPlan = {
+    theme,
+    testID: 'steps-see-all',
+    actionLabel: 'Edit plan',
+    icon: null,
+    onAction: () => onPage('steps'),
+  };
+
+  const planTab = (
+    <>
+      {big ? (
+        <View onLayout={track('big')}>
+          {editingId === big.step.id ? (
+            <View style={[styles.bigEdit, { backgroundColor: tint.fill }]}>
+              {stepRow(big.step)}
+            </View>
+          ) : (
+            <BigStepCard
+              goal={goal}
+              step={big.step}
+              chosen={big.chosen}
+              now={now}
+              onFinish={() => complete(big.step)}
+              onOpen={() => openPanel({ kind: 'step', id: big.step.id })}
+              onClearFocus={onFocusStep ? () => onFocusStep(null) : undefined}
+            />
+          )}
+        </View>
+      ) : null}
+      {finishedEntry ? (
+        <View onLayout={track('how')}>
+          <HowDidItGo
+            key={finishedEntry.id}
+            entry={finishedEntry}
+            theme={theme}
+            onFocus={focusing('how')}
+            onDone={(note) => {
+              setJustFinished(null);
+              if (note) {
+                apply((latest) =>
+                  edits.editEntry(latest, finishedEntry.id, { note }),
+                );
+              }
+            }}
+          />
+        </View>
+      ) : null}
+      {groupsShown.length === 0 ? (
+        <SectionHeader
+          title={big ? 'Nothing else planned' : 'No steps yet'}
+          {...editPlan}
+        />
+      ) : null}
+      {groupsShown.map(({ key, title, rows, hidden }, index) => (
+        <View key={key} testID={`plan-${key}`} onLayout={track(key)}>
+          <SectionHeader
+            title={title}
+            theme={theme}
+            {...(index === 0 ? editPlan : null)}
+          />
+          {rows.map((step) => stepRow(step, key))}
+          {hidden > 0 ? (
+            <Pressable
+              testID="later-more"
+              accessibilityRole="button"
+              onPress={() => setLaterOpen(true)}
+              style={({ pressed, hovered }) => [
+                styles.more,
+                (pressed || hovered) && styles.entryActive,
+              ]}
+            >
+              <Text style={[styles.moreText, { color: theme.textSecondary }]}>
+                {hidden} more
+              </Text>
+              <Feather
+                name="chevron-down"
+                size={14}
+                color={theme.textSecondary}
+              />
+            </Pressable>
+          ) : null}
+        </View>
+      ))}
+      <View style={styles.refine}>
+        <Ionicons name="sparkles-outline" size={15} color={theme.textMuted} />
+        <Text style={[styles.refineText, { color: theme.textMuted }]}>
+          Refine with AI
+        </Text>
+      </View>
+    </>
+  );
+
+  const finishedCount = goal.history?.length ?? 0;
+  const historyTab = (
+    <View style={styles.section}>
+      <SectionHeader
+        title={
+          finishedCount === 0
+            ? 'Nothing finished yet'
+            : `${finishedCount} finished`
+        }
+        theme={theme}
+        testID="history-see-all"
+        icon={null}
+        onAction={() => onPage('history')}
+      />
+      <HistoryStrip
+        goal={goal}
+        now={now}
+        theme={theme}
+        tintText={tint.text}
+        onMenu={(entry) => openPanel({ kind: 'entry', id: entry.id })}
+      />
+    </View>
+  );
+
+  const notesTab = (
+    <View style={styles.notesTab} onLayout={track('notes')}>
+      {why ? (
+        <View
+          testID="why-reminder"
+          style={[styles.whyReminder, { borderColor: tint.text }]}
+        >
+          <Text style={[styles.whyLabel, { color: theme.textMuted }]}>
+            Your why
+          </Text>
+          <Text style={[styles.whyText, { color: theme.textSecondary }]}>
+            {why}
+          </Text>
+        </View>
+      ) : null}
+      <PlanChips
+        chips={chips}
+        theme={theme}
+        tintText={tint.text}
+        tintFill={tint.fill}
+        onHide={(key) =>
+          apply((latest) => ({
+            hiddenChips: [...(latest.hiddenChips ?? []), key],
+          }))
+        }
+      />
+      <View style={[styles.notesBox, { backgroundColor: theme.surfaceMuted }]}>
+        <DetailInput
+          testID="details-notes"
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          submitBehavior="newline"
+          returnKeyType="default"
+          placeholder={notesPlaceholder(goal, now)}
+          placeholderTextColor={theme.textMuted}
+          accessibilityLabel="Notes"
+          onFocus={focusing('notes')}
+          onBlur={saveNotes}
+          style={[styles.notes, { color: theme.textPrimary }]}
+        />
+      </View>
+    </View>
+  );
+
   const main = (
     <>
       <View style={styles.headerMeta} onLayout={track('deadline')}>
@@ -427,8 +718,10 @@ export function DetailsContent({
               style={[
                 styles.track,
                 {
-                  // Neutral until there are steps to make progress on.
-                  backgroundColor: progress === null ? theme.border : tint.fill,
+                  // Neutral until there are steps to make progress on, and
+                  // in the dark, where the tint would read as a full bar.
+                  backgroundColor:
+                    progress === null || theme.dark ? theme.border : tint.fill,
                 },
               ]}
             >
@@ -504,138 +797,11 @@ export function DetailsContent({
             }}
           />
         ) : null}
-        <PlanChips
-          chips={chips}
-          theme={theme}
-          tintText={tint.text}
-          tintFill={tint.fill}
-          onHide={(key) =>
-            apply((latest) => ({
-              hiddenChips: [...(latest.hiddenChips ?? []), key],
-            }))
-          }
-        />
       </View>
 
-      <View style={styles.section} onLayout={track('steps')}>
-        <SectionHeader
-          title="Steps"
-          theme={theme}
-          testID="steps-see-all"
-          onAction={() => onPage('steps')}
-        />
-        {addStep()}
-        {groups.length > 0 ? (
-          <ScrollView
-            ref={stepsList}
-            testID="steps-list"
-            // A long list scrolls in place, with part of a row peeking out
-            // so it reads as scrollable.
-            style={[
-              { maxHeight: STEPS_MAX_HEIGHT },
-              stepsOverflow && {
-                borderBottomWidth: StyleSheet.hairlineWidth,
-                borderColor: theme.border,
-              },
-            ]}
-            onContentSizeChange={(_, height) => {
-              // A step just added lands at the end of the loose steps.
-              if (steps.length > stepCount.current) {
-                if (hasMilestones) {
-                  stepsList.current?.scrollTo({ y: 0, animated: true });
-                } else {
-                  stepsList.current?.scrollToEnd({ animated: true });
-                }
-              }
-              stepCount.current = steps.length;
-              setStepsOverflow(height > STEPS_MAX_HEIGHT);
-            }}
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={stepsOverflow}
-          >
-            {stepGroupsView(groups, false)}
-          </ScrollView>
-        ) : null}
-        {finishedEntry ? (
-          <HowDidItGo
-            key={finishedEntry.id}
-            entry={finishedEntry}
-            theme={theme}
-            onFocus={focusing('steps')}
-            onDone={(note) => {
-              setJustFinished(null);
-              if (note) {
-                apply((latest) =>
-                  edits.editEntry(latest, finishedEntry.id, { note }),
-                );
-              }
-            }}
-          />
-        ) : null}
-      </View>
+      <Tabs theme={theme} tab={tab} onTab={switchTab} />
 
-      <View style={styles.section}>
-        <SectionHeader
-          title="History"
-          theme={theme}
-          testID="history-see-all"
-          onAction={() => onPage('history')}
-        />
-        <HistoryStrip
-          goal={goal}
-          now={now}
-          theme={theme}
-          tintText={tint.text}
-          onMenu={(entry) => setPanel({ kind: 'entry', id: entry.id })}
-        />
-      </View>
-
-      <View style={styles.section} onLayout={track('notes')}>
-        <SectionHeader title="Notes" theme={theme} />
-        {why ? (
-          <View
-            testID="why-reminder"
-            style={[styles.whyReminder, { borderColor: tint.text }]}
-          >
-            <Text style={[styles.whyLabel, { color: theme.textMuted }]}>
-              Your why
-            </Text>
-            <Text style={[styles.whyText, { color: theme.textSecondary }]}>
-              {why}
-            </Text>
-          </View>
-        ) : null}
-        <View
-          style={[styles.notesBox, { backgroundColor: theme.surfaceMuted }]}
-        >
-          <DetailInput
-            testID="details-notes"
-            value={notes}
-            onChangeText={setNotes}
-            multiline
-            submitBehavior="newline"
-            returnKeyType="default"
-            placeholder={notesPlaceholder(goal, now)}
-            placeholderTextColor={theme.textMuted}
-            accessibilityLabel="Notes"
-            onFocus={focusing('notes')}
-            onBlur={() => {
-              if (notes !== (goal.notes ?? '')) {
-                onUpdate({ notes: notes.trim() ? notes : undefined });
-              }
-            }}
-            style={[styles.notes, { color: theme.textPrimary }]}
-          />
-        </View>
-      </View>
-
-      <View style={styles.refine}>
-        <Ionicons name="sparkles-outline" size={15} color={theme.textMuted} />
-        <Text style={[styles.refineText, { color: theme.textMuted }]}>
-          Refine with AI
-        </Text>
-      </View>
+      {tab === 'plan' ? planTab : tab === 'history' ? historyTab : notesTab}
     </>
   );
 
@@ -678,7 +844,7 @@ export function DetailsContent({
       theme={theme}
       tintText={tint.text}
       editingId={editingId}
-      onMenu={(entry) => setPanel({ kind: 'entry', id: entry.id })}
+      onMenu={(entry) => openPanel({ kind: 'entry', id: entry.id })}
       onAdd={(day, text, note) =>
         apply((latest) => edits.addEntry(latest, text, note, day))
       }
@@ -698,7 +864,7 @@ export function DetailsContent({
       mainHeader
     ) : page === 'steps' ? (
       <PageHeader
-        title="Steps"
+        title="Plan"
         theme={theme}
         onBack={back}
         right={
@@ -716,7 +882,7 @@ export function DetailsContent({
                 stepsEdit && styles.textButtonStrong,
               ]}
             >
-              {stepsEdit ? 'Done' : 'Edit'}
+              {stepsEdit ? 'Done' : 'Arrange'}
             </Text>
           </Pressable>
         }
@@ -754,6 +920,7 @@ export function DetailsContent({
         onContentSizeChange={(_, height) => {
           setContentHeight(height);
           setScrollContent(height);
+          revealAdded();
         }}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -767,6 +934,21 @@ export function DetailsContent({
           {page === 'main' ? main : page === 'steps' ? stepsPage : historyPage}
         </Animated.View>
       </ScrollView>
+      {footerShown ? (
+        // Pinned, so adding a step is always one tap away.
+        <View
+          onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+          style={[
+            styles.footer,
+            {
+              borderColor:
+                contentHeight > viewport + 1 ? theme.border : 'transparent',
+            },
+          ]}
+        >
+          {addStep()}
+        </View>
+      ) : null}
       {panelView}
       <Toast
         toast={toast}
@@ -775,7 +957,7 @@ export function DetailsContent({
         // being typed in sits.
         style={
           keyboardTop === null
-            ? null
+            ? footerShown && { bottom: footerHeight + 6 }
             : { top: headerHeight + 8, bottom: 'auto' }
         }
         onDone={() => setToast(null)}
@@ -813,8 +995,13 @@ function StepRow({
   step,
   theme,
   tintText,
+  tintFill,
   done,
   editing,
+  milestone,
+  due,
+  missed,
+  onFocusStep,
   onFinish,
   onMenu,
   onFocus,
@@ -823,8 +1010,15 @@ function StepRow({
   step: Step;
   theme: Theme;
   tintText: string;
+  tintFill: string;
   done: boolean;
   editing: boolean;
+  /** A small label under the text. */
+  milestone?: string;
+  /** The day, as a pill on the right. */
+  due: string | null;
+  missed: boolean;
+  onFocusStep?(): void;
   onFinish(): void;
   onMenu(): void;
   onFocus(): void;
@@ -871,8 +1065,9 @@ function StepRow({
       ) : (
         <Pressable
           style={styles.stepTextWrap}
-          accessibilityHint="Hold for resources and options"
-          {...menuTriggerProps(onMenu, undefined, PANEL_PRESS_MS)}
+          accessibilityRole="button"
+          accessibilityHint="Opens its day, resources and options"
+          {...menuTriggerProps(onMenu, onMenu, PANEL_PRESS_MS)}
         >
           <Text
             style={[
@@ -883,6 +1078,15 @@ function StepRow({
           >
             {step.text}
           </Text>
+          {milestone ? (
+            <Text
+              testID="step-milestone"
+              numberOfLines={1}
+              style={[styles.stepMilestone, { color: theme.textMuted }]}
+            >
+              {milestone}
+            </Text>
+          ) : null}
         </Pressable>
       )}
       <ResourceBadge
@@ -890,6 +1094,39 @@ function StepRow({
         theme={theme}
         onPress={onMenu}
       />
+      {due ? (
+        <View
+          testID="step-due"
+          style={[
+            styles.due,
+            { backgroundColor: missed ? theme.surfaceMuted : tintFill },
+          ]}
+        >
+          <Text
+            style={[
+              styles.dueText,
+              { color: missed ? theme.textSecondary : tintText },
+            ]}
+          >
+            {due}
+          </Text>
+        </View>
+      ) : null}
+      {onFocusStep ? (
+        <Pressable
+          testID="step-focus"
+          accessibilityRole="button"
+          accessibilityLabel="Make this the focus"
+          onPress={onFocusStep}
+          hitSlop={8}
+          style={({ pressed, hovered }) => [
+            styles.focusButton,
+            (pressed || hovered) && { backgroundColor: theme.surfaceMuted },
+          ]}
+        >
+          <Feather name="target" size={17} color={theme.textMuted} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -1017,6 +1254,8 @@ function WhyLine({
 function AddStep({
   theme,
   tintText,
+  tintFill,
+  now,
   compact = false,
   placeholder,
   onFocus,
@@ -1024,12 +1263,22 @@ function AddStep({
 }: {
   theme: Theme;
   tintText: string;
+  tintFill: string;
+  now: Date;
+  /** A plain row under a milestone, instead of a filled field. */
   compact?: boolean;
   placeholder: string;
   onFocus(): void;
-  onAdd(text: string): void;
+  onAdd(text: string, due: string | null): void;
 }) {
   const [draft, setDraft] = useState('');
+  // The text whose day was turned down; typing more looks for a day again.
+  const [plain, setPlain] = useState<string | null>(null);
+  const read = (text: string) =>
+    text.trim() === plain
+      ? { text: text.trim(), due: null }
+      : parseStep(text, now);
+  const { due } = read(draft);
   const input = useRef<TextInputInstance>(null);
   // Typing fast right after Return can beat the field's clear: the native
   // field still holds the text already sent, and later events (the next
@@ -1049,15 +1298,27 @@ function AddStep({
     return raw;
   };
   const submit = (raw: string) => {
-    const text = fresh(raw).trim();
-    if (text) onAdd(text);
+    const step = read(fresh(raw));
+    if (step.text) onAdd(step.text, step.due);
+    setPlain(null);
     stale.current = raw ? { text: raw, at: Date.now() } : null;
     setDraft('');
     input.current?.clear();
   };
   return (
-    <View style={[styles.stepRow, compact && styles.addCompact]}>
-      <Circle done={false} tintText={tintText} dashed />
+    <View
+      style={[
+        styles.stepRow,
+        compact
+          ? styles.addCompact
+          : [styles.addBox, { backgroundColor: theme.surfaceMuted }],
+      ]}
+    >
+      {compact ? (
+        <Circle done={false} tintText={tintText} dashed />
+      ) : (
+        <Feather name="plus" size={18} color={theme.textSecondary} />
+      )}
       <DetailInput
         ref={input}
         testID={compact ? 'step-add-milestone-input' : 'step-add-input'}
@@ -1081,6 +1342,27 @@ function AddStep({
           { color: theme.textPrimary },
         ]}
       />
+      {due ? (
+        <Pressable
+          testID="step-add-due"
+          accessibilityRole="button"
+          accessibilityLabel={`Planned for ${dayWord(due, now)}, remove`}
+          onPress={() => {
+            setPlain(draft.trim());
+            input.current?.focus();
+          }}
+          hitSlop={8}
+          style={({ pressed }) => [
+            styles.due,
+            { backgroundColor: tintFill, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <Text style={[styles.dueText, { color: tintText }]}>
+            {dayWord(due, now)}
+          </Text>
+          <Feather name="x" size={12} color={tintText} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -1173,7 +1455,7 @@ function EntryLine({
         />
         <View style={styles.entryBody}>
           <Text
-            numberOfLines={tile ? 2 : undefined}
+            numberOfLines={tile ? 4 : undefined}
             style={[
               tile ? styles.entryTextSmall : styles.entryText,
               { color: theme.textPrimary },
@@ -1240,7 +1522,7 @@ function HistoryStrip({
   if (entries.length === 0) {
     return (
       <Text style={[styles.empty, { color: theme.textMuted }]}>
-        Finished steps show up here, newest on the right.
+        Finish a step and it shows up here, newest on the right.
       </Text>
     );
   }
@@ -1333,7 +1615,7 @@ function StepsPage({
       {addStep}
       {nothing ? (
         <Text style={[styles.empty, { color: theme.textMuted }]}>
-          No open steps yet. Tap Edit to group steps into milestones.
+          No open steps yet. Tap Arrange to group steps into milestones.
         </Text>
       ) : (
         <View>{groupsView}</View>
@@ -1780,6 +2062,61 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  addBox: {
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    gap: 10,
+  },
+  bigEdit: {
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  stepMilestone: {
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 1,
+  },
+  due: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 24,
+    paddingHorizontal: 9,
+    borderRadius: 12,
+  },
+  dueText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  focusButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    marginRight: -8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  more: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    paddingLeft: 34,
+    minHeight: 36,
+  },
+  moreText: {
+    fontSize: 14,
+  },
+  notesTab: {
+    gap: 12,
+  },
   circleDashed: {
     opacity: 0.35,
     borderStyle: 'dashed',
@@ -1831,6 +2168,7 @@ const styles = StyleSheet.create({
   },
   tile: {
     width: TILE_WIDTH,
+    minHeight: TILE_HEIGHT,
     borderRadius: 16,
     padding: 12,
   },
@@ -1862,8 +2200,8 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   entryTextSmall: {
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 14,
+    lineHeight: 19,
   },
   entryNote: {
     fontSize: 14,
@@ -1881,7 +2219,7 @@ const styles = StyleSheet.create({
   notes: {
     fontSize: 15,
     lineHeight: 21,
-    minHeight: 84,
+    minHeight: 220,
     paddingVertical: 8,
     textAlignVertical: 'top',
   },

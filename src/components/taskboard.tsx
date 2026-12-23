@@ -9,14 +9,27 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  LinearTransition,
+  useReducedMotion,
+} from 'react-native-reanimated';
 
 import type { Goal, Step } from '@/goals/goals';
-import type { Task } from '@/goals/tasks';
+import {
+  type BoardRow,
+  bucketOf,
+  dueLabel,
+  type TodayBoard,
+} from '@/goals/plan';
 import { useTheme } from '@/theme/tokens';
+
+import { BigStepCard } from './big-step';
 
 /** How long a ticked circle shows its check before the step moves on. */
 const FINISH_MS = 420;
+/** Rows gliding to their new places. */
+const MOVE_MS = 240;
 const CIRCLE = 26;
 const DOT = 8;
 
@@ -27,26 +40,56 @@ export interface RowOrigin {
 }
 
 /**
- * Today's tasks: the top open step of each goal, in priority order. Tick the
- * circle to finish a step; tap a row to open its goal.
+ * Today: one step shown big, the rest planned for today, then a next step
+ * from each other goal for when there is time. Tick a circle to finish a
+ * step, tap the target to make it the big one, tap a row to open its goal.
  */
 export function Taskboard({
-  tasks,
+  board,
+  now,
   onFinish,
+  onFocus,
   onOpen,
   style,
   insetTop = 0,
   insetBottom = 0,
 }: {
-  tasks: readonly Task[];
+  board: TodayBoard;
+  now: Date;
   onFinish(goal: Goal, step: Step): void;
+  /** Makes a step the focus; null clears it. */
+  onFocus(stepId: string | null): void;
   onOpen(goalId: string, origin: RowOrigin | null): void;
   style?: ViewStyle;
   insetTop?: number;
   insetBottom?: number;
 }) {
   const theme = useTheme();
-  const open = tasks.filter((task) => task.step !== null).length;
+  const reducedMotion = useReducedMotion();
+  const { big, today, ifTime } = board;
+  const bigToday = big !== null && bucketOf(big.step, now) === 'today';
+  const count = today.length + (bigToday ? 1 : 0);
+  const empty = big === null && today.length === 0 && ifTime.length === 0;
+  const move = reducedMotion ? undefined : LinearTransition.duration(MOVE_MS);
+
+  const row = ({ goal, step }: BoardRow, quiet = false) => (
+    <Animated.View key={step?.id ?? `add-${goal.id}`} layout={move}>
+      {step ? (
+        <StepRow
+          goal={goal}
+          step={step}
+          now={now}
+          quiet={quiet}
+          onFinish={onFinish}
+          onFocus={onFocus}
+          onOpen={onOpen}
+        />
+      ) : (
+        <AddRow goal={goal} onOpen={onOpen} />
+      )}
+    </Animated.View>
+  );
+
   return (
     <View testID="taskboard" style={[styles.root, style]}>
       <View style={[styles.header, { paddingTop: insetTop }]}>
@@ -56,13 +99,16 @@ export function Taskboard({
         >
           Today
         </Text>
-        {tasks.length > 0 ? (
-          <Text style={[styles.count, { color: theme.textMuted }]}>
-            {open === 1 ? '1 step' : `${open} steps`}
+        {empty ? null : (
+          <Text
+            testID="today-count"
+            style={[styles.count, { color: theme.textMuted }]}
+          >
+            {count === 0 ? 'Nothing planned' : `${count} for today`}
           </Text>
-        ) : null}
+        )}
       </View>
-      {tasks.length === 0 ? (
+      {empty ? (
         <Text style={[styles.empty, { color: theme.textSecondary }]}>
           Add a goal and its next step shows up here.
         </Text>
@@ -74,81 +120,112 @@ export function Taskboard({
             { paddingBottom: insetBottom + 12 },
           ]}
         >
-          {tasks.map((task) => (
-            <TaskRow
-              key={task.goal.id}
-              task={task}
-              onFinish={onFinish}
-              onOpen={onOpen}
-            />
-          ))}
+          {big ? (
+            <Animated.View
+              key={`big-${big.step.id}`}
+              entering={reducedMotion ? undefined : FadeIn.duration(MOVE_MS)}
+              style={styles.big}
+            >
+              <BigStepCard
+                testID="today-big"
+                goal={big.goal}
+                step={big.step}
+                chosen={big.chosen}
+                now={now}
+                showGoal
+                onFinish={() => onFinish(big.goal, big.step)}
+                onOpen={(event) =>
+                  onOpen(big.goal.id, event ? touchOrigin(event) : null)
+                }
+                onClearFocus={() => onFocus(null)}
+              />
+            </Animated.View>
+          ) : null}
+          {today.map((item) => row(item))}
+          {big && ifTime.length > 0 ? (
+            <Animated.View layout={move}>
+              <Text
+                accessibilityRole="header"
+                style={[styles.section, { color: theme.textSecondary }]}
+              >
+                If you have time
+              </Text>
+            </Animated.View>
+          ) : null}
+          {ifTime.map((item) => row(item, true))}
         </ScrollView>
       )}
     </View>
   );
 }
 
-function TaskRow({
-  task,
+/** Where a row was touched, for the card to grow from. */
+function touchOrigin(event: GestureResponderEvent): RowOrigin | null {
+  const { pageX, pageY } = event.nativeEvent ?? {};
+  return typeof pageX === 'number' && typeof pageY === 'number'
+    ? { x: pageX, y: pageY }
+    : null;
+}
+
+function StepRow({
+  goal,
+  step,
+  now,
+  quiet,
   onFinish,
+  onFocus,
   onOpen,
 }: {
-  task: Task;
+  goal: Goal;
+  step: Step;
+  now: Date;
+  /** Not planned for today, so it steps back. */
+  quiet: boolean;
   onFinish(goal: Goal, step: Step): void;
+  onFocus(stepId: string): void;
   onOpen(goalId: string, origin: RowOrigin | null): void;
 }) {
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
-  const tint = theme.tints[task.goal.tint];
-  const { goal, step } = task;
-  const [ticked, setTicked] = useState<string | null>(null);
+  const tint = theme.tints[goal.tint];
+  const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const done = step !== null && ticked === step.id;
+  const label = dueLabel(step, now);
+  const day = label === 'Today' ? null : label;
 
   const finish = () => {
-    if (!step || ticked) return;
+    if (done) return;
     if (reducedMotion) {
       onFinish(goal, step);
       return;
     }
-    setTicked(step.id);
+    setDone(true);
     timer.current = setTimeout(() => {
-      setTicked(null);
+      setDone(false);
       onFinish(goal, step);
     }, FINISH_MS);
   };
 
-  // The card grows from where the row was touched.
-  const open = (event: GestureResponderEvent) => {
-    const { pageX, pageY } = event.nativeEvent ?? {};
-    onOpen(
-      goal.id,
-      typeof pageX === 'number' && typeof pageY === 'number'
-        ? { x: pageX, y: pageY }
-        : null,
-    );
-  };
-
   return (
-    <Pressable
-      testID={`task-${goal.id}`}
-      accessibilityRole="button"
-      accessibilityLabel={
-        step ? `${step.text}, ${goal.text}` : `Add a first step, ${goal.text}`
-      }
-      onPress={open}
-      style={({ pressed, hovered }) => [
-        styles.row,
-        {
-          backgroundColor:
-            pressed || hovered ? theme.surfaceMuted : 'transparent',
-        },
-      ]}
-    >
-      {step ? (
+    <View style={styles.rowWrap}>
+      <Pressable
+        testID={`task-${step.id}`}
+        accessibilityRole="button"
+        accessibilityLabel={[step.text, goal.text, day]
+          .filter(Boolean)
+          .join(', ')}
+        onPress={(event) => onOpen(goal.id, touchOrigin(event))}
+        style={({ pressed, hovered }) => [
+          styles.row,
+          {
+            backgroundColor:
+              pressed || hovered ? theme.surfaceMuted : 'transparent',
+          },
+        ]}
+      >
         <Pressable
-          testID={`task-finish-${goal.id}`}
+          testID={`task-finish-${step.id}`}
           accessibilityRole="checkbox"
           accessibilityLabel={`Finish ${step.text}`}
           accessibilityState={{ checked: done }}
@@ -157,7 +234,11 @@ function TaskRow({
           style={[
             styles.circle,
             {
-              borderColor: done ? tint.text : theme.textMuted,
+              borderColor: done
+                ? tint.text
+                : quiet
+                  ? theme.border
+                  : theme.textMuted,
               backgroundColor: done ? tint.text : 'transparent',
             },
           ]}
@@ -166,42 +247,102 @@ function TaskRow({
             <Feather name="check" size={15} color={theme.surface} />
           ) : null}
         </Pressable>
-      ) : (
-        <View
-          style={[
-            styles.circle,
-            styles.addCircle,
-            { borderColor: theme.border },
-          ]}
-        >
-          <Feather name="plus" size={14} color={theme.textMuted} />
+        <View style={styles.text}>
+          <Text
+            numberOfLines={2}
+            style={[
+              styles.step,
+              quiet && styles.stepQuiet,
+              {
+                color: quiet ? theme.textSecondary : theme.textPrimary,
+                textDecorationLine: done ? 'line-through' : 'none',
+                opacity: done ? 0.6 : 1,
+              },
+            ]}
+          >
+            {step.text}
+          </Text>
+          <GoalLine goal={goal} day={day} />
         </View>
-      )}
+      </Pressable>
+      <Pressable
+        testID={`task-focus-${step.id}`}
+        accessibilityRole="button"
+        accessibilityLabel={`Make this the focus: ${step.text}`}
+        onPress={() => onFocus(step.id)}
+        style={({ pressed, hovered }) => [
+          styles.focus,
+          (pressed || hovered) && { backgroundColor: theme.surfaceMuted },
+        ]}
+      >
+        {({ hovered }) => (
+          <Feather
+            name="target"
+            size={17}
+            color={hovered ? theme.textPrimary : theme.textMuted}
+          />
+        )}
+      </Pressable>
+    </View>
+  );
+}
+
+function AddRow({
+  goal,
+  onOpen,
+}: {
+  goal: Goal;
+  onOpen(goalId: string, origin: RowOrigin | null): void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      testID={`task-add-${goal.id}`}
+      accessibilityRole="button"
+      accessibilityLabel={`Add a first step, ${goal.text}`}
+      onPress={(event) => onOpen(goal.id, touchOrigin(event))}
+      style={({ pressed, hovered }) => [
+        styles.row,
+        {
+          backgroundColor:
+            pressed || hovered ? theme.surfaceMuted : 'transparent',
+        },
+      ]}
+    >
+      <View
+        style={[styles.circle, styles.addCircle, { borderColor: theme.border }]}
+      >
+        <Feather name="plus" size={14} color={theme.textMuted} />
+      </View>
       <View style={styles.text}>
         <Text
-          numberOfLines={2}
-          style={[
-            styles.step,
-            {
-              color: step ? theme.textPrimary : theme.textMuted,
-              textDecorationLine: done ? 'line-through' : 'none',
-              opacity: done ? 0.6 : 1,
-            },
-          ]}
+          style={[styles.step, styles.stepQuiet, { color: theme.textMuted }]}
         >
-          {step ? step.text : 'Add a first step'}
+          Add a first step
         </Text>
-        <View style={styles.goalLine}>
-          <View style={[styles.dot, { backgroundColor: tint.text }]} />
-          <Text
-            numberOfLines={1}
-            style={[styles.goal, { color: theme.textSecondary }]}
-          >
-            {goal.text}
-          </Text>
-        </View>
+        <GoalLine goal={goal} day={null} />
       </View>
     </Pressable>
+  );
+}
+
+function GoalLine({ goal, day }: { goal: Goal; day: string | null }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.goalLine}>
+      <View
+        style={[styles.dot, { backgroundColor: theme.tints[goal.tint].text }]}
+      />
+      <Text
+        numberOfLines={1}
+        style={[styles.goal, { color: theme.textSecondary }]}
+      >
+        {goal.text}
+      </Text>
+      {day ? (
+        <Text style={[styles.day, { color: theme.textMuted }]}>{day}</Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -238,7 +379,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingTop: 4,
   },
+  big: {
+    marginHorizontal: 12,
+    marginBottom: 8,
+  },
+  section: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    paddingHorizontal: 12,
+    paddingTop: 20,
+    paddingBottom: 4,
+  },
+  rowWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  focus: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   row: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
@@ -267,6 +432,11 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontWeight: '500',
   },
+  stepQuiet: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '400',
+  },
   goalLine: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -279,6 +449,11 @@ const styles = StyleSheet.create({
   },
   goal: {
     flexShrink: 1,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  day: {
+    flexShrink: 0,
     fontSize: 13,
     lineHeight: 18,
   },

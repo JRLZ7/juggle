@@ -70,6 +70,7 @@ export function GoalDetailsCard({
   now,
   openDeadline = false,
   onUpdate,
+  onFocusStep,
   onClosed,
 }: {
   goal: Goal;
@@ -79,6 +80,8 @@ export function GoalDetailsCard({
   /** Opens with the deadline editor showing. */
   openDeadline?: boolean;
   onUpdate(id: string, patch: GoalDetails): void;
+  /** Makes a step the one focus across all goals; null clears it. */
+  onFocusStep?(stepId: string | null): void;
   onClosed(): void;
 }) {
   const theme = useTheme();
@@ -300,6 +303,7 @@ export function GoalDetailsCard({
             escapeRef={escapeRef}
             onNaturalHeight={onNaturalHeight}
             onUpdate={(patch) => onUpdate(goal.id, patch)}
+            onFocusStep={onFocusStep}
             onClose={close}
           />
         </Animated.View>

@@ -15,8 +15,9 @@ const MISSED_AGO_MS = 2 * 60_000;
 
 /** A link, or a name alone for a placeholder. */
 type SampleResource = { title?: string; url?: string };
-/** Text, or text with its resources. */
-type SampleStep = string | [text: string, ...resources: SampleResource[]];
+/** Text, or text with the day to do it (days from now) and its resources. */
+type SampleStep =
+  string | { text: string; day?: number; links?: SampleResource[] };
 
 interface SampleDone {
   text: string;
@@ -54,25 +55,34 @@ const SAMPLES: readonly Sample[] = [
       {
         title: 'Learn the math',
         steps: [
-          [
-            'Read the deep learning paper',
-            { url: 'https://arxiv.org/abs/1708.07907' },
-            { title: 'Reading notes' },
-          ],
-          'Work one example by hand',
+          {
+            text: 'Read the deep learning paper',
+            day: 0,
+            links: [
+              { url: 'https://arxiv.org/abs/1708.07907' },
+              { title: 'Reading notes' },
+            ],
+          },
+          { text: 'Work one example by hand', day: 2 },
         ],
       },
       {
         title: 'Run a baseline',
         steps: [
-          'Download the CICY dataset',
+          { text: 'Download the CICY dataset', day: 4 },
           'Train a small network',
-          ['Call mentor about results', { title: 'Meeting notes' }],
+          {
+            text: 'Call mentor about results',
+            day: 12,
+            links: [{ title: 'Meeting notes' }],
+          },
         ],
       },
       {
         title: 'Write it up',
-        steps: [['Draft the introduction', { title: 'Draft doc' }]],
+        steps: [
+          { text: 'Draft the introduction', links: [{ title: 'Draft doc' }] },
+        ],
       },
     ],
     done: [
@@ -99,9 +109,9 @@ const SAMPLES: readonly Sample[] = [
     due: 2,
     why: 'It is the one part that sounds like me.',
     steps: [
-      ['Rewrite the opening', { title: 'Draft doc' }],
-      'Cut it to 650 words',
-      'Ask Maya to read it',
+      { text: 'Rewrite the opening', day: 0, links: [{ title: 'Draft doc' }] },
+      { text: 'Cut it to 650 words', day: 0 },
+      { text: 'Ask Maya to read it', day: 1 },
     ],
     done: [
       { text: 'List ten story ideas', daysAgo: 12 },
@@ -119,7 +129,8 @@ const SAMPLES: readonly Sample[] = [
     age: 30,
     due: -3,
     why: 'I promised my team we would finish.',
-    steps: ['Print the graphs', 'Write the conclusion'],
+    // The first one was missed.
+    steps: [{ text: 'Print the graphs', day: -2 }, 'Write the conclusion'],
     done: [{ text: 'Collect all the data', daysAgo: 8 }],
   },
   {
@@ -128,8 +139,12 @@ const SAMPLES: readonly Sample[] = [
     age: 14,
     due: [14, 21],
     steps: [
-      ['Read chapter 1', { url: 'https://docs.nvidia.com/cuda/' }],
-      'Write a vector add',
+      {
+        text: 'Read chapter 1',
+        day: 3,
+        links: [{ url: 'https://docs.nvidia.com/cuda/' }],
+      },
+      { text: 'Write a vector add', day: 8 },
       'Time it against the CPU',
     ],
     done: [{ text: 'Get GPU access', daysAgo: 6 }],
@@ -144,7 +159,10 @@ const SAMPLES: readonly Sample[] = [
     milestones: [
       {
         title: 'Run 5 km',
-        steps: ['Run 4 km easy', 'Run 5 km without stopping'],
+        steps: [
+          { text: 'Run 4 km easy', day: 1 },
+          { text: 'Run 5 km without stopping', day: 5 },
+        ],
       },
       {
         title: 'Run 10 km',
@@ -166,9 +184,13 @@ const SAMPLES: readonly Sample[] = [
     age: 10,
     due: 6,
     steps: [
-      'Redo the momentum problems',
-      ['Make a formula sheet', { title: 'Formula sheet' }],
-      'Take a practice test',
+      { text: 'Redo the momentum problems', day: 0 },
+      {
+        text: 'Make a formula sheet',
+        day: 2,
+        links: [{ title: 'Formula sheet' }],
+      },
+      { text: 'Take a practice test', day: 4 },
     ],
     done: [{ text: 'Review unit 1', daysAgo: 2 }],
   },
@@ -185,7 +207,7 @@ const SAMPLES: readonly Sample[] = [
     age: 12,
     due: 40,
     steps: [
-      ['Update my resume', { title: 'Resume' }],
+      { text: 'Update my resume', links: [{ title: 'Resume' }] },
       'List ten places to apply',
       'Ask for a reference',
     ],
@@ -283,10 +305,17 @@ function buildGoal(sample: Sample, index: number, now: Date): Goal {
   const steps: Step[] = [];
   const addSteps = (list: readonly SampleStep[], milestoneId?: string) => {
     list.forEach((item, order) => {
-      const [text, ...links] = typeof item === 'string' ? [item] : item;
+      const {
+        text,
+        day,
+        links = [],
+      }: Exclude<SampleStep, string> = typeof item === 'string'
+        ? { text: item }
+        : item;
       const stepId = `${id}-s${steps.length}`;
       const step: Step = { id: stepId, text, createdAt, order };
       if (milestoneId) step.milestoneId = milestoneId;
+      if (day !== undefined) step.due = dueDay(now, day);
       if (links.length > 0) {
         step.resources = links.map(
           (link, i): Resource => ({ id: `${stepId}-r${i}`, ...link }),

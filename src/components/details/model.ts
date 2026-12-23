@@ -10,6 +10,7 @@ import {
   openSteps,
   type Step,
 } from '@/goals/goals';
+import { bucketOf, dueLabel } from '@/goals/plan';
 import type { Resource } from '@/goals/resources';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -228,6 +229,13 @@ export function allDays(goal: Goal, now: Date): HistoryDay[] {
 }
 
 /** Patches for the goal's steps and history, built from its latest state. */
+/** The short name of a day: "Today", "Fri", "Jan 9". */
+export function dayWord(due: string, now: Date): string {
+  return (
+    dueLabel({ id: '', text: '', createdAt: '', order: 0, due }, now) ?? ''
+  );
+}
+
 export const edits = {
   addStep(
     goal: Goal,
@@ -253,7 +261,10 @@ export const edits = {
       steps: (goal.steps ?? []).map((s) => {
         if (s.id !== id) return s;
         const { due: _due, ...rest } = s;
-        return due ? { ...rest, due } : rest;
+        const next: Step = due ? { ...rest, due } : rest;
+        // Only a step for today can be the focus.
+        if (bucketOf(next, new Date()) !== 'today') delete next.focus;
+        return next;
       }),
     };
   },

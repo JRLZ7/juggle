@@ -473,24 +473,28 @@ describe('HomeScreen', () => {
   });
 
   describe('taskboard', () => {
+    const today = () => {
+      const day = new Date();
+      day.setHours(23, 59, 59, 999);
+      return day.toISOString();
+    };
+    const step = (id: string, text: string, order: number, due?: string) => ({
+      id,
+      text,
+      createdAt: new Date().toISOString(),
+      order,
+      ...(due ? { due } : {}),
+    });
     const withSteps = () => [
       goal('soon', 'Ship the site', {
         deadline: new Date(Date.now() + 2 * DAY).toISOString(),
         steps: [
-          {
-            id: 's1',
-            text: 'Write the intro',
-            createdAt: new Date().toISOString(),
-            order: 0,
-          },
-          {
-            id: 's2',
-            text: 'Pick a domain',
-            createdAt: new Date().toISOString(),
-            order: 1,
-          },
+          step('s1', 'Write the intro', 0, today()),
+          step('s2', 'Pick a domain', 1, today()),
+          step('s3', 'Tell friends', 2),
         ],
       }),
+      goal('book', 'Read more', { steps: [step('b1', 'Pick a book', 0)] }),
       goal('bare', 'Learn piano', { tint: 'teal' }),
     ];
 
@@ -507,37 +511,95 @@ describe('HomeScreen', () => {
       expect(tab('goals')).toBe(true);
     });
 
-    it('lists the top step of each goal in priority order', async () => {
+    it('shows one big step, then today, then a step for spare time', async () => {
       await localGoalStore.save(withSteps());
       await renderHome();
       await fireEvent.press(screen.getByTestId('corner-today'));
-      expect(screen.getByTestId('task-soon')).toHaveTextContent(
-        /Write the intro.*Ship the site/,
+      expect(screen.getByTestId('today-big')).toHaveTextContent(
+        /Write the intro/,
       );
-      expect(screen.getByTestId('task-bare')).toHaveTextContent(
+      expect(screen.getByTestId('today-count')).toHaveTextContent(
+        '2 for today',
+      );
+      expect(screen.getByTestId('task-s2')).toHaveTextContent(
+        /Pick a domain.*Ship the site/,
+      );
+      expect(screen.getByText('If you have time')).toBeOnTheScreen();
+      expect(screen.getByTestId('task-b1')).toHaveTextContent(/Pick a book/);
+      expect(screen.getByTestId('task-add-bare')).toHaveTextContent(
         /Add a first step.*Learn piano/,
       );
+      // The big step is not repeated, and later steps stay on their card.
+      expect(screen.queryByTestId('task-s1')).toBeNull();
+      expect(screen.queryByTestId('task-s3')).toBeNull();
     });
 
-    it('finishes a step into history and shows the next one', async () => {
+    it('says nothing is planned when no step is for today', async () => {
+      await localGoalStore.save(withSteps().slice(1));
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('corner-today'));
+      expect(screen.getByTestId('today-count')).toHaveTextContent(
+        'Nothing planned',
+      );
+      expect(screen.getByTestId('today-big')).toHaveTextContent(/Pick a book/);
+    });
+
+    it('makes any step the focus and clears it again', async () => {
+      await localGoalStore.save(withSteps());
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('corner-today'));
+      await fireEvent.press(screen.getByTestId('task-focus-b1'));
+      expect(screen.getByTestId('today-big')).toHaveTextContent(/Pick a book/);
+      // Focusing a step plans it for today.
+      expect(screen.getByTestId('today-count')).toHaveTextContent(
+        '3 for today',
+      );
+      await fireEvent.press(screen.getByTestId('today-big-clear'));
+      expect(screen.getByTestId('today-big')).toHaveTextContent(
+        /Write the intro/,
+      );
+      expect(screen.getByTestId('task-b1')).toBeOnTheScreen();
+    });
+
+    it('finishes a row into history and undoes it', async () => {
       jest.mocked(useReducedMotion).mockReturnValue(true);
       await localGoalStore.save(withSteps());
       await renderHome();
       await fireEvent.press(screen.getByTestId('corner-today'));
-      await fireEvent.press(screen.getByTestId('task-finish-soon'));
-      expect(screen.getByTestId('task-soon')).toHaveTextContent(
+      await fireEvent.press(screen.getByTestId('task-finish-s2'));
+      expect(screen.queryByTestId('task-s2')).toBeNull();
+      const saved = (await localGoalStore.load()).find((g) => g.id === 'soon');
+      expect(saved?.history?.map((h) => h.text)).toEqual(['Pick a domain']);
+      expect(saved?.steps?.map((s) => s.id)).toEqual(['s1', 's3']);
+      await fireEvent.press(screen.getByTestId('home-undo'));
+      expect(screen.getByTestId('task-s2')).toBeOnTheScreen();
+      expect(screen.getByTestId('today-count')).toHaveTextContent(
+        '2 for today',
+      );
+    });
+
+    it('brings a finished focus step back as the focus', async () => {
+      jest.mocked(useReducedMotion).mockReturnValue(true);
+      await localGoalStore.save(withSteps());
+      await renderHome();
+      await fireEvent.press(screen.getByTestId('corner-today'));
+      await fireEvent.press(screen.getByTestId('task-focus-s2'));
+      await fireEvent.press(screen.getByTestId('today-big-done'));
+      expect(screen.getByTestId('today-big')).toHaveTextContent(
+        /Write the intro/,
+      );
+      await fireEvent.press(screen.getByTestId('home-undo'));
+      expect(screen.getByTestId('today-big')).toHaveTextContent(
         /Pick a domain/,
       );
-      const saved = (await localGoalStore.load()).find((g) => g.id === 'soon');
-      expect(saved?.history?.map((h) => h.text)).toEqual(['Write the intro']);
-      expect(saved?.steps?.map((s) => s.id)).toEqual(['s2']);
+      expect(screen.getByTestId('today-big-clear')).toBeOnTheScreen();
     });
 
     it('opens the goal card from a row', async () => {
       await localGoalStore.save(withSteps());
       await renderHome();
       await fireEvent.press(screen.getByTestId('corner-today'));
-      await fireEvent.press(screen.getByTestId('task-bare'));
+      await fireEvent.press(screen.getByTestId('task-add-bare'));
       expect(screen.getByTestId('details-card')).toBeOnTheScreen();
     });
   });
@@ -559,8 +621,8 @@ describe('HomeScreen', () => {
       ).toBe(true);
       // The focused goal leads the taskboard.
       await fireEvent.press(screen.getByTestId('corner-today'));
-      const rows = screen.getAllByTestId(/^task-(late|calm)$/);
-      expect(rows[0]?.props.testID).toBe('task-calm');
+      const rows = screen.getAllByTestId(/^task-add-(late|calm)$/);
+      expect(rows[0]?.props.testID).toBe('task-add-calm');
       await fireEvent.press(screen.getByTestId('page-indicator-goals'));
 
       await fireEvent(screen.getByTestId('bubble-calm'), 'longPress');

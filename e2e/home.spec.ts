@@ -175,43 +175,114 @@ test('the wheel pans the field and the recenter button brings it back', async ({
   expect(Math.abs(back.x - before.x)).toBeLessThan(2);
 });
 
-test('finishing a task on the taskboard moves the step to history', async ({
-  page,
-}) => {
-  const now = Date.now();
-  await page.evaluate((created) => {
+/** Two goals: one with two steps today and one undated, one undated only. */
+async function seedToday(page: Page) {
+  await page.evaluate(() => {
+    const created = new Date().toISOString();
+    const end = new Date();
+    end.setHours(23, 59, 59, 999);
+    const due = end.toISOString();
+    const base = { createdAt: created, deadline: null };
     window.localStorage.setItem(
       'juggle.goals.v1',
       JSON.stringify([
         {
+          ...base,
           id: 'g1',
           text: 'Ship the site',
-          createdAt: created,
-          deadline: null,
           tint: 'teal',
           steps: [
-            { id: 's1', text: 'Write the intro', createdAt: created, order: 0 },
-            { id: 's2', text: 'Pick a domain', createdAt: created, order: 1 },
+            {
+              id: 's1',
+              text: 'Write the intro',
+              createdAt: created,
+              order: 0,
+              due,
+            },
+            {
+              id: 's2',
+              text: 'Pick a domain',
+              createdAt: created,
+              order: 1,
+              due,
+            },
+            { id: 's3', text: 'Tell friends', createdAt: created, order: 2 },
+          ],
+        },
+        {
+          ...base,
+          id: 'g2',
+          text: 'Read more',
+          tint: 'purple',
+          steps: [
+            { id: 'b1', text: 'Pick a book', createdAt: created, order: 0 },
           ],
         },
       ]),
     );
-  }, new Date(now).toISOString());
+  });
   await page.reload();
-  const row = page.getByTestId('task-g1');
-  await expect(row).toContainText('Write the intro');
-  await page.getByTestId('task-finish-g1').click();
+}
+
+test('finishing a task on the taskboard moves the step to history', async ({
+  page,
+}) => {
+  await seedToday(page);
+  const row = page.getByTestId('task-s2');
   await expect(row).toContainText('Pick a domain');
+  await page.getByTestId('task-finish-s2').click();
+  await expect(row).toHaveCount(0);
   // Undo brings the step back; finishing it again moves on.
   await page.getByTestId('home-undo').click();
-  await expect(row).toContainText('Write the intro');
-  await expect(page.getByTestId('home-toast')).toHaveCount(0);
-  await page.getByTestId('task-finish-g1').click();
   await expect(row).toContainText('Pick a domain');
+  await expect(page.getByTestId('home-toast')).toHaveCount(0);
+  await page.getByTestId('task-finish-s2').click();
+  await expect(row).toHaveCount(0);
   const saved = await page.evaluate(() =>
     JSON.parse(window.localStorage.getItem('juggle.goals.v1') ?? '[]'),
   );
-  expect(saved[0].history[0].text).toBe('Write the intro');
+  expect(saved[0].history[0].text).toBe('Pick a domain');
+});
+
+test('counts only the steps planned for today', async ({ page }) => {
+  await seedToday(page);
+  const count = page.getByTestId('today-count');
+  await expect(count).toHaveText('2 for today');
+  await expect(page.getByTestId('task-b1')).toBeVisible();
+  await expect(page.getByTestId('task-s3')).toHaveCount(0);
+  await page.getByTestId('task-finish-s2').click();
+  await expect(count).toHaveText('1 for today');
+  await page.getByTestId('today-big-done').click();
+  await expect(count).toHaveText('Nothing planned');
+});
+
+test('a chosen focus step moves to the top and stays there', async ({
+  page,
+}) => {
+  await seedToday(page);
+  const big = page.getByTestId('today-big');
+  await expect(big).toContainText('Write the intro');
+  await page.getByTestId('task-focus-s2').click();
+  await expect(big).toContainText('Pick a domain');
+  await expect(page.getByTestId('task-s1')).toBeVisible();
+  await expect(page.getByTestId('task-s2')).toHaveCount(0);
+  await page.reload();
+  await expect(big).toContainText('Pick a domain');
+  await page.getByTestId('today-big-clear').click();
+  await expect(big).toContainText('Write the intro');
+});
+
+test('undo brings a finished focus step back as the focus', async ({
+  page,
+}) => {
+  await seedToday(page);
+  const big = page.getByTestId('today-big');
+  await page.getByTestId('task-focus-s2').click();
+  await page.getByTestId('today-big-done').click();
+  await expect(big).toContainText('Write the intro');
+  await page.getByTestId('home-undo').click();
+  await expect(big).toContainText('Pick a domain');
+  await expect(page.getByTestId('today-big-clear')).toBeVisible();
 });
 
 test('a missed deadline shows a calm notice once', async ({ page }) => {
@@ -287,66 +358,6 @@ test('a click right after a right-click (Mac Ctrl+click) does not open the card'
   });
   await expect(page.getByTestId('goal-menu-rename')).toBeVisible();
   await expect(page.getByTestId('details-card')).toHaveCount(0);
-});
-
-test('groups steps under a milestone and attaches a link from the step panel', async ({
-  page,
-}) => {
-  await createGoal(page, 'Calabi-Yau ML');
-  await page
-    .getByRole('button', { name: 'Calabi-Yau ML', exact: true })
-    .click({ force: true });
-  await page.getByTestId('details-why').fill('Try real research');
-  await page.getByTestId('details-why').press('Enter');
-
-  await page.getByTestId('steps-see-all').click();
-  await page.getByTestId('steps-edit').click();
-  await page.getByTestId('milestone-add').click();
-  await page.getByTestId('milestone-add-input').fill('Learn the math');
-  await page.getByTestId('milestone-add-input').press('Enter');
-  await page.getByTestId('steps-edit').click();
-  const add = page.getByTestId('step-add-milestone-input');
-  await add.fill('Read the CICY paper');
-  await add.press('Enter');
-  // Return keeps the field focused for the next step.
-  await add.pressSequentially('Watch a lecture');
-  await add.press('Enter');
-  await expect(page.getByTestId('milestone-count')).toHaveText('0 of 2');
-
-  await page
-    .getByTestId('details-card')
-    .getByText('Read the CICY paper')
-    .click({ button: 'right' });
-  await expect(page.getByTestId('step-panel')).toBeVisible();
-  await expect(page.getByTestId('resource-suggestion')).toContainText(
-    'Paper link',
-  );
-  await page.getByTestId('resource-add').click();
-  await page.getByTestId('resource-input').fill('arxiv.org/abs/1708.07907');
-  await page.getByTestId('resource-save').click();
-  await expect(page.getByTestId('resource-link')).toContainText(
-    'arXiv 1708.07907',
-  );
-  await page.getByTestId('step-panel-close').click();
-  await expect(page.getByTestId('resource-badge')).toContainText('1');
-
-  await page.getByTestId('details-back').click();
-  await expect(page.getByTestId('milestone-status')).toContainText(
-    'Milestone 1 of 1',
-  );
-  await page.getByTestId('step-check').first().click();
-  await expect(page.getByTestId('history-entry')).toContainText(
-    'Learn the math',
-  );
-  await expect(page.getByTestId('milestone-count')).toHaveText('1 of 2');
-
-  await page.reload();
-  await page
-    .getByRole('button', { name: 'Calabi-Yau ML', exact: true })
-    .click({ force: true });
-  await expect(page.getByTestId('details-why')).toHaveValue(
-    'Try real research',
-  );
 });
 
 test('dev tools fill the field, miss a deadline and leave real goals alone', async ({

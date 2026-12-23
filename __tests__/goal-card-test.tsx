@@ -6,6 +6,7 @@ import { useSharedValue } from 'react-native-reanimated';
 
 import { GoalDetailsCard } from '@/components/goal-details';
 import { type Goal, updateGoal } from '@/goals/goals';
+import { setFocusStep } from '@/goals/plan';
 
 const NOW = new Date(2026, 11, 23, 12);
 const DAY = 24 * 60 * 60 * 1000;
@@ -33,6 +34,7 @@ function Host({ initial }: { initial: Goal }) {
         onUpdate={(id, patch) =>
           setGoals((list) => updateGoal(list, id, patch))
         }
+        onFocusStep={(id) => setGoals((list) => setFocusStep(list, id, NOW))}
         onClosed={() => {}}
       />
     </GestureHandlerRootView>
@@ -73,6 +75,7 @@ it('opens a finished step with a plain tap', async () => {
       }}
     />,
   );
+  await fireEvent.press(screen.getByTestId('tab-history'));
   expect(screen.getAllByTestId('history-entry')).toHaveLength(2);
   expect(screen.getAllByText('Yesterday')).toHaveLength(2);
   await fireEvent.press(screen.getAllByTestId('history-entry')[0] as never);
@@ -88,12 +91,121 @@ it('takes a finished step back with Undo', async () => {
       }}
     />,
   );
-  await fireEvent.press(screen.getByTestId('step-check'));
-  await act(async () => jest.advanceTimersByTime(700));
-  expect(screen.queryByTestId('step-row')).toBeNull();
+  await fireEvent.press(screen.getByTestId('big-step-done'));
+  await act(async () => jest.advanceTimersByTime(500));
+  expect(screen.queryByTestId('big-step')).toBeNull();
   expect(screen.getByTestId('how-input')).toBeOnTheScreen();
   await fireEvent.press(screen.getByTestId('details-undo'));
-  expect(screen.getByTestId('step-row')).toBeOnTheScreen();
-  expect(screen.queryByTestId('history-entry')).toBeNull();
+  expect(screen.getByTestId('big-step')).toBeOnTheScreen();
   expect(screen.queryByTestId('how-input')).toBeNull();
+});
+
+const step = (id: string, text: string, order: number, due?: string) => ({
+  id,
+  text,
+  order,
+  createdAt: ago(2),
+  ...(due ? { due } : null),
+});
+
+it('groups the plan by day, next step first, and trims Later', async () => {
+  await render(
+    <Host
+      initial={{
+        ...fresh,
+        steps: [
+          step('a', 'Tune it', 0, ago(0)),
+          step('b', 'Learn a chord', 1, ago(1)),
+          step('c', 'Book a lesson', 2, ago(-2)),
+          ...['d', 'e', 'f', 'g', 'h'].map((id, i) => step(id, id, 3 + i)),
+        ],
+      }}
+    />,
+  );
+  // The missed step comes first, so it is the big one.
+  expect(screen.getByTestId('big-step')).toHaveTextContent(/Learn a chord/);
+  expect(screen.getByTestId('plan-today')).toHaveTextContent(/Tune it/);
+  expect(screen.getByTestId('plan-week')).toHaveTextContent(/Book a lesson/);
+  expect(screen.getAllByTestId('step-row')).toHaveLength(5);
+  await fireEvent.press(screen.getByTestId('later-more'));
+  expect(screen.getAllByTestId('step-row')).toHaveLength(7);
+});
+
+it('makes a step from today the focus, and clears it', async () => {
+  await render(
+    <Host
+      initial={{
+        ...fresh,
+        steps: [
+          step('a', 'Tune it', 0, ago(0)),
+          step('b', 'Learn a chord', 1, ago(0)),
+        ],
+      }}
+    />,
+  );
+  await fireEvent.press(screen.getByTestId('step-focus'));
+  expect(screen.getByTestId('big-step')).toHaveTextContent(
+    /Focus · Today.*Learn a chord/,
+  );
+  await fireEvent.press(screen.getByTestId('big-step-clear'));
+  expect(screen.getByTestId('big-step')).toHaveTextContent(
+    /Next step · Today.*Tune it/,
+  );
+});
+
+it('reads the day of a new step, unless it is turned down', async () => {
+  await render(
+    <Host initial={{ ...fresh, steps: [step('a', 'Tune it', 0, ago(0))] }} />,
+  );
+  const add = screen.getByTestId('step-add-input');
+  await fireEvent.changeText(add, 'call mentor tomorrow');
+  expect(screen.getByTestId('step-add-due')).toHaveTextContent(/Tomorrow/);
+  await fireEvent(add, 'submitEditing', {
+    nativeEvent: { text: 'call mentor tomorrow' },
+  });
+  expect(screen.getByTestId('plan-week')).toHaveTextContent(
+    /call mentor.*Tomorrow/,
+  );
+
+  await act(async () => jest.advanceTimersByTime(1500));
+  await fireEvent.changeText(add, 'write a song called tomorrow');
+  await fireEvent.press(screen.getByTestId('step-add-due'));
+  expect(screen.queryByTestId('step-add-due')).toBeNull();
+  await fireEvent(add, 'submitEditing', {
+    nativeEvent: { text: 'write a song called tomorrow' },
+  });
+  expect(screen.getByTestId('plan-later')).toHaveTextContent(
+    /write a song called tomorrow/,
+  );
+});
+
+it('changes when a step is planned from its panel', async () => {
+  await render(
+    <Host
+      initial={{
+        ...fresh,
+        steps: [
+          step('a', 'Tune it', 0, ago(0)),
+          step('b', 'Learn a chord', 1, ago(0)),
+        ],
+      }}
+    />,
+  );
+  await fireEvent.press(screen.getByText('Learn a chord'));
+  await fireEvent.press(screen.getByTestId('when-later'));
+  expect(screen.getByTestId('plan-later')).toHaveTextContent(/Learn a chord/);
+  await fireEvent.changeText(screen.getByTestId('when-input'), 'fri');
+  await fireEvent.press(screen.getByTestId('when-suggestion'));
+  expect(screen.getByTestId('plan-week')).toHaveTextContent(
+    /Learn a chord.*Fri/,
+  );
+});
+
+it('keeps notes typed right before switching tabs', async () => {
+  await render(<Host initial={fresh} />);
+  await fireEvent.press(screen.getByTestId('tab-notes'));
+  await fireEvent.changeText(screen.getByTestId('details-notes'), 'Mondays');
+  await fireEvent.press(screen.getByTestId('tab-plan'));
+  await fireEvent.press(screen.getByTestId('tab-notes'));
+  expect(screen.getByTestId('details-notes')).toHaveProp('value', 'Mondays');
 });

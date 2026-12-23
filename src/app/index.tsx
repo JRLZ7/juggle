@@ -41,9 +41,10 @@ import {
   matchesQuery,
   newGoalId,
   type Step,
+  updateGoal,
 } from '@/goals/goals';
+import { setFocusStep, todayBoard } from '@/goals/plan';
 import { newlyMissed, rankByPriority, setFocus } from '@/goals/priority';
-import { todayTasks } from '@/goals/tasks';
 import { useGoals } from '@/goals/use-goals';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { useNow } from '@/hooks/use-now';
@@ -123,8 +124,6 @@ export default function HomeScreen() {
   // The goals picked in select mode; null outside it.
   const [selection, setSelection] = useState<string[] | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const goalsRef = useRef(goals);
-  goalsRef.current = goals;
 
   // Deadlines that just passed hold the layout as it was a moment before,
   // so their bubbles burst in place and the field reshuffles afterwards.
@@ -149,7 +148,7 @@ export default function HomeScreen() {
     () => layoutWatch(ranked, fieldFrame, layoutNow),
     [ranked, fieldFrame, layoutNow],
   );
-  const tasks = useMemo(() => todayTasks(goals, layoutNow), [goals, layoutNow]);
+  const board = useMemo(() => todayBoard(goals, layoutNow), [goals, layoutNow]);
 
   const panTo = useCallback(
     (target: { x: number; y: number }) => {
@@ -326,16 +325,33 @@ export default function HomeScreen() {
 
   const onFinishTask = (goal: Goal, step: Step) => {
     const entryId = newGoalId();
-    update(goal.id, edits.finishStep(goal, step, entryId));
+    // Two steps of one goal can be ticked at once, so start from the latest.
+    replace((list) => {
+      const latest = list.find((g) => g.id === goal.id);
+      return latest
+        ? updateGoal(list, goal.id, edits.finishStep(latest, step, entryId))
+        : [...list];
+    });
     setToast({
       id: Date.now(),
       text: 'Finished.',
-      undo: () => {
-        const latest = goalsRef.current.find((g) => g.id === goal.id);
-        if (latest) update(goal.id, edits.undoFinish(latest, step, entryId));
-      },
+      undo: () =>
+        replace((list) => {
+          const latest = list.find((g) => g.id === goal.id);
+          if (!latest) return [...list];
+          const back = updateGoal(
+            list,
+            goal.id,
+            edits.undoFinish(latest, step, entryId),
+          );
+          // Takes the focus back from a step picked in the meantime.
+          return step.focus ? setFocusStep(back, step.id, new Date()) : back;
+        }),
     });
   };
+
+  const onFocusStep = (stepId: string | null) =>
+    replace((list) => setFocusStep(list, stepId, new Date()));
 
   const selecting = selection !== null;
   const selected = goals.filter((goal) => selection?.includes(goal.id));
@@ -543,8 +559,10 @@ export default function HomeScreen() {
 
   const taskboard = (
     <Taskboard
-      tasks={tasks}
+      board={board}
+      now={layoutNow}
       onFinish={onFinishTask}
+      onFocus={onFocusStep}
       onOpen={openDetails}
       insetTop={insets.top + 20}
       insetBottom={wide ? insets.bottom : insets.bottom + INDICATOR_HEIGHT + 64}
@@ -622,6 +640,7 @@ export default function HomeScreen() {
           now={now}
           openDeadline={details.deadline}
           onUpdate={update}
+          onFocusStep={onFocusStep}
           onClosed={() => setDetails(null)}
         />
       ) : null}

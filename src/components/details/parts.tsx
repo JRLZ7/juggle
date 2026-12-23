@@ -69,7 +69,7 @@ export function DetailInput({
   );
 }
 
-/** "Steps" with a See all button on the right. */
+/** A quiet heading, with a text button on the right when it has one. */
 export function SectionHeader({
   title,
   theme,
@@ -94,7 +94,7 @@ export function SectionHeader({
         <Pressable
           testID={testID}
           accessibilityRole="button"
-          accessibilityLabel={`${actionLabel}, ${title.toLowerCase()}`}
+          accessibilityLabel={actionLabel}
           onPress={onAction}
           hitSlop={8}
           style={({ pressed, hovered }) => [

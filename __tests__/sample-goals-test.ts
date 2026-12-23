@@ -8,6 +8,7 @@ import {
   withSamples,
 } from '@/dev/sample-goals';
 import { type Goal, validateGoalText } from '@/goals/goals';
+import { bucketOf, dueLabel, todayBoard } from '@/goals/plan';
 import { newlyMissed } from '@/goals/priority';
 import { localGoalStore } from '@/goals/storage';
 
@@ -40,6 +41,26 @@ describe('sample goals', () => {
     const paper = sampleGoals(1, NOW)[0];
     const titles = paper?.history?.map((entry) => entry.milestoneTitle);
     expect(titles?.filter(Boolean)).toHaveLength(3);
+  });
+
+  it('spreads steps over missed, today, this week and later', () => {
+    const goals = sampleGoals(TYPICAL_COUNT, NOW);
+    const labels = goals
+      .flatMap((goal) => goal.steps ?? [])
+      .map((step) => ({
+        bucket: bucketOf(step, NOW),
+        label: dueLabel(step, NOW),
+      }));
+    const todays = labels.filter(({ label }) => label === 'Today');
+    expect(todays.length).toBeGreaterThanOrEqual(3);
+    expect(
+      labels.filter(({ label }) => label?.startsWith('From')),
+    ).toHaveLength(1);
+    expect(labels.some(({ bucket }) => bucket === 'week')).toBe(true);
+    expect(labels.some(({ label }) => label === null)).toBe(true);
+    const board = todayBoard(goals, NOW);
+    expect(board.ifTime.some((row) => row.step !== null)).toBe(true);
+    expect(board.ifTime.some((row) => row.step === null)).toBe(true);
   });
 
   it('does not set off a missed deadline when added', () => {

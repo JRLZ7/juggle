@@ -4,7 +4,6 @@ import {
   rubberBand,
   spiralCells,
 } from '@/bubbles/watch';
-import { todayTasks } from '@/goals/tasks';
 
 describe('spiralCells', () => {
   it('starts at the center and fills the first ring next', () => {
@@ -71,40 +70,5 @@ describe('rubberBand', () => {
     expect(past).toBeGreaterThan(100);
     expect(past).toBeLessThan(200);
     expect(rubberBand(-200, -100, 100, 300)).toBeCloseTo(-past, 5);
-  });
-});
-
-describe('todayTasks', () => {
-  it('lists the top open step of each goal in priority order', () => {
-    const now = new Date('2026-12-21T12:00:00Z');
-    const base = {
-      createdAt: '2026-11-01T00:00:00Z',
-      tint: 'purple' as const,
-    };
-    const tasks = todayTasks(
-      [
-        {
-          ...base,
-          id: 'later',
-          text: 'Later',
-          deadline: '2027-03-01T00:00:00Z',
-        },
-        {
-          ...base,
-          id: 'soon',
-          text: 'Soon',
-          deadline: '2026-12-23T00:00:00Z',
-          steps: [
-            { id: 's2', text: 'Second', createdAt: base.createdAt, order: 1 },
-            { id: 's1', text: 'First', createdAt: base.createdAt, order: 0 },
-          ],
-        },
-      ],
-      now,
-    );
-    expect(tasks.map((t) => [t.goal.id, t.step?.text ?? null])).toEqual([
-      ['soon', 'First'],
-      ['later', null],
-    ]);
   });
 });

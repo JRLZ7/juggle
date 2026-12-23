@@ -6,6 +6,9 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
+/** The Today list repeats steps beside the card on wide screens. */
+const card = (page: Page) => page.getByTestId('details-card');
+
 async function openNewGoal(page: Page, text: string) {
   await page.getByTestId('create-input').fill(text);
   await page.getByTestId('create-submit').click();
@@ -49,9 +52,13 @@ test('finished steps line up sideways, open on a click and can be undone', async
     .getByTestId('history-strip')
     .getByTestId('history-entry');
 
-  await page.getByTestId('step-check').first().click();
-  await expect(entries).toHaveCount(1);
-  await page.getByTestId('step-check').first().click();
+  const big = card(page).getByTestId('big-step');
+  await expect(big).toContainText('Tune it');
+  await big.getByTestId('big-step-done').click();
+  await expect(big).toContainText('Learn a chord');
+  await big.getByTestId('big-step-done').click();
+  await expect(big).toHaveCount(0);
+  await page.getByTestId('tab-history').click();
   await expect(entries).toHaveCount(2);
 
   // Both were finished today, yet they sit side by side, newest right.
@@ -68,8 +75,110 @@ test('finished steps line up sideways, open on a click and can be undone', async
 
   await page.getByTestId('details-undo').click();
   await expect(entries).toHaveCount(1);
-  await expect(page.getByTestId('step-row')).toContainText('Learn a chord');
-
   await entries.first().click();
   await expect(page.getByTestId('step-panel')).toBeVisible();
+  await page.getByTestId('step-panel-close').click();
+  await page.getByTestId('tab-plan').click();
+  await expect(big).toContainText('Learn a chord');
+});
+
+test('a typed day plans the step, and a step from today can be the focus', async ({
+  page,
+}) => {
+  await openNewGoal(page, 'Research paper');
+  const add = page.getByTestId('step-add-input');
+  for (const text of ['Outline it today', 'Email the lab today']) {
+    await add.fill(text);
+    await add.press('Enter');
+  }
+  await add.fill('call mentor tomorrow');
+  await expect(page.getByTestId('step-add-due')).toContainText('Tomorrow');
+  await add.press('Enter');
+  await expect(add).toBeFocused();
+  const mentor = page
+    .getByTestId('plan-week')
+    .getByTestId('step-row')
+    .filter({ hasText: 'call mentor' });
+  await expect(mentor.getByTestId('step-due')).toHaveText('Tomorrow');
+
+  const big = card(page).getByTestId('big-step');
+  await expect(big).toContainText('Next step');
+  await expect(big).toContainText('Outline it');
+  await page.getByTestId('plan-today').getByTestId('step-focus').click();
+  await expect(big).toContainText('Focus');
+  await expect(big).toContainText('Email the lab');
+
+  // Moving a step to another day, from its panel.
+  await mentor.getByText('call mentor').click();
+  await page.getByTestId('when-later').click();
+  await page.getByTestId('step-panel-close').click();
+  await expect(page.getByTestId('plan-later')).toContainText('call mentor');
+  await expect(page.getByTestId('plan-week')).toHaveCount(0);
+
+  await page.reload();
+  await page
+    .getByRole('button', { name: 'Research paper', exact: true })
+    .click({ force: true });
+  await expect(big).toContainText('Email the lab');
+  await expect(page.getByTestId('plan-later')).toContainText('call mentor');
+});
+
+test('groups steps under a milestone and attaches a link from the step panel', async ({
+  page,
+}) => {
+  await openNewGoal(page, 'Calabi-Yau ML');
+  await page.getByTestId('details-why').fill('Try real research');
+  await page.getByTestId('details-why').press('Enter');
+
+  await page.getByTestId('steps-see-all').click();
+  await page.getByTestId('steps-edit').click();
+  await page.getByTestId('milestone-add').click();
+  await page.getByTestId('milestone-add-input').fill('Learn the math');
+  await page.getByTestId('milestone-add-input').press('Enter');
+  await page.getByTestId('steps-edit').click();
+  const add = page.getByTestId('step-add-milestone-input');
+  await add.fill('Read the CICY paper');
+  await add.press('Enter');
+  // Return keeps the field focused for the next step.
+  await add.pressSequentially('Watch a lecture');
+  await add.press('Enter');
+  await expect(page.getByTestId('milestone-count')).toHaveText('0 of 2');
+
+  await card(page).getByText('Read the CICY paper').click({ button: 'right' });
+  await expect(page.getByTestId('step-panel')).toBeVisible();
+  await expect(page.getByTestId('resource-suggestion')).toContainText(
+    'Paper link',
+  );
+  await page.getByTestId('resource-add').click();
+  await page.getByTestId('resource-input').fill('arxiv.org/abs/1708.07907');
+  await page.getByTestId('resource-save').click();
+  await expect(page.getByTestId('resource-link')).toContainText(
+    'arXiv 1708.07907',
+  );
+  await page.getByTestId('step-panel-close').click();
+  await expect(card(page).getByTestId('resource-badge')).toContainText('1');
+
+  await page.getByTestId('details-back').click();
+  await expect(page.getByTestId('milestone-status')).toContainText(
+    'Milestone 1 of 1',
+  );
+  const big = card(page).getByTestId('big-step');
+  await expect(big).toContainText('Learn the math');
+  await expect(big.getByTestId('big-step-link')).toContainText(
+    'arXiv 1708.07907',
+  );
+  await big.getByTestId('big-step-done').click();
+  await expect(big).toContainText('Watch a lecture');
+  await page.getByTestId('tab-history').click();
+  await expect(page.getByTestId('history-entry')).toContainText(
+    'Learn the math',
+  );
+
+  await page.reload();
+  await page
+    .getByRole('button', { name: 'Calabi-Yau ML', exact: true })
+    .click({ force: true });
+  await expect(page.getByTestId('details-why')).toHaveValue(
+    'Try real research',
+  );
 });
