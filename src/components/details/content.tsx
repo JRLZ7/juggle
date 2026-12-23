@@ -65,14 +65,16 @@ export type DetailsPage = 'main' | 'steps' | 'history';
 
 const STEP_ROW = 44;
 const FINISH_MS = 650;
-/** Later shows this many steps until it is opened up. */
-const LATER_SHOWN = 3;
+/** Each group of the plan lists this many steps until it is opened up. */
+const GROUP_SHOWN = 3;
 const BUCKETS: { key: Bucket; title: string }[] = [
   { key: 'today', title: 'Today' },
   { key: 'week', title: 'This week' },
   { key: 'later', title: 'Later' },
 ];
 const KEYBOARD_MS = 250;
+/** How long a step just added may take to change the height of the plan. */
+const ADDED_MS = 250;
 const PAGE_MS = 260;
 /** The card grows to at least this while a step's panel is open. */
 const PANEL_MIN_HEIGHT = 560;
@@ -143,9 +145,7 @@ export function DetailsContent({
   const [dragging, setDragging] = useState(false);
   const [stepsEdit, setStepsEdit] = useState(false);
   const [tab, setTab] = useState<DetailsTab>('plan');
-  const [laterOpen, setLaterOpen] = useState(false);
-  // Steps added since the card opened always show, even far down Later.
-  const openedAt = useRef(Date.now());
+  const [openGroups, setOpenGroups] = useState<Bucket[]>([]);
   // A hairline under the fixed header once content scrolls beneath it.
   const [scrolled, setScrolled] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(56);
@@ -195,6 +195,7 @@ export function DetailsContent({
   const editing = useRef<string | null>(null);
   const sections = useRef<Record<string, { y: number; height: number }>>({});
   const viewportRef = useRef(0);
+  const scrollY = useRef(0);
   const [viewport, setViewport] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
   const reveal = () => {
@@ -220,8 +221,12 @@ export function DetailsContent({
       sections.current[section] = event.nativeEvent.layout;
     };
 
-  // A step just added scrolls into view once its row is laid out.
+  // A step just added scrolls into view once its row is laid out. In a
+  // folded group that is the "See more" button, which counts it.
   const justAdded = useRef<string | null>(null);
+  const addedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const revealAdded = () => {
     const section = justAdded.current;
     if (!section) return;
@@ -233,10 +238,23 @@ export function DetailsContent({
     }, 60);
   };
 
+  const toggleGroup = (key: Bucket) => {
+    const open = openGroups.includes(key);
+    setOpenGroups((keys) =>
+      open ? keys.filter((k) => k !== key) : [...keys, key],
+    );
+    // Folding a long group from its end would leave the scroll far past it.
+    const top = sections.current[key]?.y;
+    if (open && top !== undefined && scrollY.current > top) {
+      scroll.current?.scrollTo({ y: top, animated: false });
+    }
+  };
+
   // A new page starts at its top.
   const shownPage = useRef(page);
   if (shownPage.current !== page) {
     shownPage.current = page;
+    justAdded.current = null;
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
 
@@ -315,6 +333,7 @@ export function DetailsContent({
     // Leaving the notes field by a tab may not blur it first on iPhone.
     if (tab === 'notes') saveNotes();
     Keyboard.dismiss();
+    justAdded.current = null;
     setTab(next);
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
@@ -325,6 +344,9 @@ export function DetailsContent({
     setJustFinished(null);
     setToast(null);
     onDone();
+    // Plan is where it says so, and where it can be opened again.
+    if (tab === 'notes') saveNotes();
+    setTab('plan');
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
   const reopen = () => {
@@ -512,6 +534,8 @@ export function DetailsContent({
       onFocus={focusing('add')}
       onAdd={(text, due) => {
         apply((latest) => edits.addStep(latest, text, milestoneId, due));
+        // The sections to scroll to are only on the main page.
+        if (page !== 'main') return;
         const after = goalRef.current;
         const added = after.steps?.at(-1);
         const now = new Date();
@@ -521,6 +545,10 @@ export function DetailsContent({
             : (BUCKETS.find(({ key }) =>
                 goalPlan(after, now)[key].some((s) => s.id === added?.id),
               )?.key ?? null);
+        // A folded group may only change its count, not the height. Without
+        // this the scroll would wait, and jump at some later change.
+        clearTimeout(addedTimer.current);
+        addedTimer.current = setTimeout(revealAdded, ADDED_MS);
       }}
     />
   );
@@ -548,13 +576,21 @@ export function DetailsContent({
     <GestureDetector gesture={headerGesture}>
       <View style={styles.header}>
         <View style={styles.titleBlock}>
-          <Text
-            accessibilityRole="header"
-            numberOfLines={2}
-            style={[styles.title, { color: theme.textPrimary }]}
-          >
-            {goal.text}
-          </Text>
+          <View style={styles.titleRow}>
+            <GoalCheck
+              done={done}
+              theme={theme}
+              tintText={tint.text}
+              onPress={done ? reopen : markDone}
+            />
+            <Text
+              accessibilityRole="header"
+              numberOfLines={2}
+              style={[styles.title, { color: theme.textPrimary }]}
+            >
+              {goal.text}
+            </Text>
+          </View>
           <WhyLine
             key={goal.id}
             value={goal.why ?? ''}
@@ -579,31 +615,37 @@ export function DetailsContent({
     </GestureDetector>
   );
 
-  const planGroups = BUCKETS.map(({ key, title }) => {
-    const all = plan[key].filter((step) => step.id !== big?.step.id);
-    const rows =
-      key === 'later' && !laterOpen
-        ? all.filter(
-            (step, index) =>
-              index < LATER_SHOWN ||
-              Date.parse(step.createdAt) >= openedAt.current,
-          )
-        : all;
-    return { key, title, rows, hidden: all.length - rows.length };
-  }).filter((group) => group.rows.length > 0);
-  const leftOver = done ? openSteps(goal) : [];
-  const groupsShown = !done
-    ? planGroups
-    : leftOver.length > 0
+  const groupsShown = (
+    done
       ? [
           {
             key: 'later' as const,
             title: 'Left unfinished',
-            rows: leftOver,
-            hidden: 0,
+            all: openSteps(goal),
           },
         ]
-      : [];
+      : BUCKETS.map(({ key, title }) => ({
+          key,
+          title,
+          all: plan[key].filter((step) => step.id !== big?.step.id),
+        }))
+  )
+    .filter(({ all }) => all.length > 0)
+    .map(({ key, title, all }) => {
+      const open = openGroups.includes(key);
+      const rows = open
+        ? all
+        : all.filter(
+            (step, index) =>
+              index < GROUP_SHOWN ||
+              // Never fold away a row that is in the middle of something.
+              step.id === editingId ||
+              finishing.includes(step.id),
+          );
+      const hidden = all.length - rows.length;
+      const foldable = hidden > 0 || (open && all.length > GROUP_SHOWN);
+      return { key, title, rows, hidden, open, foldable };
+    });
   const editPlan = {
     theme,
     testID: 'steps-see-all',
@@ -677,52 +719,27 @@ export function DetailsContent({
           {...editPlan}
         />
       ) : null}
-      {groupsShown.map(({ key, title, rows, hidden }, index) => (
-        <View key={key} testID={`plan-${key}`} onLayout={track(key)}>
-          <SectionHeader
-            title={title}
-            theme={theme}
-            {...(index === 0 && !done ? editPlan : null)}
-          />
-          {rows.map((step) => stepRow(step, key))}
-          {hidden > 0 ? (
-            <Pressable
-              testID="later-more"
-              accessibilityRole="button"
-              onPress={() => setLaterOpen(true)}
-              style={({ pressed, hovered }) => [
-                styles.more,
-                (pressed || hovered) && styles.dimmed,
-              ]}
-            >
-              <Text style={[styles.moreText, { color: theme.textSecondary }]}>
-                {hidden} more
-              </Text>
-              <Feather
-                name="chevron-down"
-                size={14}
-                color={theme.textSecondary}
+      {groupsShown.map(
+        ({ key, title, rows, hidden, open, foldable }, index) => (
+          <View key={key} testID={`plan-${key}`} onLayout={track(key)}>
+            <SectionHeader
+              title={title}
+              theme={theme}
+              {...(index === 0 && !done ? editPlan : null)}
+            />
+            {rows.map((step) => stepRow(step, key))}
+            {foldable ? (
+              <MoreButton
+                testID={`plan-more-${key}`}
+                label={open ? 'Show less' : `See ${hidden} more`}
+                group={title}
+                open={open}
+                theme={theme}
+                onPress={() => toggleGroup(key)}
               />
-            </Pressable>
-          ) : null}
-        </View>
-      ))}
-      {done || allFinished ? null : (
-        <Pressable
-          testID="goal-done"
-          accessibilityRole="button"
-          onPress={markDone}
-          hitSlop={12}
-          style={({ pressed }) => [
-            styles.markDone,
-            { opacity: pressed ? 0.6 : 1 },
-          ]}
-        >
-          <Feather name="check-circle" size={14} color={theme.textSecondary} />
-          <Text style={[styles.markDoneText, { color: theme.textSecondary }]}>
-            Mark goal as done
-          </Text>
-        </Pressable>
+            ) : null}
+          </View>
+        ),
       )}
     </>
   );
@@ -1011,7 +1028,8 @@ export function DetailsContent({
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={32}
         onScroll={(event) => {
-          const next = event.nativeEvent.contentOffset.y > 2;
+          scrollY.current = event.nativeEvent.contentOffset.y;
+          const next = scrollY.current > 2;
           if (next !== scrolled) setScrolled(next);
         }}
       >
@@ -1116,7 +1134,7 @@ function StepRow({
       <Pressable
         testID="step-check"
         accessibilityRole="checkbox"
-        accessibilityState={{ checked: done }}
+        aria-checked={done}
         accessibilityLabel={`Finish ${step.text}`}
         onPress={onFinish}
         hitSlop={10}
@@ -1213,6 +1231,90 @@ function StepRow({
         </Pressable>
       ) : null}
     </View>
+  );
+}
+
+/** The circle by the goal's name: ticks off the whole goal, like a step. */
+function GoalCheck({
+  done,
+  theme,
+  tintText,
+  onPress,
+}: {
+  done: boolean;
+  theme: Theme;
+  tintText: string;
+  onPress(): void;
+}) {
+  return (
+    <Pressable
+      testID="goal-check"
+      accessibilityRole="checkbox"
+      accessibilityLabel="Mark goal as done"
+      aria-checked={done}
+      onPress={onPress}
+      hitSlop={10}
+      style={({ pressed }) => [
+        styles.goalCheck,
+        {
+          borderColor: done ? tintText : theme.textMuted,
+          backgroundColor: done ? tintText : 'transparent',
+          opacity: pressed ? 0.6 : 1,
+        },
+      ]}
+    >
+      {({ hovered }) =>
+        done || hovered ? (
+          <Feather
+            name="check"
+            size={14}
+            color={done ? theme.surface : theme.textMuted}
+          />
+        ) : null
+      }
+    </Pressable>
+  );
+}
+
+/** Opens a long group of steps, and folds it back. */
+function MoreButton({
+  testID,
+  label,
+  group,
+  open,
+  theme,
+  onPress,
+}: {
+  testID: string;
+  label: string;
+  /** Read out after the label, since several groups can have a button. */
+  group: string;
+  open: boolean;
+  theme: Theme;
+  onPress(): void;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${group}`}
+      aria-expanded={open}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed, hovered }) => [
+        styles.more,
+        (pressed || hovered) && styles.dimmed,
+      ]}
+    >
+      <Text style={[styles.moreText, { color: theme.textSecondary }]}>
+        {label}
+      </Text>
+      <Feather
+        name={open ? 'chevron-up' : 'chevron-down'}
+        size={14}
+        color={theme.textSecondary}
+      />
+    </Pressable>
   );
 }
 
@@ -1871,7 +1973,23 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 4,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  goalCheck: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // Centered on the first line of the name.
+    marginTop: 6,
+  },
   title: {
+    flexShrink: 1,
     fontSize: 20,
     lineHeight: 26,
     fontWeight: '500',
@@ -2162,16 +2280,6 @@ const styles = StyleSheet.create({
   doneButtonText: {
     fontSize: 16,
     fontWeight: '600',
-  },
-  markDone: {
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  markDoneText: {
-    fontSize: 13,
   },
   textButton: {
     paddingVertical: 4,

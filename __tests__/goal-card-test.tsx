@@ -207,8 +207,55 @@ it('groups the plan by day, next step first, and trims Later', async () => {
   expect(screen.getByTestId('plan-today')).toHaveTextContent(/Tune it/);
   expect(screen.getByTestId('plan-week')).toHaveTextContent(/Book a lesson/);
   expect(screen.getAllByTestId('step-row')).toHaveLength(5);
-  await fireEvent.press(screen.getByTestId('later-more'));
+  await fireEvent.press(screen.getByTestId('plan-more-later'));
   expect(screen.getAllByTestId('step-row')).toHaveLength(7);
+});
+
+it('folds every group after three steps, each on its own', async () => {
+  const many = (name: string, from: number, due?: string) =>
+    [0, 1, 2, 3, 4].map((i) =>
+      step(`${name}${i}`, `${name}${i}`, from + i, due),
+    );
+  await render(
+    <Host
+      initial={{
+        ...fresh,
+        steps: [
+          ...many('now', 0, ago(0)),
+          ...many('soon', 5, ago(-2)),
+          ...many('some', 10),
+        ],
+      }}
+    />,
+  );
+  // One step of today is the big one.
+  expect(screen.getByTestId('plan-more-today')).toHaveTextContent(
+    /^See 1 more/,
+  );
+  expect(screen.getByTestId('plan-more-week')).toHaveTextContent(/^See 2 more/);
+  expect(screen.getAllByTestId('step-row')).toHaveLength(9);
+
+  await fireEvent.press(screen.getByTestId('plan-more-week'));
+  expect(screen.getByTestId('plan-more-week')).toHaveTextContent(/^Show less/);
+  expect(screen.getByTestId('plan-more-week')).toBeExpanded();
+  expect(screen.getByTestId('plan-more-today')).toBeCollapsed();
+  expect(screen.getAllByTestId('step-row')).toHaveLength(11);
+
+  // A ticked step stays until it moves to history, even when folded away.
+  await fireEvent.press(screen.getByLabelText('Finish soon4'));
+  await fireEvent.press(screen.getByTestId('plan-more-week'));
+  expect(screen.getByLabelText('Finish soon4')).toBeChecked();
+  expect(screen.getByTestId('plan-more-week')).toHaveTextContent(/^See 1 more/);
+  await act(async () => jest.advanceTimersByTime(700));
+  expect(screen.queryByLabelText('Finish soon4')).toBeNull();
+  expect(screen.getByTestId('plan-more-week')).toHaveTextContent(/^See 1 more/);
+
+  // What is left on a done goal folds the same way.
+  await fireEvent.press(screen.getByTestId('goal-check'));
+  expect(screen.getAllByTestId('step-row')).toHaveLength(3);
+  expect(screen.getByTestId('plan-more-later')).toHaveTextContent(
+    /^See 11 more/,
+  );
 });
 
 it('makes a step from today the focus, and clears it', async () => {
@@ -308,7 +355,7 @@ it('can mark a goal as done while steps are left, and open it again', async () =
   await render(
     <Host initial={{ ...fresh, steps: [step('s', 'Tune it', 0, ago(0))] }} />,
   );
-  await fireEvent.press(screen.getByTestId('goal-done'));
+  await fireEvent.press(screen.getByTestId('goal-check'));
   screen.getByText('Goal done');
   screen.getByText('Finished Dec 23');
   screen.getByText('Left unfinished');
@@ -317,10 +364,27 @@ it('can mark a goal as done while steps are left, and open it again', async () =
   await fireEvent.press(screen.getByTestId('goal-reopen'));
   screen.getByTestId('big-step');
   expect(screen.queryByText('Goal done')).toBeNull();
+  expect(screen.getByTestId('goal-check')).not.toBeChecked();
 });
 
 it('does not ask what is next on a goal that never had steps', async () => {
   await render(<Host initial={fresh} />);
   expect(screen.queryByText("What's next, or is it done?")).toBeNull();
-  screen.getByTestId('goal-done');
+  screen.getByTestId('goal-check');
+});
+
+it('ticks the goal off beside its name from any tab, and unticks it', async () => {
+  await render(
+    <Host initial={{ ...fresh, steps: [step('s', 'Tune it', 0, ago(0))] }} />,
+  );
+  await fireEvent.press(screen.getByTestId('tab-notes'));
+  await fireEvent.changeText(screen.getByTestId('details-notes'), 'Hard one');
+  await fireEvent.press(screen.getByTestId('goal-check'));
+  // Back on Plan, where it says so.
+  screen.getByText('Goal done');
+  expect(screen.getByTestId('goal-check')).toBeChecked();
+  await fireEvent.press(screen.getByTestId('goal-check'));
+  screen.getByTestId('big-step');
+  await fireEvent.press(screen.getByTestId('tab-notes'));
+  expect(screen.getByTestId('details-notes')).toHaveProp('value', 'Hard one');
 });

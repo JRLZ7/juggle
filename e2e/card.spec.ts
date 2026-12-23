@@ -139,6 +139,44 @@ test('a typed day plans the step, and a step from today can be the focus', async
   await expect(page.getByTestId('plan-later')).toContainText('call mentor');
 });
 
+test('a long list of steps folds after three, and opens and folds again', async ({
+  page,
+}) => {
+  await openNewGoal(page, 'Learn guitar');
+  const add = page.getByTestId('step-add-input');
+  const later = page.getByTestId('plan-later');
+  const rows = later.getByTestId('step-row');
+  const more = page.getByTestId('plan-more-later');
+  // The first step becomes the big one on top, so it is in no list.
+  const added = ['Tune it', 'One', 'Two', 'Three', 'Four', 'Five'];
+  for (const [index, text] of added.entries()) {
+    await add.fill(text);
+    await add.press('Enter');
+    await expect(add).toBeFocused();
+    await expect(add).toHaveValue('');
+    if (index === 3) await expect(more).toHaveCount(0);
+    if (index === 4) await expect(more).toHaveText(/^See 1 more/);
+  }
+  await expect(rows).toHaveCount(3);
+  await expect(more).toHaveText(/^See 2 more/);
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(more).toBeInViewport({ ratio: 1 });
+
+  await more.click();
+  await expect(rows).toHaveCount(5);
+  await expect(more).toHaveText(/^Show less/);
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+
+  // It is still open after a look at another tab.
+  await page.getByTestId('tab-notes').click();
+  await page.getByTestId('tab-plan').click();
+  await expect(rows).toHaveCount(5);
+
+  await more.click();
+  await expect(rows).toHaveCount(3);
+  await expect(more).toHaveText(/^See 2 more/);
+});
+
 test('groups steps under a milestone and attaches a link from the step panel', async ({
   page,
 }) => {
@@ -206,7 +244,7 @@ test('finishing the last step asks what is next, and the goal can be done', asyn
   const add = page.getByTestId('step-add-input');
   await add.fill('Tune it');
   await add.press('Enter');
-  await expect(page.getByTestId('goal-done')).toBeVisible();
+  await expect(page.getByTestId('goal-check')).toBeVisible();
   await card(page).getByTestId('big-step-done').click();
   await expect(page.getByTestId('goal-done-card')).toContainText(
     "What's next, or is it done?",
