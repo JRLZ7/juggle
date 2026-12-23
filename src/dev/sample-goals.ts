@@ -192,7 +192,7 @@ const SAMPLES: readonly Sample[] = [
       },
       { text: 'Take a practice test', day: 4 },
     ],
-    // A gold day, and one of each green.
+    // A gold day, and both greens.
     done: [
       { text: 'Review unit 1', daysAgo: 6 },
       ...Array.from({ length: 10 }, (_, i) => ({
@@ -204,6 +204,9 @@ const SAMPLES: readonly Sample[] = [
       { text: 'Review unit 3', daysAgo: 1 },
       { text: 'Redo quiz 3', daysAgo: 1 },
       { text: 'Ask about question 7', daysAgo: 1 },
+      { text: 'Fix old homework', daysAgo: 1 },
+      { text: 'Make flashcards', daysAgo: 1 },
+      { text: 'Quiz myself', daysAgo: 1 },
     ],
   },
   {

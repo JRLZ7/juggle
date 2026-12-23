@@ -633,7 +633,8 @@ function DayEntries({
             key={entry.id}
             entry={entry}
             theme={theme}
-            tintText={theme.history.threeUp.fill}
+            // The darker green is hard to see on a dark card.
+            tintText={theme.history[theme.dark ? 'some' : 'many'].fill}
             onMenu={() => onMenu(entry)}
           />
         ))

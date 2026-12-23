@@ -13,13 +13,15 @@ export interface BlockColor {
   text: string;
 }
 
-/** History blocks look the same on every goal, whatever its own color. */
+/**
+ * History blocks look the same on every goal, whatever its own color. The
+ * greens are shared by light and dark.
+ */
 export interface HistoryColors {
   /** A day that passed with nothing finished. */
   none: BlockColor;
-  one: BlockColor;
-  two: BlockColor;
-  threeUp: BlockColor;
+  some: BlockColor;
+  many: BlockColor;
   tenUp: BlockColor;
 }
 
@@ -39,6 +41,11 @@ export interface Theme {
   tints: Record<TintName, Tint>;
 }
 
+const historyGreens = {
+  some: { fill: '#4CAF6B', text: '#0B2A16' },
+  many: { fill: '#1B6E3A', text: '#FFFFFF' },
+};
+
 export const lightTheme: Theme = {
   dark: false,
   background: '#F7F7F5',
@@ -52,10 +59,8 @@ export const lightTheme: Theme = {
   onPrimary: '#FFFFFF',
   danger: '#B42318',
   history: {
-    none: { fill: '#EBEBE9', text: '#5F5F64' },
-    one: { fill: '#A3DDB0', text: '#12351F' },
-    two: { fill: '#4CAF6B', text: '#0B2A16' },
-    threeUp: { fill: '#1B6E3A', text: '#FFFFFF' },
+    ...historyGreens,
+    none: { fill: '#E0E0DD', text: '#5F5F64' },
     tenUp: { fill: '#F2B705', text: '#4A3200' },
   },
   tints: {
@@ -81,10 +86,8 @@ export const darkTheme: Theme = {
   onPrimary: '#121214',
   danger: '#FF8A80',
   history: {
+    ...historyGreens,
     none: { fill: '#303034', text: '#A8A8AE' },
-    one: { fill: '#24603A', text: '#D8F5E0' },
-    two: { fill: '#379A58', text: '#06180D' },
-    threeUp: { fill: '#7BE597', text: '#0A2413' },
     tenUp: { fill: '#F7C948', text: '#3D2A00' },
   },
   tints: {

@@ -200,12 +200,11 @@ export function blockState(
 }
 
 /**
- * How a day's count is colored. Few steps apart on purpose: three is already
- * a great day, and ten is rare enough to turn gold.
+ * How a day's count is colored. Few levels on purpose: five is already a
+ * great day, and ten is rare enough to turn gold.
  */
 export function blockLevel(count: number): keyof HistoryColors {
   if (count >= 10) return 'tenUp';
-  if (count >= 3) return 'threeUp';
-  if (count === 2) return 'two';
-  return count === 1 ? 'one' : 'none';
+  if (count >= 5) return 'many';
+  return count >= 1 ? 'some' : 'none';
 }

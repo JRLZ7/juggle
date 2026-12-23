@@ -155,14 +155,13 @@ it('tells days passed, ahead and outside the goal apart', () => {
   expect(state('2027-01-15')).toBe('outside');
 });
 
-it('has one green each for 1, 2 and 3 or more, and gold from 10', () => {
-  expect([0, 1, 2, 3, 5, 9, 10, 14].map(blockLevel)).toEqual([
+it('has a green for 1 to 4, one for 5 to 9, and gold from 10', () => {
+  expect([0, 1, 4, 5, 9, 10, 14].map(blockLevel)).toEqual([
     'none',
-    'one',
-    'two',
-    'threeUp',
-    'threeUp',
-    'threeUp',
+    'some',
+    'some',
+    'many',
+    'many',
     'tenUp',
     'tenUp',
   ]);
