@@ -69,6 +69,13 @@
 - Trying (Claude's call, owner to confirm): "If you have time" on Today. Was open: whether Today suggests a step for goals with nothing set for today ("If you have time").
 - Open: what happens when a goal's last step is finished (there is no way to complete a goal yet).
 
+## Deadline and history (2026-12-23)
+
+- Decided: the bar on the goal card shows only days passed, one day at a time, with "12 days left" under it. Steps finished no longer fill it, since progress is not proportional to time and not every step gets done. No red line. This replaces the bar described above.
+- Decided: an overdue goal grays the bar out ("3 days over"). A goal without a deadline has no bar.
+- Decided: History has Day (the strip), Week, Month and Year views for every goal. A block is a day, a row of seven is a week, and rows add up to months and years, darker with more finished. Views run from the goal's first year to the year of its last day (the deadline, today once overdue, or the day it was marked as done).
+- Claude's call: weeks start on Sunday; days ahead are outlined; tapping a day lists its steps and tapping a month in Year opens it.
+
 ## Open
 
 - AI likely means a pay-per-use API key, not a Claude subscription. Confirm details.
