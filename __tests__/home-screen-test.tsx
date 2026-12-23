@@ -524,9 +524,7 @@ describe('HomeScreen', () => {
       expect(screen.getByTestId('today-big')).toHaveTextContent(
         /Write the intro/,
       );
-      expect(screen.getByTestId('today-count')).toHaveTextContent(
-        '2 for today',
-      );
+      expect(screen.getByTestId('today-title')).toHaveTextContent('Today (2)');
       expect(screen.getByTestId('task-s2')).toHaveTextContent(
         /Pick a domain.*Ship the site/,
       );
@@ -541,13 +539,11 @@ describe('HomeScreen', () => {
       expect(screen.queryByTestId('task-s3')).toBeNull();
     });
 
-    it('says nothing is planned when no step is for today', async () => {
+    it('shows no number when no step is for today', async () => {
       await localGoalStore.save(withSteps().slice(1));
       await renderHome();
       await fireEvent.press(screen.getByTestId('corner-today'));
-      expect(screen.getByTestId('today-count')).toHaveTextContent(
-        'Nothing planned',
-      );
+      expect(screen.getByTestId('today-title')).toHaveTextContent(/^Today$/);
       expect(screen.getByTestId('today-big')).toHaveTextContent(/Pick a book/);
     });
 
@@ -559,9 +555,7 @@ describe('HomeScreen', () => {
       await fireEvent.press(screen.getByTestId('task-focus-b1'));
       expect(screen.getByTestId('today-big')).toHaveTextContent(/Pick a book/);
       // Focusing a step plans it for today.
-      expect(screen.getByTestId('today-count')).toHaveTextContent(
-        '3 for today',
-      );
+      expect(screen.getByTestId('today-title')).toHaveTextContent('Today (3)');
       await fireEvent.press(screen.getByTestId('today-big-clear'));
       expect(screen.getByTestId('today-big')).toHaveTextContent(
         /Write the intro/,
@@ -581,9 +575,7 @@ describe('HomeScreen', () => {
       expect(saved?.steps?.map((s) => s.id)).toEqual(['s1', 's3']);
       await fireEvent.press(screen.getByTestId('home-undo'));
       expect(screen.getByTestId('task-s2')).toBeOnTheScreen();
-      expect(screen.getByTestId('today-count')).toHaveTextContent(
-        '2 for today',
-      );
+      expect(screen.getByTestId('today-title')).toHaveTextContent('Today (2)');
     });
 
     it('brings a finished focus step back as the focus', async () => {
@@ -653,7 +645,7 @@ describe('HomeScreen', () => {
       await fireEvent.press(screen.getByTestId('corner-today'));
       expect(expanded('done-goals-toggle')).toBe(false);
       expect(screen.getByTestId('done-goals-toggle')).toHaveTextContent(
-        /Goals done.*1/,
+        /Goals done.*\(1\)/,
       );
       expect(
         screen
@@ -703,6 +695,7 @@ describe('HomeScreen', () => {
         await fireEvent.press(screen.getByTestId('today-collapse'));
         expect(panelDisplay()).toBe('none');
         expect(screen.getByTestId('today-expand')).toBeOnTheScreen();
+        expect(screen.getByTestId('today-show')).toHaveTextContent('Today (2)');
         expect(await AsyncStorage.getItem(PANEL_KEY)).toBe('closed');
 
         await fireEvent.press(screen.getByTestId('today-expand'));

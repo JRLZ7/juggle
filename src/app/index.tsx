@@ -28,7 +28,7 @@ import { INDICATOR_HEIGHT, type Page, PageFlip } from '@/components/page-flip';
 import { PANEL_TOGGLE, PanelToggle } from '@/components/panel-toggle';
 import { SearchBar } from '@/components/search-bar';
 import { SelectionBar } from '@/components/selection-bar';
-import { type RowOrigin, Taskboard } from '@/components/taskboard';
+import { type RowOrigin, Taskboard, todayTitle } from '@/components/taskboard';
 import { Toast, type ToastState } from '@/components/toast';
 import {
   bubbleOnScreen,
@@ -76,6 +76,9 @@ const PANEL_FADE_MS = 200;
 const CORNER_ROOM = 44;
 /** Room the Select button needs beside a centered search bar. */
 const SELECT_ROOM = 96;
+/** The button that brings Today back, and the room it needs. */
+const SHOW_TODAY_WIDTH = 104;
+const SHOW_TODAY_ROOM = SHOW_TODAY_WIDTH + 10;
 /** Between the window's side and the arrow that brings Today back. */
 const TOGGLE_INSET = 8;
 /** How far the toast's top sits above the bottom of the field. */
@@ -465,14 +468,15 @@ export default function HomeScreen() {
   // back, so it never covers a bubble.
   const sidePadding =
     wide && !panelOpen ? PANEL_TOGGLE + TOGGLE_INSET * 2 : layout.screenPadding;
-  // The search bar stays centered when there is room for the button beside
+  // The search bar stays centered when there is room for the buttons beside
   // it. With Today hidden there always is, if it narrows a little.
   const columnWidth =
     window.width -
     insets.left -
     (panelOpen ? PANEL_WIDTH : insets.right) -
     sidePadding * 2;
-  const searchRoom = columnWidth - SELECT_ROOM * 2;
+  const showTodayRoom = wide && !panelOpen ? SHOW_TODAY_ROOM : 0;
+  const searchRoom = columnWidth - (SELECT_ROOM + showTodayRoom) * 2;
   const roomy = wide && (!panelOpen || searchRoom >= layout.maxContentWidth);
   const selectButton =
     active.length > 0 ? (
@@ -484,7 +488,7 @@ export default function HomeScreen() {
         style={({ pressed }) => [
           styles.select,
           wide ? styles.selectWide : styles.selectNarrow,
-          roomy && styles.selectRoomy,
+          roomy && [styles.selectRoomy, { right: showTodayRoom }],
           {
             backgroundColor: selecting ? theme.primaryFill : theme.surface,
             borderColor: selecting ? theme.primaryFill : theme.border,
@@ -541,6 +545,27 @@ export default function HomeScreen() {
           />
         </View>
         {selectButton}
+        {wide && !panelOpen ? (
+          <Pressable
+            testID="today-show"
+            accessibilityRole="button"
+            accessibilityLabel={`Show ${todayTitle(board, layoutNow)}`}
+            onPress={showToday}
+            style={({ pressed }) => [
+              styles.select,
+              styles.showToday,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
+          >
+            <Text style={[styles.selectText, { color: theme.textPrimary }]}>
+              {todayTitle(board, layoutNow)}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
       <View
         testID="home-middle"
@@ -778,8 +803,15 @@ const styles = StyleSheet.create({
   },
   selectRoomy: {
     position: 'absolute',
+    top: 4,
+  },
+  showToday: {
+    position: 'absolute',
     right: 0,
     top: 4,
+    width: SHOW_TODAY_WIDTH,
+    height: 44,
+    borderRadius: 22,
   },
   selectText: {
     fontSize: 15,

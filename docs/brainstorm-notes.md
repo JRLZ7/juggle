@@ -78,7 +78,7 @@
 - Decided: history blocks are green on every goal, gray when nothing was finished: one green for 1 to 4 steps, a darker one for 5 to 9, and gold from 10. The greens are the same in light and dark. Choosing the color may come later.
 - Decided: each timeframe of the plan lists 3 steps, then "See more".
 - Decided: "Mark goal as done" is a circle beside the goal's name, like the circles on steps.
-- Decided: on Today, "If you have time" folds like "goals done", and both rest at the bottom. Both show their count after the title. On wide windows a round arrow halfway down the edge of Today hides it and brings it back.
+- Decided: on Today, "If you have time" folds like "goals done", and both rest at the bottom. Both show their count after the title. On wide windows a round arrow halfway down the edge of Today hides it and brings it back. Its title counts today's steps, "Today (5)", and while hidden a button with the same name shows it again.
 
 ## Open
 

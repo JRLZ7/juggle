@@ -278,7 +278,7 @@ test('a done goal leaves the field and waits at the end of Today', async ({
   // Its next step was the only one for spare time.
   await expect(page.getByTestId('if-time')).toHaveCount(0);
   const toggle = page.getByTestId('done-goals-toggle');
-  await expect(toggle).toHaveText(/Goals done\s*1/);
+  await expect(toggle).toHaveText(/Goals done\s*\(1\)/);
   await expect(page.getByTestId('done-goal-g2')).toHaveCount(0);
   await toggle.click();
   await page.getByTestId('done-goal-g2').click();
@@ -287,15 +287,15 @@ test('a done goal leaves the field and waits at the end of Today', async ({
 
 test('counts only the steps planned for today', async ({ page }) => {
   await seedToday(page);
-  const count = page.getByTestId('today-count');
-  await expect(count).toHaveText('2 for today');
+  const count = page.getByTestId('today-title');
+  await expect(count).toHaveText('Today (2)');
   await page.getByTestId('if-time-toggle').click();
   await expect(page.getByTestId('task-b1')).toBeVisible();
   await expect(page.getByTestId('task-s3')).toHaveCount(0);
   await page.getByTestId('task-finish-s2').click();
-  await expect(count).toHaveText('1 for today');
+  await expect(count).toHaveText('Today (1)');
   await page.getByTestId('today-big-done').click();
-  await expect(count).toHaveText('Nothing planned');
+  await expect(count).toHaveText('Today');
 });
 
 test('Today stays hidden after a reload until it is asked for', async ({
@@ -329,6 +329,13 @@ test('Today stays hidden after a reload until it is asked for', async ({
   if (!back || !wider) throw new Error('Nothing to measure');
   expect(back.x).toBeGreaterThanOrEqual(wider.x + wider.width);
 
+  // Named like the panel it brings back, and it does so too.
+  const named = page.getByTestId('today-show');
+  await expect(named).toHaveText('Today (2)');
+  await named.click();
+  await expect(panel).toBeVisible();
+  await expect(named).toHaveCount(0);
+  await page.getByTestId('today-collapse').click();
   await show.click();
   await expect(panel).toBeVisible();
   await expect(show).toHaveCount(0);

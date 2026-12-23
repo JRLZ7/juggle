@@ -40,10 +40,11 @@ export interface RowOrigin {
   y: number;
 }
 
-/** How many steps are planned for today, the big one included. */
-function todayCount({ big, today }: TodayBoard, now: Date): number {
+/** "Today (5)": the steps planned for today, the big one included. */
+export function todayTitle({ big, today }: TodayBoard, now: Date): string {
   const bigToday = big !== null && bucketOf(big.step, now) === 'today';
-  return today.length + (bigToday ? 1 : 0);
+  const count = today.length + (bigToday ? 1 : 0);
+  return count > 0 ? `Today (${count})` : 'Today';
 }
 
 /**
@@ -83,7 +84,6 @@ export function Taskboard({
   const [doneOpen, setDoneOpen] = useState(false);
   // With nothing else to show it starts open, so Today is never blank.
   const ifTimeOpen = ifTimeChoice ?? (big === null && today.length === 0);
-  const count = todayCount(board, now);
   const empty = big === null && today.length === 0 && ifTime.length === 0;
   const move = reducedMotion ? undefined : LinearTransition.duration(MOVE_MS);
 
@@ -109,19 +109,12 @@ export function Taskboard({
     <View testID="taskboard" style={[styles.root, style]}>
       <View style={[styles.header, { paddingTop: insetTop }]}>
         <Text
+          testID="today-title"
           accessibilityRole="header"
           style={[styles.title, { color: theme.textPrimary }]}
         >
-          Today
+          {todayTitle(board, now)}
         </Text>
-        {empty ? null : (
-          <Text
-            testID="today-count"
-            style={[styles.count, { color: theme.textMuted }]}
-          >
-            {count === 0 ? 'Nothing planned' : `${count} for today`}
-          </Text>
-        )}
       </View>
       {empty ? (
         <Text style={[styles.empty, { color: theme.textSecondary }]}>
@@ -409,7 +402,7 @@ function Fold({
             {title}
           </Text>
           <Text style={[styles.foldCount, { color: theme.textMuted }]}>
-            {count}
+            ({count})
           </Text>
           <Feather
             name={open ? 'chevron-up' : 'chevron-down'}
@@ -505,9 +498,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingBottom: 8,
   },
@@ -516,9 +506,6 @@ const styles = StyleSheet.create({
     lineHeight: 30,
     fontWeight: '600',
     letterSpacing: -0.3,
-  },
-  count: {
-    fontSize: 13,
   },
   empty: {
     fontSize: 15,
