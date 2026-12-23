@@ -93,4 +93,9 @@ Choices made while building, open to change once tested:
 - Undoing a finished focus step makes it the focus again.
 
 Known rough edges: History and Notes leave empty space at the bottom of the card; "Refine with AI" does nothing yet.
-Still to decide: what happens when a goal's last step is finished.
+
+Decided and built (2026-12-23):
+
+- Finishing a goal's last step asks "What's next, or is it done?". "Mark goal as done" is always in the plan, and in the long-press menu.
+- A done goal leaves the bubbles and Today's steps. It waits in a folded "goals done" list at the end of Today, where it can be opened again.
+- "If you have time" stays.

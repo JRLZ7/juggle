@@ -71,12 +71,13 @@ export function menuTriggerProps(
 
 type Mode = 'menu' | 'rename' | 'delete';
 
-/** A small centered card to rename or delete a goal, over a dimmed backdrop. */
+/** A small centered card to focus, finish, rename or delete a goal, over a dimmed backdrop. */
 export function GoalMenu({
   goal,
   onRename,
   onDelete,
   onToggleFocus,
+  onDone,
   onClose,
 }: {
   goal: Goal | null;
@@ -84,6 +85,8 @@ export function GoalMenu({
   onDelete(id: string): void;
   /** Focuses the goal (or unfocuses it); hidden when not given. */
   onToggleFocus?(id: string): void;
+  /** Marks the goal as done; hidden when not given. */
+  onDone?(id: string): void;
   onClose(): void;
 }) {
   return (
@@ -100,6 +103,7 @@ export function GoalMenu({
           onRename={onRename}
           onDelete={onDelete}
           onToggleFocus={onToggleFocus}
+          onDone={onDone}
           onClose={onClose}
         />
       ) : null}
@@ -112,12 +116,15 @@ function MenuCard({
   onRename,
   onDelete,
   onToggleFocus,
+  onDone,
   onClose,
 }: {
   goal: Goal;
   onRename(id: string, text: string): void;
   onDelete(id: string): void;
   onToggleFocus?(id: string): void;
+  /** Marks the goal as done; hidden when not given. */
+  onDone?(id: string): void;
   onClose(): void;
 }) {
   const theme = useTheme();
@@ -171,6 +178,16 @@ function MenuCard({
                 label={goal.pinned ? 'Unfocus' : 'Focus'}
                 onPress={() => {
                   onToggleFocus(goal.id);
+                  onClose();
+                }}
+              />
+            ) : null}
+            {onDone ? (
+              <ActionButton
+                testID="goal-menu-done"
+                label="Mark as done"
+                onPress={() => {
+                  onDone(goal.id);
                   onClose();
                 }}
               />

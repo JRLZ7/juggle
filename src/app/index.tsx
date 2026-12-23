@@ -669,6 +669,15 @@ export default function HomeScreen() {
           const target = goals.find((goal) => goal.id === id);
           onToggleFocus([id], !target?.pinned);
         }}
+        onDone={(id) => {
+          const before = goals.find((goal) => goal.id === id);
+          onGoalDone(id);
+          setToast({
+            id: Date.now(),
+            text: 'Goal done.',
+            undo: () => onReopenGoal(id, before),
+          });
+        }}
         onClose={() => setMenuId(null)}
       />
     </View>
