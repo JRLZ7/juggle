@@ -9,7 +9,6 @@ import {
   matchesQuery,
   NO_DEADLINE,
   newGoalId,
-  rankGoals,
   renameGoal,
   TINT_ORDER,
   validateGoalText,
@@ -70,42 +69,6 @@ describe('isOverdue', () => {
 
   it('is false for an invalid deadline', () => {
     expect(isOverdue(goal({ deadline: 'nope' }), NOW)).toBe(false);
-  });
-});
-
-describe('rankGoals', () => {
-  it('orders overdue, soonest deadline, then undated newest first', () => {
-    const overdue = goal({ id: 'overdue', deadline: daysFromNow(-3) });
-    const soon = goal({ id: 'soon', deadline: daysFromNow(2) });
-    const later = goal({ id: 'later', deadline: daysFromNow(30) });
-    const newest = goal({ id: 'newest', createdAt: daysFromNow(0) });
-    const oldest = goal({ id: 'oldest', createdAt: daysFromNow(-7) });
-    const ranked = rankGoals([oldest, later, newest, soon, overdue], NOW);
-    expect(ranked.map((g) => g.id)).toEqual([
-      'overdue',
-      'soon',
-      'later',
-      'newest',
-      'oldest',
-    ]);
-  });
-
-  it('treats an invalid deadline as no deadline and does not mutate input', () => {
-    const bad = goal({
-      id: 'bad',
-      deadline: 'nope',
-      createdAt: daysFromNow(-1),
-    });
-    const soon = goal({ id: 'soon', deadline: daysFromNow(2) });
-    const input = [bad, soon];
-    expect(rankGoals(input, NOW).map((g) => g.id)).toEqual(['soon', 'bad']);
-    expect(input.map((g) => g.id)).toEqual(['bad', 'soon']);
-  });
-
-  it('is stable for equal keys', () => {
-    const a = goal({ id: 'a' });
-    const b = goal({ id: 'b' });
-    expect(rankGoals([a, b], NOW).map((g) => g.id)).toEqual(['a', 'b']);
   });
 });
 

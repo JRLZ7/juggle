@@ -172,31 +172,9 @@ function deadlineTime(goal: Goal): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-function createdTime(goal: Goal): number {
-  const time = new Date(goal.createdAt).getTime();
-  return Number.isNaN(time) ? 0 : time;
-}
-
 export function isOverdue(goal: Goal, now: Date): boolean {
   const time = deadlineTime(goal);
   return time !== null && time < now.getTime();
-}
-
-export function rankGoals(goals: readonly Goal[], now: Date): Goal[] {
-  const overdue: Goal[] = [];
-  const upcoming: Goal[] = [];
-  const undated: Goal[] = [];
-  for (const goal of goals) {
-    if (deadlineTime(goal) === null) undated.push(goal);
-    else if (isOverdue(goal, now)) overdue.push(goal);
-    else upcoming.push(goal);
-  }
-  const byDeadline = (a: Goal, b: Goal) =>
-    (deadlineTime(a) ?? 0) - (deadlineTime(b) ?? 0);
-  overdue.sort(byDeadline);
-  upcoming.sort(byDeadline);
-  undated.sort((a, b) => createdTime(b) - createdTime(a));
-  return [...overdue, ...upcoming, ...undated];
 }
 
 export function validateGoalText(
