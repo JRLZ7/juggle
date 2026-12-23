@@ -8,6 +8,8 @@ import {
   rubberBand,
   spiralCells,
 } from '@/bubbles/watch';
+import { bubbleOnScreen, layoutWatch } from '@/components/watch-field';
+import { createGoal, NO_DEADLINE } from '@/goals/goals';
 
 describe('spiralCells', () => {
   it('starts at the center and fills the first ring next', () => {
@@ -56,8 +58,8 @@ describe('fisheyeScale', () => {
       expect(scale).toBeLessThanOrEqual(previous + 1e-9);
       previous = scale;
     }
-    expect(fisheyeScale(200, 0, 200, 300)).toBeCloseTo(EDGE_SCALE, 5);
-    expect(fisheyeScale(400, 0, 200, 300)).toBe(0);
+    expect(fisheyeScale(194, 0, 200, 300)).toBeCloseTo(EDGE_SCALE, 5);
+    expect(fisheyeScale(215, 0, 200, 300)).toBe(0);
   });
 
   it('measures each axis against its own half size', () => {
@@ -106,6 +108,39 @@ describe('placeBubble', () => {
     }
     expect(least).toBeGreaterThan(2);
   });
+});
+
+describe('layoutWatch', () => {
+  it.each([
+    ['a phone', 393, 575],
+    ['a phone with the keyboard up', 393, 372],
+    ['a small phone', 375, 400],
+    ['a laptop', 840, 470],
+  ])(
+    'keeps bubbles on %s apart and inside, whatever is centered',
+    (_, width, height) => {
+      const goals = Array.from({ length: 24 }, (_unused, i) =>
+        createGoal(`Goal ${i}`, NO_DEADLINE, [], new Date(), `g${i}`),
+      );
+      const layout = layoutWatch(goals, { width, height }, new Date());
+      for (const middle of layout.bubbles) {
+        const shown = layout.bubbles
+          .map((b) => bubbleOnScreen(layout, b, -middle.x, -middle.y))
+          .filter((spot) => spot.scale > 0);
+        for (const [i, a] of shown.entries()) {
+          const radius = (a.scale * layout.diameter) / 2;
+          expect(a.x - radius).toBeGreaterThan(0);
+          expect(a.x + radius).toBeLessThan(width);
+          for (const b of shown.slice(i + 1)) {
+            const apart = Math.hypot(a.x - b.x, a.y - b.y);
+            expect(apart).toBeGreaterThan(
+              radius + (b.scale * layout.diameter) / 2,
+            );
+          }
+        }
+      }
+    },
+  );
 });
 
 describe('nearestRest', () => {

@@ -60,12 +60,13 @@ export function spiralCells(
   return cells.slice(0, count).map(({ x, y }) => ({ x: x + 0, y: y + 0 }));
 }
 
-/** Smallest a bubble gets right at the viewport edge. */
+/** Smallest a bubble gets by the viewport edge, before it vanishes. */
 export const EDGE_SCALE = 0.6;
 /** Share of the way to the edge that stays at full size. */
 const FLAT_SHARE = 0.76;
-/** Beyond the edge, bubbles vanish by this far past it. */
-const FADE_PAST_EDGE = 0.15;
+/** Where on the way to the edge a bubble is down to EDGE_SCALE, and gone. */
+const SMALL_AT = 0.97;
+const GONE_AT = 1.04;
 /** Roundness of the region: 2 is an ellipse, higher is closer to the frame. */
 const ROUNDNESS = 3;
 
@@ -88,8 +89,8 @@ export function edgeDistance(
 
 /**
  * A bubble's display scale for its offset from the viewport center: full
- * size through the middle, easing down to EDGE_SCALE at the edge and to
- * nothing a little beyond it.
+ * size through the middle, easing down to EDGE_SCALE near the edge and to
+ * nothing just past it.
  */
 export function fisheyeScale(
   dx: number,
@@ -100,12 +101,12 @@ export function fisheyeScale(
   'worklet';
   const t = edgeDistance(dx, dy, halfWidth, halfHeight);
   if (t <= FLAT_SHARE) return 1;
-  if (t <= 1) {
-    const u = (t - FLAT_SHARE) / (1 - FLAT_SHARE);
+  if (t <= SMALL_AT) {
+    const u = (t - FLAT_SHARE) / (SMALL_AT - FLAT_SHARE);
     const eased = u * u * (3 - 2 * u);
     return 1 - (1 - EDGE_SCALE) * eased;
   }
-  const past = Math.min(1, (t - 1) / FADE_PAST_EDGE);
+  const past = Math.min(1, (t - SMALL_AT) / (GONE_AT - SMALL_AT));
   return EDGE_SCALE * (1 - past);
 }
 
@@ -114,7 +115,7 @@ export function fisheyeScale(
  * ring by RING_FALLOFF: sizes from CENTER_SCALE through 1 toward FAR_SCALE,
  * gaps from CENTER_GAP toward FAR_GAP.
  */
-export const CENTER_SCALE = 1.6;
+export const CENTER_SCALE = 1.75;
 const FAR_SCALE = 0.4;
 const CENTER_GAP = 0.24;
 const FAR_GAP = 0.04;
@@ -170,8 +171,10 @@ export function placeBubble(
     halfWidth,
     halfHeight,
   );
-  // A bubble that shrinks at the edge also moves in, clear of the frame.
-  const at = Math.max(0, reach - (1 - edge) * size * diameter * 0.75);
+  // A bubble that shrinks at the edge also moves in, clear of the frame. One
+  // that is vanishing goes no further, or it would run into its neighbours.
+  const shrunk = 1 - Math.max(edge, EDGE_SCALE);
+  const at = Math.max(0, reach - shrunk * size * diameter * 0.75);
   return {
     x: (dx / length) * at,
     y: (dy / length) * at,
