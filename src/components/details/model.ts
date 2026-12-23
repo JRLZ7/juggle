@@ -229,7 +229,12 @@ export function allDays(goal: Goal, now: Date): HistoryDay[] {
 
 /** Patches for the goal's steps and history, built from its latest state. */
 export const edits = {
-  addStep(goal: Goal, text: string, milestoneId?: string | null): GoalDetails {
+  addStep(
+    goal: Goal,
+    text: string,
+    milestoneId?: string | null,
+    due?: string | null,
+  ): GoalDetails {
     const steps = goal.steps ?? [];
     const order = steps.reduce((max, s) => Math.max(max, s.order), -1) + 1;
     const step: Step = {
@@ -239,7 +244,18 @@ export const edits = {
       order,
     };
     if (milestoneId) step.milestoneId = milestoneId;
+    if (due) step.due = due;
     return { steps: [...steps, step] };
+  },
+  /** Plans a step for a day (ISO), or for later with null. */
+  setDue(goal: Goal, id: string, due: string | null): GoalDetails {
+    return {
+      steps: (goal.steps ?? []).map((s) => {
+        if (s.id !== id) return s;
+        const { due: _due, ...rest } = s;
+        return due ? { ...rest, due } : rest;
+      }),
+    };
   },
   editStep(goal: Goal, id: string, text: string): GoalDetails {
     return {

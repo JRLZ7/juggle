@@ -31,7 +31,7 @@ function isGoal(value: unknown): value is Goal {
   );
 }
 
-const optional = (value: unknown, type: 'string' | 'number') =>
+const optional = (value: unknown, type: 'string' | 'number' | 'boolean') =>
   value === undefined || typeof value === type;
 
 function isResource(value: unknown): value is Resource {
@@ -76,7 +76,9 @@ function isStep(value: unknown): value is Step {
     typeof step.createdAt === 'string' &&
     typeof step.order === 'number' &&
     Number.isFinite(step.order) &&
-    optional(step.milestoneId, 'string')
+    optional(step.milestoneId, 'string') &&
+    optional(step.due, 'string') &&
+    optional(step.focus, 'boolean')
   );
 }
 

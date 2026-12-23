@@ -65,7 +65,8 @@
 - Not urgent: the bubbles need a visual upgrade.
 - Open: steps need a time, since not every step is for today. Proposal: type it in the step ("call mentor fri"), no time means Later.
 - Open: new layout for steps, history and notes. Options shown: A plan grouped by time with tabs for History and Notes, B one timeline, C next step first. Claude suggested A with C's big step on top, and milestones as a small label under each step.
-- Open: whether Today suggests a step for goals with nothing set for today ("If you have time").
+- Decided: layout A (Plan, History and Notes tabs; the plan grouped into Today, This week, Later) with option C's big step on top. One focus step across all of Juggle: tap any Today step to make it the focus; with none chosen, the most urgent step is shown big.
+- Trying (Claude's call, owner to confirm): "If you have time" on Today. Was open: whether Today suggests a step for goals with nothing set for today ("If you have time").
 - Open: what happens when a goal's last step is finished (there is no way to complete a goal yet).
 
 ## Open

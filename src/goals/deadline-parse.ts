@@ -73,7 +73,7 @@ const NUMBER_WORDS: Record<string, number> = {
 };
 
 /** The end of the given day, so a deadline "on" a day lasts all day. */
-function endOfDay(date: Date): Date {
+export function endOfDay(date: Date): Date {
   const result = new Date(date.getTime());
   result.setHours(23, 59, 0, 0);
   return result;

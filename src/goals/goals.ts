@@ -31,6 +31,10 @@ export interface Step {
   /** Missing for a step that sits outside any milestone. */
   milestoneId?: string;
   resources?: Resource[];
+  /** The day to do it, ISO (end of that day). Missing means later. */
+  due?: string;
+  /** The one step to do next, across every goal. */
+  focus?: boolean;
 }
 
 /** A finished step, with an optional note on how it went. */
