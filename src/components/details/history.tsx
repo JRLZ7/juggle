@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -13,6 +13,7 @@ import { menuTriggerProps, PANEL_PRESS_MS } from '@/components/goal-menu';
 import type { Goal, HistoryEntry } from '@/goals/goals';
 import type { Theme } from '@/theme/tokens';
 
+import { AddEntryButton, EntryForm } from './entry-form';
 import {
   type BlockState,
   type BlockView,
@@ -212,6 +213,8 @@ export function HistoryTab({
   look,
   onLook,
   onSeeAll,
+  onAdd,
+  onFocus,
   onMenu,
 }: {
   goal: Goal;
@@ -221,6 +224,9 @@ export function HistoryTab({
   look: HistoryLook;
   onLook(look: HistoryLook): void;
   onSeeAll(): void;
+  onAdd(day: string, text: string, note: string): void;
+  /** The form was opened, so it should clear the keyboard. */
+  onFocus(): void;
   onMenu(entry: HistoryEntry): void;
 }) {
   const { view } = look;
@@ -283,6 +289,8 @@ export function HistoryTab({
           view={view}
           day={look.day}
           onLook={onLook}
+          onAdd={onAdd}
+          onFocus={onFocus}
           onMenu={onMenu}
         />
       )}
@@ -297,6 +305,8 @@ function HistoryBlocks({
   view,
   day,
   onLook,
+  onAdd,
+  onFocus,
   onMenu,
 }: {
   goal: Goal;
@@ -305,6 +315,9 @@ function HistoryBlocks({
   view: BlockView;
   day: string | null;
   onLook(look: HistoryLook): void;
+  onAdd(day: string, text: string, note: string): void;
+  /** The form was opened, so it should clear the keyboard. */
+  onFocus(): void;
   onMenu(entry: HistoryEntry): void;
 }) {
   const today = dayKey(now);
@@ -389,6 +402,8 @@ function HistoryBlocks({
             day={shown}
             now={now}
             theme={theme}
+            onAdd={onAdd}
+            onFocus={onFocus}
             onMenu={onMenu}
           />
         </>
@@ -613,34 +628,60 @@ function DayEntries({
   day,
   now,
   theme,
+  onAdd,
+  onFocus,
   onMenu,
 }: {
   goal: Goal;
   day: string;
   now: Date;
   theme: Theme;
+  onAdd(day: string, text: string, note: string): void;
+  /** The form was opened, so it should clear the keyboard. */
+  onFocus(): void;
   onMenu(entry: HistoryEntry): void;
 }) {
+  const [adding, setAdding] = useState<string | null>(null);
   const entries = historyDays(goal).find(({ key }) => key === day)?.entries;
+  const ahead = day > dayKey(now);
+  const label = dayLabel(day, now);
   return (
     <View testID="history-day-entries" style={styles.dayEntries}>
-      <Text style={[styles.dayTitle, { color: theme.textSecondary }]}>
-        {dayLabel(day, now)}
-      </Text>
-      {entries ? (
-        entries.map((entry) => (
-          <EntryLine
-            key={entry.id}
-            entry={entry}
+      <View style={styles.dayHeader}>
+        <Text style={[styles.dayTitle, { color: theme.textSecondary }]}>
+          {label}
+        </Text>
+        {ahead ? null : (
+          <AddEntryButton
+            day={label}
             theme={theme}
-            // The darker green is hard to see on a dark card.
-            tintText={theme.history[theme.dark ? 'some' : 'many'].fill}
-            onMenu={() => onMenu(entry)}
+            onPress={() => setAdding(adding === day ? null : day)}
           />
-        ))
-      ) : (
+        )}
+      </View>
+      {entries?.map((entry) => (
+        <EntryLine
+          key={entry.id}
+          entry={entry}
+          theme={theme}
+          // The darker green is hard to see on a dark card.
+          tintText={theme.history[theme.dark ? 'some' : 'many'].fill}
+          onMenu={() => onMenu(entry)}
+        />
+      ))}
+      {adding === day ? (
+        <EntryForm
+          key={day}
+          theme={theme}
+          onFocus={onFocus}
+          onDone={(result) => {
+            setAdding(null);
+            if (result) onAdd(day, result.text, result.note);
+          }}
+        />
+      ) : entries ? null : (
         <Text style={[styles.empty, { color: theme.textMuted }]}>
-          {day > dayKey(now) ? 'Still to come' : 'Nothing finished'}
+          {ahead ? 'Still to come' : 'Nothing finished'}
         </Text>
       )}
     </View>
@@ -751,6 +792,11 @@ const styles = StyleSheet.create({
   },
   dayEntries: {
     gap: 10,
+  },
+  dayHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   dayTitle: {
     fontSize: 13,

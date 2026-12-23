@@ -133,6 +133,28 @@ describe('history views', () => {
     expect(screen.getByText('Nothing finished')).toBeOnTheScreen();
   });
 
+  it('adds a step to a past day, and not to one ahead', async () => {
+    await open('month');
+    await fireEvent.press(screen.getByTestId('history-block-2026-12-22'));
+    await fireEvent.press(screen.getByTestId('history-add'));
+    await fireEvent.changeText(
+      screen.getByTestId('entry-text-input'),
+      'Learn a chord',
+    );
+    await fireEvent.press(screen.getByTestId('entry-save'));
+    expect(screen.queryByTestId('entry-form')).toBeNull();
+    screen.getByText('Learn a chord');
+    expect(screen.getByTestId('history-block-2026-12-22')).toHaveProp(
+      'accessibilityLabel',
+      'December 22, 1 finished',
+    );
+    expect(screen.getByTestId('history-period-count')).toHaveTextContent(
+      '2 finished',
+    );
+    await fireEvent.press(screen.getByTestId('history-block-2026-12-24'));
+    expect(screen.queryByTestId('history-add')).toBeNull();
+  });
+
   it('goes back by month, no further than the goal does', async () => {
     await open('month');
     expect(period()).toHaveTextContent('December 2026');
