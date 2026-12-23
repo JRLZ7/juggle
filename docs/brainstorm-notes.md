@@ -62,7 +62,7 @@
 - Decided: history is a horizontal strip with one tile per finished step; a plain click opens an entry; every check-off shows a short Undo popup; bubbles no longer fill up; the new-goal form uses the typed deadline with a guess; the why line looks editable from the start; the progress bar always shows (empty and neutral at first) with a red line for time passed between creation and deadline.
 - Decided: select several goals (Select button top right, or shift+click), then Focus or Delete; more actions later.
 - Next version: keyboard shortcuts for common commands.
-- Trying: bold flat bubbles with white text, the same in light and dark (over glass or white ones). A focused goal gets a ring with a gap around it.
+- Bubbles are white (dark gray in dark mode) with a colored outline that fills in as steps are finished; the glossy, glass and bold ones felt too messy. No steps means a plain full outline. The middle bubble is 1.6 times the ones around it and each ring out is smaller, with less space between bubbles further out; a release always settles on a bubble.
 - Open: steps need a time, since not every step is for today. Proposal: type it in the step ("call mentor fri"), no time means Later.
 - Open: new layout for steps, history and notes. Options shown: A plan grouped by time with tabs for History and Notes, B one timeline, C next step first. Claude suggested A with C's big step on top, and milestones as a small label under each step.
 - Decided: layout A (Plan, History and Notes tabs; the plan grouped into Today, This week, Later) with option C's big step on top. One focus step across all of Juggle: tap any Today step to make it the focus; with none chosen, the most urgent step is shown big.

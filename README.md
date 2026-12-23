@@ -1,6 +1,6 @@
 # Juggle
 
-Juggle keeps the goals you are pursuing in view as floating bubbles, so none of them quietly drop out of sight. The closer a deadline, the bigger its bubble.
+Juggle keeps the goals you are pursuing in view as floating bubbles, so none of them quietly drop out of sight. The closer to the middle, the bigger the bubble, and each outline fills in as you finish steps.
 
 ## What it does
 
