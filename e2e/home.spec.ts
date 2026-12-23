@@ -244,6 +244,29 @@ test('finishing a task on the taskboard moves the step to history', async ({
   expect(saved[0].history[0].text).toBe('Pick a domain');
 });
 
+test('a done goal leaves the field and waits at the end of Today', async ({
+  page,
+}) => {
+  await seedToday(page);
+  await expect(page.getByTestId('done-goals')).toHaveCount(0);
+  await page.evaluate(() => {
+    const key = 'juggle.goals.v1';
+    const goals = JSON.parse(window.localStorage.getItem(key) ?? '[]');
+    goals[1].doneAt = new Date().toISOString();
+    window.localStorage.setItem(key, JSON.stringify(goals));
+  });
+  await page.reload();
+  await expect(page.getByTestId('bubble-g1')).toBeVisible();
+  await expect(page.getByTestId('bubble-g2')).toHaveCount(0);
+  await expect(page.getByTestId('task-b1')).toHaveCount(0);
+  const toggle = page.getByTestId('done-goals-toggle');
+  await expect(toggle).toContainText('1 goal done');
+  await expect(page.getByTestId('done-goal-g2')).toHaveCount(0);
+  await toggle.click();
+  await page.getByTestId('done-goal-g2').click();
+  await expect(page.getByTestId('details-card')).toContainText('Read more');
+});
+
 test('counts only the steps planned for today', async ({ page }) => {
   await seedToday(page);
   const count = page.getByTestId('today-count');

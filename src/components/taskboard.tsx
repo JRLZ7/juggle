@@ -15,6 +15,7 @@ import Animated, {
   useReducedMotion,
 } from 'react-native-reanimated';
 
+import { shortDate } from '@/goals/deadline-parse';
 import type { Goal, Step } from '@/goals/goals';
 import {
   type BoardRow,
@@ -46,6 +47,7 @@ export interface RowOrigin {
  */
 export function Taskboard({
   board,
+  done = [],
   now,
   onFinish,
   onFocus,
@@ -55,6 +57,8 @@ export function Taskboard({
   insetBottom = 0,
 }: {
   board: TodayBoard;
+  /** Goals marked as done, newest first. */
+  done?: readonly Goal[];
   now: Date;
   onFinish(goal: Goal, step: Step): void;
   /** Makes a step the focus; null clears it. */
@@ -112,7 +116,8 @@ export function Taskboard({
         <Text style={[styles.empty, { color: theme.textSecondary }]}>
           Add a goal and its next step shows up here.
         </Text>
-      ) : (
+      ) : null}
+      {empty && done.length === 0 ? null : (
         <ScrollView
           style={styles.list}
           contentContainerStyle={[
@@ -153,6 +158,11 @@ export function Taskboard({
             </Animated.View>
           ) : null}
           {ifTime.map((item) => row(item, true))}
+          {done.length > 0 ? (
+            <Animated.View layout={move}>
+              <DoneGoals goals={done} now={now} onOpen={onOpen} />
+            </Animated.View>
+          ) : null}
         </ScrollView>
       )}
     </View>
@@ -326,6 +336,89 @@ function AddRow({
   );
 }
 
+/** Finished goals, folded away until asked for. */
+function DoneGoals({
+  goals,
+  now,
+  onOpen,
+}: {
+  goals: readonly Goal[];
+  now: Date;
+  onOpen(goalId: string, origin: RowOrigin | null): void;
+}) {
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View testID="done-goals">
+      <Pressable
+        testID="done-goals-toggle"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((on) => !on)}
+        style={({ pressed }) => [
+          styles.doneToggle,
+          { opacity: pressed ? 0.6 : 1 },
+        ]}
+      >
+        <Text style={[styles.doneTitle, { color: theme.textSecondary }]}>
+          {goals.length === 1 ? '1 goal done' : `${goals.length} goals done`}
+        </Text>
+        <Feather
+          name={open ? 'chevron-up' : 'chevron-down'}
+          size={15}
+          color={theme.textSecondary}
+        />
+      </Pressable>
+      {open
+        ? goals.map((goal) => {
+            const tint = theme.tints[goal.tint];
+            const day = shortDate(new Date(goal.doneAt ?? ''), now, false);
+            return (
+              <Pressable
+                key={goal.id}
+                testID={`done-goal-${goal.id}`}
+                accessibilityRole="button"
+                accessibilityLabel={`${goal.text}, done ${day}`}
+                onPress={(event) => onOpen(goal.id, touchOrigin(event))}
+                style={({ pressed, hovered }) => [
+                  styles.row,
+                  {
+                    backgroundColor:
+                      pressed || hovered ? theme.surfaceMuted : 'transparent',
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.circle,
+                    { borderColor: tint.fill, backgroundColor: tint.fill },
+                  ]}
+                >
+                  <Feather name="check" size={15} color={tint.text} />
+                </View>
+                <View style={styles.text}>
+                  <Text
+                    numberOfLines={2}
+                    style={[
+                      styles.step,
+                      styles.stepQuiet,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    {goal.text}
+                  </Text>
+                  <Text style={[styles.day, { color: theme.textMuted }]}>
+                    Done {day}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })
+        : null}
+    </View>
+  );
+}
+
 function GoalLine({ goal, day }: { goal: Goal; day: string | null }) {
   const theme = useTheme();
   return (
@@ -390,6 +483,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 20,
     paddingBottom: 4,
+  },
+  doneToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    minHeight: 44,
+    marginTop: 12,
+    paddingHorizontal: 12,
+  },
+  doneTitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   rowWrap: {
     flexDirection: 'row',

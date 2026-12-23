@@ -36,10 +36,12 @@ import {
 } from '@/components/watch-field';
 import {
   createGoal,
+  doneGoals,
   type Goal,
   type GoalWhen,
   matchesQuery,
   newGoalId,
+  openGoals,
   type Step,
   updateGoal,
 } from '@/goals/goals';
@@ -101,6 +103,9 @@ export default function HomeScreen() {
   const now = useNow();
   const { goals, ready, add, rename, remove, update, missed, replace } =
     useGoals();
+  // Done goals leave the field and the plan, and wait at the end of Today.
+  const active = useMemo(() => openGoals(goals), [goals]);
+  const finished = useMemo(() => doneGoals(goals), [goals]);
   const [query, setQuery] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
   const [page, setPage] = useState<Page>('goals');
@@ -128,8 +133,8 @@ export default function HomeScreen() {
   // Deadlines that just passed hold the layout as it was a moment before,
   // so their bubbles burst in place and the field reshuffles afterwards.
   const pendingMissed = useMemo(
-    () => (ready && !burst ? newlyMissed(goals, now) : []),
-    [ready, burst, goals, now],
+    () => (ready && !burst ? newlyMissed(active, now) : []),
+    [ready, burst, active, now],
   );
   const firstMissed = pendingMissed[0]?.deadline;
   const frozenTime =
@@ -141,14 +146,17 @@ export default function HomeScreen() {
   );
 
   const ranked = useMemo(
-    () => rankByPriority(goals, layoutNow),
-    [goals, layoutNow],
+    () => rankByPriority(active, layoutNow),
+    [active, layoutNow],
   );
   const fieldLayout = useMemo(
     () => layoutWatch(ranked, fieldFrame, layoutNow),
     [ranked, fieldFrame, layoutNow],
   );
-  const board = useMemo(() => todayBoard(goals, layoutNow), [goals, layoutNow]);
+  const board = useMemo(
+    () => todayBoard(active, layoutNow),
+    [active, layoutNow],
+  );
 
   const panTo = useCallback(
     (target: { x: number; y: number }) => {
@@ -256,7 +264,7 @@ export default function HomeScreen() {
 
   const onCreate = (text: string, when: GoalWhen) => {
     const goal = add(text, when);
-    const placed = placeNew(goal, goals);
+    const placed = placeNew(goal, active);
     if (
       placed &&
       (placed.pan.x !== offsetX.value || placed.pan.y !== offsetY.value)
@@ -267,7 +275,7 @@ export default function HomeScreen() {
 
   const flyTarget = (text: string, when: GoalWhen): FlyTarget | undefined => {
     const preview = createGoal(text, when, goals, now, PREVIEW_ID);
-    const placed = placeNew(preview, goals);
+    const placed = placeNew(preview, active);
     if (!placed) return undefined;
     return {
       x: fieldFrame.x + placed.spot.x,
@@ -354,7 +362,7 @@ export default function HomeScreen() {
     replace((list) => setFocusStep(list, stepId, new Date()));
 
   const selecting = selection !== null;
-  const selected = goals.filter((goal) => selection?.includes(goal.id));
+  const selected = active.filter((goal) => selection?.includes(goal.id));
   const selectedIds = selected.map((goal) => goal.id);
   const allFocused = selected.every((goal) => goal.pinned);
   const onToggleSelected = useCallback((id: string) => {
@@ -407,7 +415,7 @@ export default function HomeScreen() {
     : null;
   const noticeGoal =
     notices.length > 0
-      ? (goals.find((goal) => goal.id === notices[0]) ?? null)
+      ? (active.find((goal) => goal.id === notices[0]) ?? null)
       : null;
   // A notice for a goal deleted meanwhile is skipped.
   useEffect(() => {
@@ -430,7 +438,7 @@ export default function HomeScreen() {
     window.width - insets.left - PANEL_WIDTH - layout.screenPadding * 2;
   const roomy = wide && columnWidth >= layout.maxContentWidth + SELECT_ROOM * 2;
   const selectButton =
-    goals.length > 0 ? (
+    active.length > 0 ? (
       <Pressable
         testID="select-toggle"
         accessibilityRole="button"
@@ -536,7 +544,7 @@ export default function HomeScreen() {
         >
           <CreateHost
             onCreate={onCreate}
-            emptyState={goals.length === 0}
+            emptyState={active.length === 0}
             flyTarget={flyTarget}
           />
         </View>
@@ -560,6 +568,7 @@ export default function HomeScreen() {
   const taskboard = (
     <Taskboard
       board={board}
+      done={finished}
       now={layoutNow}
       onFinish={onFinishTask}
       onFocus={onFocusStep}
