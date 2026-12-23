@@ -153,7 +153,7 @@ export function Taskboard({
             <View testID="today-free" style={styles.free}>
               <Tumbleweed color={theme.textMuted} />
               <Text style={[styles.freeText, { color: theme.textSecondary }]}>
-                Nothing planned for today
+                Nothing more planned for today
               </Text>
             </View>
           ) : null}
