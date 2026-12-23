@@ -72,6 +72,23 @@ test('finished steps line up sideways, open on a click and can be undone', async
   expect(last?.y).toBe(first?.y);
   expect(last?.x ?? 0).toBeGreaterThan(first?.x ?? 0);
 
+  // The month shows both on today's block, and reaches a step's details.
+  await page.getByTestId('history-view-month').click();
+  await expect(page.getByTestId('history-period-count')).toHaveText(
+    '2 finished',
+  );
+  await expect(
+    page.getByTestId('history-day-entries').getByTestId('history-entry'),
+  ).toHaveCount(2);
+  // Year opens the month that is tapped.
+  await page.getByTestId('history-view-year').click();
+  await page
+    .getByTestId('history-year')
+    .getByRole('button', { name: '2 finished' })
+    .click();
+  await expect(page.getByTestId('history-month')).toBeVisible();
+  await page.getByTestId('history-view-day').click();
+
   await page.getByTestId('details-undo').click();
   await expect(entries).toHaveCount(1);
   await entries.first().click();

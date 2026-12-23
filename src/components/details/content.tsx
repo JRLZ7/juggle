@@ -33,16 +33,14 @@ import { type Bucket, dueLabel, goalBigStep, goalPlan } from '@/goals/plan';
 import { planChips } from '@/goals/plan-chips';
 import { parseStep } from '@/goals/step-parse';
 import type { Theme } from '@/theme/tokens';
-
+import { EntryLine, type HistoryLook, HistoryTab } from './history';
 import {
   allDays,
-  dayKey,
   dayLabel,
   daysLeftWords,
   dayWord,
   deadlineWords,
   edits,
-  historyEntries,
   type LayoutGroup,
   milestoneStatus,
   milestoneStatusWords,
@@ -67,8 +65,6 @@ export type DetailsPage = 'main' | 'steps' | 'history';
 
 const STEP_ROW = 44;
 const FINISH_MS = 650;
-const TILE_WIDTH = 176;
-const TILE_HEIGHT = 200;
 /** Later shows this many steps until it is opened up. */
 const LATER_SHOWN = 3;
 const BUCKETS: { key: Bucket; title: string }[] = [
@@ -262,6 +258,12 @@ export function DetailsContent({
   const chips = planChips(notes, goal.hiddenChips);
   const why = whyReminder(goal, now);
 
+  // Kept here, so leaving the History tab does not lose the place.
+  const [historyLook, setHistoryLook] = useState<HistoryLook>({
+    view: 'day',
+    day: null,
+  });
+
   // The card reports its height; an open panel needs room to breathe.
   const [scrollContent, setScrollContent] = useState<number | null>(null);
   const naturalRef = useRef(onNaturalHeight);
@@ -269,6 +271,8 @@ export function DetailsContent({
   const onPlan = page === 'main' && tab === 'plan';
   const footerShown = onPlan && !done;
   const planHeight = useRef(0);
+  const historyHeight = useRef(0);
+  const onHistory = page === 'main' && tab === 'history';
   useEffect(() => {
     if (scrollContent === null) return;
     const natural = Math.ceil(
@@ -276,19 +280,23 @@ export function DetailsContent({
     );
     if (onPlan) planHeight.current = natural;
     // History and Notes keep Plan's height, so the tabs stay put under the
-    // finger when switching.
+    // finger when switching. History also never shrinks while it is open,
+    // so its arrows do not move between a long month and a short one.
     const floor = panel
       ? PANEL_MIN_HEIGHT
       : page === 'main' && !onPlan
-        ? planHeight.current
+        ? Math.max(planHeight.current, onHistory ? historyHeight.current : 0)
         : 0;
-    naturalRef.current(Math.max(natural, floor));
+    const height = Math.max(natural, floor);
+    if (!panel) historyHeight.current = onHistory ? height : 0;
+    naturalRef.current(height);
   }, [
     scrollContent,
     headerHeight,
     footerHeight,
     footerShown,
     onPlan,
+    onHistory,
     page,
     panel,
   ]);
@@ -684,7 +692,7 @@ export function DetailsContent({
               onPress={() => setLaterOpen(true)}
               style={({ pressed, hovered }) => [
                 styles.more,
-                (pressed || hovered) && styles.entryActive,
+                (pressed || hovered) && styles.dimmed,
               ]}
             >
               <Text style={[styles.moreText, { color: theme.textSecondary }]}>
@@ -719,28 +727,18 @@ export function DetailsContent({
     </>
   );
 
-  const finishedCount = goal.history?.length ?? 0;
   const historyTab = (
-    <View style={styles.section}>
-      <SectionHeader
-        title={
-          finishedCount === 0
-            ? 'Nothing finished yet'
-            : `${finishedCount} finished`
-        }
-        theme={theme}
-        testID="history-see-all"
-        icon={null}
-        onAction={() => onPage('history')}
-      />
-      <HistoryStrip
-        goal={goal}
-        now={now}
-        theme={theme}
-        tintText={tint.text}
-        onMenu={(entry) => openPanel({ kind: 'entry', id: entry.id })}
-      />
-    </View>
+    <HistoryTab
+      goal={goal}
+      now={now}
+      theme={theme}
+      tintText={tint.text}
+      tintFill={tint.fill}
+      look={historyLook}
+      onLook={setHistoryLook}
+      onSeeAll={() => onPage('history')}
+      onMenu={(entry) => openPanel({ kind: 'entry', id: entry.id })}
+    />
   );
 
   const notesTab = (
@@ -1543,147 +1541,6 @@ function HowDidItGo({
   );
 }
 
-function EntryLine({
-  entry,
-  theme,
-  tintText,
-  day,
-  onMenu,
-}: {
-  entry: HistoryEntry;
-  theme: Theme;
-  tintText: string;
-  /** Shown as a tile under this day label, instead of a plain row. */
-  day?: string;
-  onMenu(): void;
-}) {
-  const tile = day !== undefined;
-  return (
-    <Pressable
-      testID="history-entry"
-      accessibilityRole="button"
-      accessibilityHint="Opens its details"
-      {...menuTriggerProps(onMenu, onMenu, PANEL_PRESS_MS)}
-      style={({ pressed, hovered }) => [
-        styles.entry,
-        tile && styles.tile,
-        tile && { backgroundColor: theme.surfaceMuted },
-        (pressed || hovered) && styles.entryActive,
-      ]}
-    >
-      {tile ? (
-        <Text style={[styles.dayLabel, { color: theme.textSecondary }]}>
-          {day}
-        </Text>
-      ) : null}
-      <View style={styles.entryRow}>
-        <Feather
-          name="check"
-          size={tile ? 12 : 14}
-          color={tintText}
-          style={styles.entryCheck}
-        />
-        <View style={styles.entryBody}>
-          <Text
-            numberOfLines={tile ? 4 : undefined}
-            style={[
-              tile ? styles.entryTextSmall : styles.entryText,
-              { color: theme.textPrimary },
-            ]}
-          >
-            {entry.text}
-          </Text>
-          {entry.note ? (
-            <Text
-              numberOfLines={tile ? 2 : undefined}
-              style={[
-                tile ? styles.entryNoteSmall : styles.entryNote,
-                { color: theme.textSecondary },
-              ]}
-            >
-              {entry.note}
-            </Text>
-          ) : null}
-          {entry.milestoneTitle || entry.resources?.length ? (
-            <View style={styles.entryMeta}>
-              {entry.milestoneTitle ? (
-                <Text
-                  testID="entry-milestone"
-                  numberOfLines={1}
-                  style={[styles.entryMilestone, { color: theme.textMuted }]}
-                >
-                  {entry.milestoneTitle}
-                </Text>
-              ) : null}
-              {entry.resources?.length ? (
-                <View style={styles.entryLinks}>
-                  <Feather name="link-2" size={11} color={theme.textMuted} />
-                  <Text
-                    style={[styles.entryMilestone, { color: theme.textMuted }]}
-                  >
-                    {entry.resources.length}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
-function HistoryStrip({
-  goal,
-  now,
-  theme,
-  tintText,
-  onMenu,
-}: {
-  goal: Goal;
-  now: Date;
-  theme: Theme;
-  tintText: string;
-  onMenu(entry: HistoryEntry): void;
-}) {
-  const entries = historyEntries(goal);
-  const strip = useRef<ScrollViewInstance>(null);
-  const seen = useRef(false);
-  if (entries.length === 0) {
-    return (
-      <Text style={[styles.empty, { color: theme.textMuted }]}>
-        Finish a step and it shows up here, newest on the right.
-      </Text>
-    );
-  }
-  return (
-    <ScrollView
-      ref={strip}
-      testID="history-strip"
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.stripScroll}
-      contentContainerStyle={styles.strip}
-      // Newest is on the right, so start there.
-      onContentSizeChange={() => {
-        strip.current?.scrollToEnd({ animated: seen.current });
-        seen.current = true;
-      }}
-    >
-      {entries.map((entry) => (
-        <EntryLine
-          key={entry.id}
-          entry={entry}
-          theme={theme}
-          tintText={tintText}
-          day={dayLabel(dayKey(new Date(entry.doneAt)), now)}
-          onMenu={() => onMenu(entry)}
-        />
-      ))}
-    </ScrollView>
-  );
-}
-
 function StepsPage({
   goal,
   theme,
@@ -2082,21 +1939,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     paddingVertical: 8,
   },
-  entryMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  entryMilestone: {
-    fontSize: 11,
-    lineHeight: 15,
-    flexShrink: 1,
-  },
-  entryLinks: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
   addMilestone: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2278,61 +2120,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
-  // The strip runs to the card's edges, so cards slide out of view there.
-  stripScroll: {
-    marginHorizontal: -20,
-  },
-  // Tiles share one height, so the row reads as even tiles instead
-  // of a ragged edge with a gap under the short ones.
-  strip: {
-    gap: 8,
-    alignItems: 'stretch',
-    paddingHorizontal: 20,
-  },
-  tile: {
-    width: TILE_WIDTH,
-    minHeight: TILE_HEIGHT,
-    borderRadius: 16,
-    padding: 12,
-  },
-  dayLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  entry: {
-    gap: 6,
-  },
-  entryActive: {
+  dimmed: {
     opacity: 0.7,
-  },
-  entryRow: {
-    flexDirection: 'row',
-    gap: 6,
-    alignItems: 'flex-start',
-  },
-  entryCheck: {
-    marginTop: 3,
-  },
-  entryBody: {
-    flex: 1,
-    gap: 2,
-  },
-  entryText: {
-    fontSize: 15,
-    lineHeight: 20,
-  },
-  entryTextSmall: {
-    fontSize: 14,
-    lineHeight: 19,
-  },
-  entryNote: {
-    fontSize: 14,
-    lineHeight: 19,
-  },
-  entryNoteSmall: {
-    fontSize: 12,
-    lineHeight: 16,
   },
   notesBox: {
     borderRadius: 14,

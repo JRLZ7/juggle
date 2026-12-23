@@ -104,6 +104,64 @@ it('opens a finished step with a plain tap', async () => {
   expect(screen.getByTestId('step-panel')).toBeOnTheScreen();
 });
 
+describe('history views', () => {
+  const started: Goal = {
+    ...fresh,
+    createdAt: new Date(2026, 10, 10, 12).toISOString(),
+    deadline: new Date(2027, 0, 14, 12).toISOString(),
+    history: [
+      {
+        id: 'a',
+        text: 'Buy strings',
+        doneAt: new Date(2026, 10, 12, 12).toISOString(),
+      },
+      { id: 'b', text: 'Tune it', doneAt: ago(2) },
+    ],
+  };
+  const open = async (view: string, goal = started) => {
+    await render(<Host initial={goal} />);
+    await fireEvent.press(screen.getByTestId('tab-history'));
+    await fireEvent.press(screen.getByTestId(`history-view-${view}`));
+  };
+  const period = () => screen.getByTestId('history-period');
+
+  it('starts on the current week and lists the day tapped', async () => {
+    await open('week');
+    expect(period()).toHaveTextContent('Dec 20 to 26');
+    expect(screen.getByText('Tune it')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('history-block-2026-12-22'));
+    expect(screen.getByText('Nothing finished')).toBeOnTheScreen();
+  });
+
+  it('goes back by month, no further than the goal does', async () => {
+    await open('month');
+    expect(period()).toHaveTextContent('December 2026');
+    await fireEvent.press(screen.getByTestId('history-earlier'));
+    expect(period()).toHaveTextContent('November 2026');
+    await fireEvent.press(screen.getByText('Buy strings'));
+    expect(screen.getByTestId('step-panel')).toBeOnTheScreen();
+    expect(screen.getByTestId('history-earlier')).toBeDisabled();
+  });
+
+  it('covers the years from start to deadline and opens a month', async () => {
+    await open('year');
+    expect(period()).toHaveTextContent('2026');
+    expect(screen.getByTestId('history-earlier')).toBeDisabled();
+    await fireEvent.press(screen.getByTestId('history-later'));
+    expect(period()).toHaveTextContent('2027');
+    expect(screen.getByTestId('history-later')).toBeDisabled();
+    await fireEvent.press(screen.getByTestId('history-earlier'));
+    await fireEvent.press(screen.getByTestId('history-month-2026-11'));
+    expect(period()).toHaveTextContent('November 2026');
+  });
+
+  it('has every view on a goal made today', async () => {
+    await open('year', { ...fresh, createdAt: ago(0) });
+    expect(period()).toHaveTextContent('2026');
+    expect(screen.getByTestId('history-later')).toBeDisabled();
+  });
+});
+
 it('takes a finished step back with Undo', async () => {
   await render(
     <Host
