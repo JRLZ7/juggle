@@ -3,7 +3,6 @@ import {
   lastActivity,
   markMissed,
   newlyMissed,
-  priorityScore,
   rankByPriority,
   setFocus,
 } from '@/goals/priority';
@@ -28,32 +27,6 @@ function goal(id: string, overrides: Partial<Goal> = {}): Goal {
 
 const ids = (goals: Goal[]) => goals.map((g) => g.id);
 
-describe('priorityScore', () => {
-  it('ranks sooner deadlines higher and overdue highest', () => {
-    const overdue = priorityScore(goal('a', { deadline: at(-1) }), NOW);
-    const soon = priorityScore(goal('b', { deadline: at(1) }), NOW);
-    const later = priorityScore(goal('c', { deadline: at(30) }), NOW);
-    const undated = priorityScore(goal('d'), NOW);
-    expect(overdue).toBeGreaterThan(soon);
-    expect(soon).toBeGreaterThan(later);
-    expect(later).toBeGreaterThan(undated);
-  });
-
-  it('lifts recent work among similar deadlines, but not past a much sooner one', () => {
-    const worked = goal('worked', {
-      deadline: at(10),
-      history: [{ id: 'h', text: 'Did it', doneAt: at(0) }],
-    });
-    const idle = goal('idle', { deadline: at(9) });
-    const urgent = goal('urgent', { deadline: at(1) });
-    expect(ids(rankByPriority([idle, urgent, worked], NOW))).toEqual([
-      'urgent',
-      'worked',
-      'idle',
-    ]);
-  });
-});
-
 describe('lastActivity', () => {
   it('uses the newest finished or added step, else when it was made', () => {
     expect(lastActivity(goal('a'))).toBe(new Date(at(-30)).getTime());
@@ -72,6 +45,49 @@ describe('rankByPriority', () => {
       goal('pinned', { pinned: true }),
     ];
     expect(ids(rankByPriority(goals, NOW))).toEqual(['pinned', 'late']);
+  });
+
+  const due = (days: number) => ({
+    steps: [{ id: 's', text: 'x', createdAt: at(-9), order: 0, due: at(days) }],
+  });
+
+  it('puts goals with steps left for today before sooner deadlines', () => {
+    const goals = [
+      goal('overdue', { deadline: at(-2) }),
+      goal('tomorrow', { deadline: at(1), ...due(1) }),
+      goal('today', due(0)),
+      goal('missed', { deadline: at(40), ...due(-3) }),
+      goal('pinned', { pinned: true }),
+      goal('today-sooner', { deadline: at(9), ...due(0) }),
+    ];
+    expect(ids(rankByPriority(goals, NOW))).toEqual([
+      'pinned',
+      'today-sooner',
+      'missed',
+      'today',
+      'overdue',
+      'tomorrow',
+    ]);
+  });
+
+  it('goes by deadline whatever was worked on, then by the latest work', () => {
+    const did = (days: number) => ({
+      history: [{ id: 'h', text: 'x', doneAt: at(days) }],
+    });
+    const goals = [
+      goal('idle', did(-9)),
+      goal('bad date', { deadline: 'nope', ...did(-20) }),
+      goal('worked', did(0)),
+      goal('later', { deadline: at(10), ...did(0) }),
+      goal('sooner', { deadline: at(9) }),
+    ];
+    expect(ids(rankByPriority(goals, NOW))).toEqual([
+      'sooner',
+      'later',
+      'worked',
+      'idle',
+      'bad date',
+    ]);
   });
 
   it('breaks ties toward the oldest goal', () => {

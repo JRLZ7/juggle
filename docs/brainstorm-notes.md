@@ -50,7 +50,7 @@
 
 - Taskboard of today's tasks. Desktop: a panel on the right of the bubble field. iPhone: a separate layer. A folded page corner in the top right; hold and swipe down to reveal the taskboard. On the taskboard the corner is bottom left; hold and swipe up to go back. A small page indicator panel at the bottom shows which page you're on.
 - Bubble field like the Apple Watch app grid: higher priority goals are bigger and centered, lower priority ones smaller toward the edges; pan around and bubbles grow and shrink with position exactly like the Watch (fisheye).
-- Priority (drives bubble size and centering): worked out from the deadline and how recently you worked on the goal; a focus pin puts a goal at the center; ties go to the oldest goal. A plain tap on the page corner also flips the page, so the hidden gesture is never the only way.
+- Priority (drives bubble size and centering): focused goals first, then goals with steps left for today (missed ones too), then the rest; within each, the soonest deadline first. A goal finished for today moves back out by its deadline. Still tied: the latest worked on, then the oldest. A plain tap on the page corner also flips the page, so the hidden gesture is never the only way.
 - Taskboard content: automatic, the top open step of each active goal, in priority order.
 - Missed deadline: the bubble bursts, then the bubbles reshuffle; a notification screen leads into the remake flow (see research doc).
 - Calendar (school deadlines next to projects): agreed, later.

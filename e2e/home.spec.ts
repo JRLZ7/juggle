@@ -414,6 +414,29 @@ test('a bubble counts its steps for today', async ({ page }) => {
   await expect(count).toHaveText('0/2');
 });
 
+test('goals with steps left today sit in the center', async ({ page }) => {
+  await seedToday(page);
+  // Due tomorrow, but nothing planned for today.
+  await page.evaluate(() => {
+    const key = 'juggle.goals.v1';
+    const goals = JSON.parse(window.localStorage.getItem(key) ?? '[]');
+    goals[1].deadline = new Date(Date.now() + 86_400_000).toISOString();
+    window.localStorage.setItem(key, JSON.stringify(goals));
+  });
+  await page.reload();
+  const width = async (id: string) =>
+    (await page.getByTestId(`bubble-${id}`).boundingBox())?.width ?? 0;
+  const lead = async () => (await width('g1')) - (await width('g2'));
+  await expect.poll(lead).toBeGreaterThan(20);
+  // Done for today, it makes room for the sooner deadline.
+  await page.getByTestId('task-finish-s2').click();
+  await page
+    .getByTestId('today-big')
+    .getByText('Done', { exact: true })
+    .click();
+  await expect.poll(lead).toBeLessThan(-20);
+});
+
 test('Today lines up: its title with Select, and the buttons of each step', async ({
   page,
 }) => {

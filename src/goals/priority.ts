@@ -1,22 +1,5 @@
-import type { Goal } from './goals';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Urgency of a goal whose deadline has passed: above any upcoming one. */
-const OVERDUE_URGENCY = 1.2;
-/** Urgency of a goal without a deadline: below any dated one. */
-const UNDATED_URGENCY = 0.03;
-/** Days until urgency halves: a deadline this far away scores 0.5. */
-const URGENCY_HALF_DAYS = 7;
-/** Points urgency is worth at most (a deadline due now). */
-const URGENCY_POINTS = 100;
-/**
- * Points recent work is worth at most. Small next to urgency, so it only
- * reorders goals whose deadlines are close together (a few days apart).
- */
-const RECENCY_POINTS = 12;
-/** Days for the recency bonus to fall to about a third. */
-const RECENCY_DAYS = 5;
+import { bucketOf } from './due';
+import { type Goal, openSteps } from './goals';
 
 function time(iso: string | null | undefined): number | null {
   if (!iso) return null;
@@ -43,51 +26,32 @@ export function lastActivity(goal: Goal): number {
   return latest;
 }
 
-/** 0 to 1.2: how soon the deadline is. Overdue is highest. */
-export function deadlineUrgency(goal: Goal, now: Date): number {
-  const deadline = time(goal.deadline);
-  if (deadline === null) return UNDATED_URGENCY;
-  const daysLeft = (deadline - now.getTime()) / DAY_MS;
-  if (daysLeft < 0) return OVERDUE_URGENCY;
-  return 1 / (1 + daysLeft / URGENCY_HALF_DAYS);
-}
-
-/** 0 to 1: how recently the goal was worked on. */
-export function recency(goal: Goal, now: Date): number {
-  const days = Math.max(0, (now.getTime() - lastActivity(goal)) / DAY_MS);
-  return Math.exp(-days / RECENCY_DAYS);
+/** Whether a step is still waiting for today, planned or missed earlier. */
+function waitsToday(goal: Goal, now: Date): boolean {
+  return openSteps(goal).some((step) => bucketOf(step, now) === 'today');
 }
 
 /**
- * How much a goal wants attention now. Deadline urgency leads; recent work
- * lifts a goal among others with similar deadlines. Focus is handled by
- * rankByPriority, not here.
- */
-export function priorityScore(goal: Goal, now: Date): number {
-  return (
-    deadlineUrgency(goal, now) * URGENCY_POINTS +
-    recency(goal, now) * RECENCY_POINTS
-  );
-}
-
-/**
- * Goals from most to least wanting attention: focused goals first, then the
- * rest, each by score, ties to the oldest goal.
+ * Goals from the center outward: focused ones, then those with steps left
+ * for today, then the rest. Within each, the soonest deadline leads (passed
+ * ones first, none last), then the latest work, then the oldest goal.
  */
 export function rankByPriority(goals: readonly Goal[], now: Date): Goal[] {
-  const scored = goals.map((goal) => ({
+  const ranked = goals.map((goal) => ({
     goal,
-    pinned: goal.pinned === true,
-    score: priorityScore(goal, now),
+    group: goal.pinned ? 0 : waitsToday(goal, now) ? 1 : 2,
+    deadline: time(goal.deadline) ?? Number.MAX_VALUE,
+    active: lastActivity(goal),
     created: createdTime(goal),
   }));
-  scored.sort(
+  ranked.sort(
     (a, b) =>
-      Number(b.pinned) - Number(a.pinned) ||
-      b.score - a.score ||
+      a.group - b.group ||
+      a.deadline - b.deadline ||
+      b.active - a.active ||
       a.created - b.created,
   );
-  return scored.map((entry) => entry.goal);
+  return ranked.map((entry) => entry.goal);
 }
 
 /**

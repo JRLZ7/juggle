@@ -4,7 +4,7 @@ Juggle keeps the goals you are pursuing in view as floating bubbles, so none of 
 
 ## What it does
 
-- Shows each goal as a floating bubble. The most urgent goals sit in the center.
+- Shows each goal as a floating bubble. Goals with steps left for today sit in the center, soonest deadline first.
 - Opens a goal into a card with its plan, history and notes. Plans can have milestones, and steps can hold links.
 - Reads dates as you type: "call mentor fri" plans a step for Friday.
 - Keeps one focus step, shown big, so there is always one clear thing to do next.
