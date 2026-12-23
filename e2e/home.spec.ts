@@ -342,3 +342,31 @@ test('groups steps under a milestone and attaches a link from the step panel', a
     'Try real research',
   );
 });
+
+test('dev tools fill the field, miss a deadline and leave real goals alone', async ({
+  page,
+}) => {
+  await createGoal(page, 'My real goal');
+  const bubbles = page.locator('[data-testid^="bubble-sample-"]');
+
+  await page.getByTestId('dev-tools').click();
+  await page.getByTestId('dev-typical').click();
+  await expect(bubbles).toHaveCount(12);
+  await expect(page.getByTestId('missed-card')).toHaveCount(0);
+
+  await page.getByTestId('dev-tools').click();
+  await page.getByTestId('dev-miss').click();
+  await expect(page.getByTestId('missed-card')).toContainText(
+    'College essay draft',
+  );
+  await page.getByTestId('missed-not-now').click();
+
+  await page.getByTestId('dev-tools').click();
+  await page.getByTestId('dev-remove').click();
+  await expect(bubbles).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: 'My real goal', exact: true }),
+  ).toBeVisible();
+  await expect(bubbles).toHaveCount(0);
+});

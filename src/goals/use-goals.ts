@@ -22,6 +22,8 @@ export function useGoals(store: GoalStore = localGoalStore): {
   update(id: string, patch: GoalDetails): void;
   focus(id: string, on: boolean): void;
   missed(ids: string[]): void;
+  /** Swaps the whole list, for the dev tools. */
+  replace(change: (goals: readonly Goal[]) => Goal[]): void;
 } {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [ready, setReady] = useState(false);
@@ -125,5 +127,23 @@ export function useGoals(store: GoalStore = localGoalStore): {
     [assertLoaded, commit],
   );
 
-  return { goals, ready, add, rename, remove, update, focus, missed };
+  const replace = useCallback(
+    (change: (goals: readonly Goal[]) => Goal[]) => {
+      assertLoaded();
+      commit(change(latest.current));
+    },
+    [assertLoaded, commit],
+  );
+
+  return {
+    goals,
+    ready,
+    add,
+    rename,
+    remove,
+    update,
+    focus,
+    missed,
+    replace,
+  };
 }

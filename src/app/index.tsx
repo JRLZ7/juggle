@@ -39,6 +39,11 @@ import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { useNow } from '@/hooks/use-now';
 import { layout, useTheme } from '@/theme/tokens';
 
+// Loaded only in development, so sample data stays out of release builds.
+const DevTools = __DEV__
+  ? (require('@/dev/dev-tools') as typeof import('@/dev/dev-tools')).DevTools
+  : null;
+
 const MIDDLE_MARGIN = 12;
 /** Space kept between the field and the keyboard while searching. */
 const KEYBOARD_GAP = 12;
@@ -79,7 +84,7 @@ export default function HomeScreen() {
   const wide = window.width >= WIDE_LAYOUT;
   const reducedMotion = useReducedMotion();
   const now = useNow();
-  const { goals, ready, add, rename, remove, update, focus, missed } =
+  const { goals, ready, add, rename, remove, update, focus, missed, replace } =
     useGoals();
   const [query, setQuery] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -393,6 +398,7 @@ export default function HomeScreen() {
           bursting={burst?.ids}
           burstDelay={burst?.delay}
         />
+        {DevTools ? <DevTools goals={goals} onReplace={replace} /> : null}
       </View>
       <CreateHost
         onCreate={onCreate}
