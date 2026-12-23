@@ -3,7 +3,12 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Goal } from '@/goals/goals';
-import { useTheme } from '@/theme/tokens';
+import {
+  type ForcedScheme,
+  forceScheme,
+  useForcedScheme,
+  useTheme,
+} from '@/theme/tokens';
 import {
   isSample,
   MANY_COUNT,
@@ -14,6 +19,14 @@ import {
 } from './sample-goals';
 
 const FEW_COUNT = 5;
+const LOOKS: { scheme: ForcedScheme; label: string }[] = [
+  { scheme: null, label: 'System' },
+  { scheme: 'light', label: 'Light' },
+  { scheme: 'dark', label: 'Dark' },
+];
+
+// A reload forgets the look chosen here, but the iPhone itself may not.
+forceScheme(null);
 
 /**
  * A wrench button that opens tools for trying the app with sample goals.
@@ -83,6 +96,7 @@ export function DevTools({
                 Your own goals are never changed.
               </Text>
             </View>
+            <LookPicker />
             <ToolButton
               testID="dev-few"
               label={`Fill with ${FEW_COUNT} sample goals`}
@@ -113,6 +127,47 @@ export function DevTools({
         </View>
       </Modal>
     </>
+  );
+}
+
+/** Light or dark. The card stays open, to flip between them. */
+function LookPicker() {
+  const theme = useTheme();
+  const forced = useForcedScheme();
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel="Light or dark"
+      style={[styles.looks, { backgroundColor: theme.surfaceMuted }]}
+    >
+      {LOOKS.map(({ scheme, label }) => {
+        const chosen = scheme === forced;
+        return (
+          <Pressable
+            key={label}
+            testID={`dev-look-${label.toLowerCase()}`}
+            accessibilityRole="radio"
+            aria-checked={chosen}
+            onPress={() => forceScheme(scheme)}
+            style={[
+              styles.look,
+              chosen && {
+                backgroundColor: theme.dark ? theme.border : theme.surface,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.lookText,
+                { color: chosen ? theme.textPrimary : theme.textSecondary },
+              ]}
+            >
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -193,6 +248,22 @@ const styles = StyleSheet.create({
   hint: {
     fontSize: 13,
     textAlign: 'center',
+  },
+  looks: {
+    flexDirection: 'row',
+    height: 48,
+    padding: 4,
+    borderRadius: 24,
+  },
+  look: {
+    flex: 1,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lookText: {
+    fontSize: 15,
+    fontWeight: '500',
   },
   button: {
     height: 48,

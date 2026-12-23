@@ -1,4 +1,5 @@
-import { useColorScheme } from 'react-native';
+import { useSyncExternalStore } from 'react';
+import { Appearance, Platform, useColorScheme } from 'react-native';
 
 import type { TintName } from '@/goals/goals';
 
@@ -100,8 +101,34 @@ export const darkTheme: Theme = {
   },
 };
 
+/** Light or dark whatever the device says; null follows the device. */
+export type ForcedScheme = 'light' | 'dark' | null;
+
+let forcedScheme: ForcedScheme = null;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+/** Forces a color scheme until the app reloads. */
+export function forceScheme(scheme: ForcedScheme) {
+  forcedScheme = scheme;
+  // Keeps the keyboard in step. The web has no such call.
+  if (Platform.OS !== 'web') Appearance.setColorScheme(scheme ?? 'auto');
+  for (const listener of listeners) listener();
+}
+
+export function useForcedScheme(): ForcedScheme {
+  const read = () => forcedScheme;
+  return useSyncExternalStore(subscribe, read, read);
+}
+
 export function useTheme(): Theme {
-  return useColorScheme() === 'dark' ? darkTheme : lightTheme;
+  const device = useColorScheme();
+  return (useForcedScheme() ?? device) === 'dark' ? darkTheme : lightTheme;
 }
 
 /** Shared spacing and sizing, so screens line up with each other. */

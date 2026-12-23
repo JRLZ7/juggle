@@ -458,6 +458,23 @@ test('dev tools fill the field, miss a deadline and leave real goals alone', asy
   await expect(bubbles).toHaveCount(0);
 });
 
+test('dev tools switch between light and dark', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.getByTestId('dev-tools').click();
+  const card = page.getByTestId('dev-tools-card');
+  const light = 'rgb(255, 255, 255)';
+  const dark = 'rgb(28, 28, 31)';
+  await expect(card).toHaveCSS('background-color', light);
+  // The card stays open, and the choice beats the device's.
+  await page.getByTestId('dev-look-dark').click();
+  await expect(card).toHaveCSS('background-color', dark);
+  await page.getByTestId('dev-look-light').click();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(card).toHaveCSS('background-color', light);
+  await page.getByTestId('dev-look-system').click();
+  await expect(card).toHaveCSS('background-color', dark);
+});
+
 test('shift+click selects goals to delete together, and undo restores them', async ({
   page,
 }) => {
