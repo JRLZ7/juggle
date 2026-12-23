@@ -26,7 +26,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { DetailsContent, type DetailsPage } from '@/components/details/content';
 import { RING_SHARE, TRACK_OPACITY } from '@/components/progress-ring';
 import type { Goal, GoalDetails } from '@/goals/goals';
-import { todayProgress } from '@/goals/plan';
+import { dayProgress, todayCount } from '@/goals/plan';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { useTheme, withOpacity } from '@/theme/tokens';
 
@@ -233,7 +233,7 @@ export function GoalDetailsCard({
     size: origin.diameter,
   };
   const line =
-    todayProgress(goal, now) < 1
+    dayProgress(todayCount(goal, now)) < 1
       ? withOpacity(tint.line, TRACK_OPACITY)
       : tint.line;
   const lineWidth = origin.diameter * RING_SHARE;

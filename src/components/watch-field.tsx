@@ -29,7 +29,7 @@ import {
   spiralCells,
 } from '@/bubbles/watch';
 import { type Goal, isOverdue, matchesQuery } from '@/goals/goals';
-import { todayProgress } from '@/goals/plan';
+import { type DayCount, todayCount } from '@/goals/plan';
 import { useTheme } from '@/theme/tokens';
 
 import { Bubble } from './bubble';
@@ -53,8 +53,8 @@ export interface WatchBubble {
   y: number;
   goal: Goal;
   overdue: boolean;
-  /** Share of today's steps that are done; 0 without any. */
-  progress: number;
+  /** Its steps for today. */
+  today: DayCount;
 }
 
 export interface WatchLayout {
@@ -109,7 +109,7 @@ export function layoutWatch(
       y: cell.y,
       goal,
       overdue: isOverdue(goal, now),
-      progress: todayProgress(goal, now),
+      today: todayCount(goal, now),
     };
   });
   return {
@@ -428,7 +428,7 @@ export function WatchField({
                   offsetY={offsetY}
                   matches={matchesQuery(bubble.goal, query)}
                   overdue={bubble.overdue}
-                  progress={bubble.progress}
+                  today={bubble.today}
                   bursting={bursting.includes(bubble.id)}
                   burstDelay={burstDelay}
                   focus={focus}

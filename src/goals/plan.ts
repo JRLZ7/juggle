@@ -126,16 +126,25 @@ export function finishedToday(goals: readonly Goal[], now: Date): boolean {
   );
 }
 
+/** A goal's steps for one day. */
+export interface DayCount {
+  done: number;
+  total: number;
+}
+
 /**
- * Share of a goal's day that is done, 0 to 1: steps finished today, planned
- * or not, against those and what is still planned for today or missed. 0
- * when there is neither: a full circle is earned.
+ * A goal's day so far: steps finished today, planned or not, out of those
+ * and what is still planned for today or missed.
  */
-export function todayProgress(goal: Goal, now: Date): number {
+export function todayCount(goal: Goal, now: Date): DayCount {
   const done = finishedSteps(goal).filter((entry) =>
     isToday(entry.doneAt, now),
   ).length;
-  const total = done + goalPlan(goal, now).today.length;
+  return { done, total: done + goalPlan(goal, now).today.length };
+}
+
+/** Share of the day that is done, 0 to 1. A day without steps is at 0. */
+export function dayProgress({ done, total }: DayCount): number {
   return total > 0 ? done / total : 0;
 }
 

@@ -3,6 +3,7 @@ import { endOfDay } from '@/goals/deadline-parse';
 import type { Goal, Step } from '@/goals/goals';
 import {
   bucketOf,
+  dayProgress,
   dueLabel,
   finishedToday,
   goalBigStep,
@@ -10,7 +11,7 @@ import {
   setFocusStep,
   spareSections,
   todayBoard,
-  todayProgress,
+  todayCount,
 } from '@/goals/plan';
 import { parseStep } from '@/goals/step-parse';
 
@@ -158,22 +159,26 @@ describe('todayBoard', () => {
     expect(finishedToday([{ ...empty, doneAt: day(0) }], NOW)).toBe(true);
   });
 
-  it("fills a goal's circle with today's steps only", () => {
+  it("counts only today's steps on a goal", () => {
     const did = (id: string, offset: number) => ({
       id,
       text: id,
       doneAt: day(offset),
     });
-    const progress = (steps: Step[], history: ReturnType<typeof did>[] = []) =>
-      todayProgress({ ...empty, steps, history }, NOW);
+    const count = (steps: Step[], history: ReturnType<typeof did>[] = []) => {
+      const { done, total } = todayCount({ ...empty, steps, history }, NOW);
+      return `${done}/${total}`;
+    };
     // Nothing for today: other days and earlier work do not count.
-    expect(progress([])).toBe(0);
-    expect(progress([step('a', 1), step('b')], [did('x', -1)])).toBe(0);
+    expect(count([])).toBe('0/0');
+    expect(count([step('a', 1), step('b')], [did('x', -1)])).toBe('0/0');
     // Missed steps wait along with today's.
-    expect(progress([step('a', 0), step('b', -2)])).toBe(0);
-    expect(progress([step('a', 0), step('b', 3)], [did('x', 0)])).toBe(0.5);
+    expect(count([step('a', 0), step('b', -2)])).toBe('0/2');
+    expect(count([step('a', 0), step('b', 3)], [did('x', 0)])).toBe('1/2');
     // Planned or not, a step finished today counts.
-    expect(progress([step('b', 3)], [did('x', 0)])).toBe(1);
+    expect(count([step('b', 3)], [did('x', 0)])).toBe('1/1');
+    expect(dayProgress({ done: 1, total: 2 })).toBe(0.5);
+    expect(dayProgress({ done: 0, total: 0 })).toBe(0);
   });
 
   it('sorts spare time by when it is planned', () => {

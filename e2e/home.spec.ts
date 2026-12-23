@@ -401,6 +401,19 @@ test('a done goal leaves the field and waits at the end of Today', async ({
   await expect(page.getByTestId('details-card')).toContainText('Read more');
 });
 
+test('a bubble counts its steps for today', async ({ page }) => {
+  await seedToday(page);
+  const count = page.getByTestId('today-count-g1');
+  await expect(count).toHaveText('0/2');
+  // Nothing planned today, so nothing to count.
+  await expect(page.getByTestId('bubble-g2')).toBeVisible();
+  await expect(page.getByTestId('today-count-g2')).toBeHidden();
+  await page.getByTestId('task-finish-s2').click();
+  await expect(count).toHaveText('1/2');
+  await page.getByText('Undo').click();
+  await expect(count).toHaveText('0/2');
+});
+
 test('Today lines up: its title with Select, and the buttons of each step', async ({
   page,
 }) => {

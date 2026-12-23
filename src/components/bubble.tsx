@@ -14,6 +14,7 @@ import Animated, {
 
 import { CENTER_SCALE, placeBubble } from '@/bubbles/watch';
 import type { Goal } from '@/goals/goals';
+import { type DayCount, dayProgress } from '@/goals/plan';
 import { useTheme } from '@/theme/tokens';
 
 import { menuTriggerProps, type PressLike } from './goal-menu';
@@ -28,6 +29,8 @@ const MIN_FONT_SIZE = 11;
 const MAX_FONT_SIZE = 15;
 /** Label size as a share of the bubble. */
 const FONT_SHARE = 0.125;
+/** Size of the line under the label, as a share of the label's. */
+const CAPTION_SHARE = 0.85;
 /** Share of the diameter the label may use, so short words stay whole. */
 const TEXT_WIDTH_RATIO = 0.82;
 
@@ -69,7 +72,7 @@ export function Bubble({
   offsetY,
   matches,
   overdue,
-  progress,
+  today,
   bursting = false,
   burstDelay = 0,
   focus,
@@ -93,8 +96,8 @@ export function Bubble({
   offsetY: SharedValue<number>;
   matches: boolean;
   overdue: boolean;
-  /** Share of today's steps that are done; 0 without any. */
-  progress: number;
+  /** Its steps for today, counted under its name. */
+  today: DayCount;
   /** Plays the missed-deadline burst; the bubble reappears when it ends. */
   bursting?: boolean;
   burstDelay?: number;
@@ -116,9 +119,11 @@ export function Bubble({
   // big one stays sharp.
   const box = diameter * CENTER_SCALE;
   const fontSize = bubbleFontSize(diameter) * CENTER_SCALE;
+  const captionSize = fontSize * CAPTION_SHARE;
   // A caption takes the room of the third line.
-  const caption = overdue ? 'Overdue' : goal.pinned ? 'Focus' : null;
-  const labelLines = caption ? 2 : 3;
+  const status = overdue ? 'Overdue' : goal.pinned ? 'Focus' : null;
+  const count = today.total > 0 ? `${today.done}/${today.total}` : null;
+  const labelLines = status || count ? 2 : 3;
   const opacity = useSharedValue(matches ? 1 : FADED_OPACITY);
   // The grid position glides when the layout changes; a new bubble starts in
   // place.
@@ -326,7 +331,7 @@ export function Bubble({
             size={box}
             color={tint.line}
             fill={selected ? tint.fill : theme.surface}
-            progress={progress}
+            progress={dayProgress(today)}
           />
           <Text
             numberOfLines={labelLines}
@@ -342,20 +347,29 @@ export function Bubble({
           >
             {goal.text}
           </Text>
-          {caption ? (
+          {status || count ? (
             <Text
+              numberOfLines={1}
               style={[
                 styles.caption,
                 {
-                  color: selected
-                    ? tint.text
-                    : overdue
-                      ? theme.danger
-                      : theme.textSecondary,
+                  color: selected ? tint.text : theme.textSecondary,
+                  fontSize: captionSize,
+                  lineHeight: Math.round(captionSize * 1.3),
                 },
               ]}
             >
-              {caption}
+              {status ? (
+                <Text
+                  style={overdue && !selected ? { color: theme.danger } : null}
+                >
+                  {status}
+                </Text>
+              ) : null}
+              {status && count ? ' · ' : null}
+              {count ? (
+                <Text testID={`today-count-${goal.id}`}>{count}</Text>
+              ) : null}
             </Text>
           ) : null}
         </Pressable>
@@ -455,8 +469,6 @@ const styles = StyleSheet.create({
   },
   caption: {
     marginTop: 4,
-    fontSize: 16,
-    lineHeight: 20,
     fontWeight: '500',
   },
   particle: {
