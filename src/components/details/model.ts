@@ -376,7 +376,10 @@ export const edits = {
       doneAt: new Date().toISOString(),
       stepId: latest.id,
       addedAt: latest.createdAt,
+      order: latest.order,
     };
+    if (latest.due) entry.due = latest.due;
+    if (latest.note) entry.note = latest.note;
     if (milestone) {
       entry.milestoneId = milestone.id;
       entry.milestoneTitle = milestone.title;
@@ -393,6 +396,24 @@ export const edits = {
       steps: [...(goal.steps ?? []).filter((s) => s.id !== step.id), step],
       history: (goal.history ?? []).filter((e) => e.id !== entryId),
     };
+  },
+  /** Makes a finished step open again, back where it was in the plan. */
+  unfinish(goal: Goal, entry: HistoryEntry): GoalDetails {
+    const steps = goal.steps ?? [];
+    const step: Step = {
+      id: entry.stepId ?? entry.id,
+      text: entry.text,
+      createdAt: entry.addedAt ?? entry.doneAt,
+      order:
+        entry.order ?? steps.reduce((max, s) => Math.max(max, s.order), -1) + 1,
+    };
+    if (entry.due) step.due = entry.due;
+    if (entry.note) step.note = entry.note;
+    if (entry.resources?.length) step.resources = entry.resources;
+    if (goal.milestones?.some((m) => m.id === entry.milestoneId)) {
+      step.milestoneId = entry.milestoneId;
+    }
+    return edits.undoFinish(goal, step, entry.id);
   },
   /** Replaces the resources of a step or a history entry. */
   setResources(

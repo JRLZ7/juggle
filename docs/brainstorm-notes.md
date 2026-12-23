@@ -76,6 +76,7 @@
 - Decided: an overdue goal grays the bar out ("3 days over"). A goal without a deadline has no bar.
 - Decided: History has Day (the strip), Week, Month and Year views for every goal. A block is a day, a row of seven is a week, and rows add up to months and years, darker with more finished. Views run from the goal's first year to the year of its last day (the deadline, today once overdue, or the day it was marked as done).
 - Claude's call: weeks start on Sunday; days ahead are outlined; tapping a day lists its steps and tapping a month in Year opens it.
+- Decided: a step finished by mistake can be taken back at any time: open it in History and tap Not done. It returns to its day, milestone and place in the plan, with its note and links.
 - Decided: history blocks are green on every goal, gray when nothing was finished: one green for 1 to 4 steps, a darker one for 5 to 9, and gold from 10. The greens are the same in light and dark. Choosing the color may come later.
 - Decided: each timeframe of the plan lists 3 steps, then "See more".
 - Decided: "Mark goal as done" is a circle beside the goal's name, like the circles on steps.

@@ -78,7 +78,8 @@ function isStep(value: unknown): value is Step {
     Number.isFinite(step.order) &&
     optional(step.milestoneId, 'string') &&
     optional(step.due, 'string') &&
-    optional(step.focus, 'boolean')
+    optional(step.focus, 'boolean') &&
+    optional(step.note, 'string')
   );
 }
 
@@ -92,6 +93,8 @@ function isEntry(value: unknown): value is HistoryEntry {
     optional(entry.note, 'string') &&
     optional(entry.stepId, 'string') &&
     optional(entry.addedAt, 'string') &&
+    optional(entry.due, 'string') &&
+    optional(entry.order, 'number') &&
     optional(entry.milestoneId, 'string') &&
     optional(entry.milestoneTitle, 'string') &&
     (entry.kind === undefined || entry.kind === 'update')

@@ -390,6 +390,21 @@ export function DetailsContent({
     pending.current.set(step.id, { timer: setTimeout(run, FINISH_MS), run });
   };
 
+  /** Puts a step finished by mistake back in the plan. */
+  const unfinish = (entry: HistoryEntry) => {
+    apply((latest) => edits.unfinish(latest, entry));
+    setJustFinished((id) => (id === entry.id ? null : id));
+    setToast({
+      id: Date.now(),
+      text: 'Back in your plan.',
+      undo: () =>
+        apply((latest) => ({
+          ...edits.removeStep(latest, entry.stepId ?? entry.id),
+          ...edits.restoreEntry(latest, entry),
+        })),
+    });
+  };
+
   const deleted = (undo: () => void) =>
     setToast({ id: Date.now(), text: 'Deleted.', undo });
 
@@ -424,6 +439,14 @@ export function DetailsContent({
           ? () => {
               setPanel(null);
               onFocusStep(panelTarget.step.id);
+            }
+          : undefined
+      }
+      onUnfinish={
+        panelTarget.kind === 'entry' && panelTarget.entry.kind !== 'update'
+          ? () => {
+              setPanel(null);
+              unfinish(panelTarget.entry);
             }
           : undefined
       }

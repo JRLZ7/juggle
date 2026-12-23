@@ -237,6 +237,41 @@ test('groups steps under a milestone and attaches a link from the step panel', a
   );
 });
 
+test('a step finished by mistake goes back to the plan from History', async ({
+  page,
+}) => {
+  await openNewGoal(page, 'Learn guitar');
+  const add = page.getByTestId('step-add-input');
+  await add.fill('Tune it today');
+  await add.press('Enter');
+  const big = card(page).getByTestId('big-step');
+  await expect(big).toContainText('Tune it');
+  await big.getByTestId('big-step-done').click();
+  await expect(big).toHaveCount(0);
+  // Long after the Undo popup is gone.
+  await page.reload();
+  await page
+    .getByRole('button', { name: 'Learn guitar', exact: true })
+    .click({ force: true });
+  await page.getByTestId('tab-history').click();
+  const entry = page.getByTestId('history-entry');
+  await entry.click();
+  const notDone = page
+    .getByTestId('step-panel')
+    .getByRole('button', { name: 'Not done' });
+  await notDone.click();
+  await expect(entry).toHaveCount(0);
+  await expect(page.getByTestId('today-big')).toContainText('Tune it');
+  // That can be a mistake too.
+  await page.getByTestId('details-undo').click();
+  await expect(entry).toHaveCount(1);
+  await entry.click();
+  await notDone.click();
+  await page.getByTestId('tab-plan').click();
+  await expect(big).toContainText('Tune it');
+  await expect(big).toContainText('Today');
+});
+
 test('finishing the last step asks what is next, and the goal can be done', async ({
   page,
 }) => {

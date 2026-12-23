@@ -95,7 +95,7 @@ export function ResourceBadge({
 
 /**
  * A step's panel: its text, when it was added (and finished), its
- * day and resources, then Focus, Edit, Move and Delete.
+ * day and resources, then Focus or Not done, Edit, Move and Delete.
  */
 export function StepPanel({
   target,
@@ -106,6 +106,7 @@ export function StepPanel({
   now,
   onDue,
   onFocus,
+  onUnfinish,
   onResources,
   onEdit,
   onMove,
@@ -122,6 +123,8 @@ export function StepPanel({
   onDue(due: string | null): void;
   /** Makes the step the focus; hidden when not given. */
   onFocus?(): void;
+  /** Puts a finished step back in the plan; hidden when not given. */
+  onUnfinish?(): void;
   onResources(resources: Resource[]): void;
   onEdit(): void;
   onMove(milestoneId: string | null): void;
@@ -399,6 +402,14 @@ export function StepPanel({
                   icon="target"
                   theme={theme}
                   onPress={onFocus}
+                />
+              ) : null}
+              {onUnfinish ? (
+                <Action
+                  label="Not done"
+                  icon="rotate-ccw"
+                  theme={theme}
+                  onPress={onUnfinish}
                 />
               ) : null}
               <Action

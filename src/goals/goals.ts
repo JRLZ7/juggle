@@ -35,6 +35,8 @@ export interface Step {
   due?: string;
   /** The one step to do next, across every goal. */
   focus?: boolean;
+  /** How it went, kept from when it was finished before by mistake. */
+  note?: string;
 }
 
 /** A finished step, with an optional note on how it went. */
@@ -47,6 +49,9 @@ export interface HistoryEntry {
   stepId?: string;
   /** When the step was added, if it came from one. */
   addedAt?: string;
+  /** Where the step was in the plan, to put it back there. */
+  due?: string;
+  order?: number;
   /** The milestone it belonged to, kept by name too in case it goes. */
   milestoneId?: string;
   milestoneTitle?: string;

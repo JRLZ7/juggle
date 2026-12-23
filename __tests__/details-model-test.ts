@@ -12,6 +12,7 @@ import {
 import {
   type Goal,
   type GoalDetails,
+  type HistoryEntry,
   type Step,
   updateGoal,
 } from '@/goals/goals';
@@ -365,5 +366,44 @@ describe('undoFinish', () => {
     const undone = apply(done, edits.undoFinish(done, target, 'e1'));
     expect(stepGroups(undone)).toEqual(stepGroups(planned));
     expect(undone.history).toEqual(planned.history);
+  });
+});
+
+describe('unfinish', () => {
+  const entryOf = (goal: Goal, id: string) =>
+    goal.history?.find((e) => e.id === id) as HistoryEntry;
+
+  it('puts a step back in its place, day and milestone', () => {
+    const due = new Date(2026, 11, 24).toISOString();
+    const goal = apply(planned, edits.setDue(planned, 'b', due));
+    const target = goal.steps?.find((s) => s.id === 'b') as Step;
+    const done = apply(goal, edits.finishStep(goal, target, 'e1'));
+    const back = apply(done, edits.unfinish(done, entryOf(done, 'e1')));
+    expect(back.steps).toContainEqual(target);
+    expect(stepGroups(back)).toEqual(stepGroups(goal));
+    expect(back.history).toEqual(goal.history);
+  });
+
+  it('keeps what was written on how it went', () => {
+    const target = planned.steps?.[1] as Step;
+    let goal = apply(planned, edits.finishStep(planned, target, 'e1'));
+    goal = apply(goal, edits.editEntry(goal, 'e1', { note: 'Went well' }));
+    goal = apply(goal, edits.unfinish(goal, entryOf(goal, 'e1')));
+    const open = goal.steps?.find((s) => s.id === target.id) as Step;
+    goal = apply(goal, edits.finishStep(goal, open, 'e2'));
+    expect(entryOf(goal, 'e2').note).toBe('Went well');
+  });
+
+  it('opens a step added straight to history, without a lost milestone', () => {
+    const entry = { id: 'h9', text: 'z', doneAt: ago(1), milestoneId: 'gone' };
+    const goal = { ...planned, history: [entry] };
+    const back = apply(goal, edits.unfinish(goal, entry));
+    expect(back.history).toEqual([]);
+    expect(back.steps?.at(-1)).toEqual({
+      id: 'h9',
+      text: 'z',
+      createdAt: entry.doneAt,
+      order: 5,
+    });
   });
 });
