@@ -52,7 +52,7 @@ export function MissedCard({
       ]}
     >
       <View style={styles.goalLine}>
-        <View style={[styles.dot, { backgroundColor: tint.text }]} />
+        <View style={[styles.dot, { backgroundColor: tint.bold }]} />
         <Text
           numberOfLines={1}
           style={[styles.goal, { color: theme.textSecondary }]}

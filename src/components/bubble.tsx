@@ -14,7 +14,7 @@ import Animated, {
 
 import { fisheyePull, fisheyeScale } from '@/bubbles/watch';
 import type { Goal } from '@/goals/goals';
-import { useTheme } from '@/theme/tokens';
+import { ON_BOLD, useTheme } from '@/theme/tokens';
 
 import { menuTriggerProps, type PressLike } from './goal-menu';
 
@@ -37,6 +37,8 @@ const OVERDUE_DIAMETER = 128;
 const FOCUS_PUSH = 60;
 const FOCUS_SCALE = 0.92;
 const FOCUS_OPACITY = 0.25;
+/** Space between a bubble and the ring around it. */
+const RING_GAP = 3;
 /** The check on a selected bubble. */
 const BADGE = 26;
 /** A touch browser can report one hold twice (long press, context menu). */
@@ -295,7 +297,7 @@ export function Bubble({
               {
                 borderRadius: radius,
                 borderWidth: 3,
-                borderColor: tint.text,
+                borderColor: tint.bold,
               },
               ringStyle,
             ]}
@@ -306,7 +308,7 @@ export function Bubble({
               key={i}
               index={i}
               radius={radius}
-              color={tint.text}
+              color={tint.bold}
               burst={burst}
             />
           ))}
@@ -331,10 +333,14 @@ export function Bubble({
             styles.circle,
             {
               borderRadius: diameter / 2,
-              backgroundColor: tint.fill,
+              backgroundColor: tint.bold,
               transform: [{ scale: pressed ? 0.97 : 1 }],
             },
-            ring > 0 ? { borderWidth: ring, borderColor: tint.text } : null,
+            ring > 0
+              ? {
+                  boxShadow: `0 0 0 ${RING_GAP}px ${theme.background}, 0 0 0 ${RING_GAP + ring}px ${tint.bold}`,
+                }
+              : null,
           ]}
         >
           <Text
@@ -342,7 +348,7 @@ export function Bubble({
             style={[
               styles.label,
               {
-                color: tint.text,
+                color: ON_BOLD,
                 maxWidth: diameter * TEXT_WIDTH_RATIO,
                 fontSize,
                 lineHeight: Math.round(fontSize * 1.3),
@@ -351,11 +357,7 @@ export function Bubble({
           >
             {goal.text}
           </Text>
-          {caption ? (
-            <Text style={[styles.caption, { color: tint.text }]}>
-              {caption}
-            </Text>
-          ) : null}
+          {caption ? <Text style={styles.caption}>{caption}</Text> : null}
         </Pressable>
         {selected ? (
           <View
@@ -366,12 +368,12 @@ export function Bubble({
               {
                 left: radius + badgeAt - BADGE / 2,
                 top: radius - badgeAt - BADGE / 2,
-                backgroundColor: tint.text,
+                backgroundColor: theme.primaryFill,
                 borderColor: theme.background,
               },
             ]}
           >
-            <Feather name="check" size={14} color={tint.fill} />
+            <Feather name="check" size={14} color={theme.onPrimary} />
           </View>
         ) : null}
       </Animated.View>
@@ -456,7 +458,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 14,
     fontWeight: '600',
-    opacity: 0.75,
+    color: ON_BOLD,
   },
   particle: {
     position: 'absolute',

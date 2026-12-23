@@ -514,7 +514,7 @@ function GoalLine({ goal, day }: { goal: Goal; day: string | null }) {
   return (
     <View style={styles.goalLine}>
       <View
-        style={[styles.dot, { backgroundColor: theme.tints[goal.tint].text }]}
+        style={[styles.dot, { backgroundColor: theme.tints[goal.tint].bold }]}
       />
       <Text
         numberOfLines={1}

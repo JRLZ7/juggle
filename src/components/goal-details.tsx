@@ -27,7 +27,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { DetailsContent, type DetailsPage } from '@/components/details/content';
 import type { Goal, GoalDetails } from '@/goals/goals';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
-import { useTheme } from '@/theme/tokens';
+import { ON_BOLD, useTheme } from '@/theme/tokens';
 
 /** Where the card grows from: the bubble's center and size on screen. */
 export interface BubbleOrigin {
@@ -231,7 +231,7 @@ export function GoalDetailsCard({
     top: origin.y - origin.diameter / 2,
     size: origin.diameter,
   };
-  const fill = tint.fill;
+  const fill = tint.bold;
   const surface = theme.surface;
 
   const dimStyle = useAnimatedStyle(() => ({
@@ -292,7 +292,7 @@ export function GoalDetailsCard({
             style={[
               styles.ghostText,
               {
-                color: tint.text,
+                color: ON_BOLD,
                 maxWidth: origin.diameter * 0.84,
                 fontSize: origin.fontSize,
                 lineHeight: Math.round(origin.fontSize * 1.3),
