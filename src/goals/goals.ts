@@ -296,16 +296,6 @@ export function matchesQuery(goal: Goal, query: string): boolean {
   return words.every((word) => text.includes(word));
 }
 
-/**
- * Share of a goal's steps that are finished, 0 to 1. Null when it has no
- * steps at all, so there is nothing to be behind on.
- */
-export function stepProgress(goal: Goal): number | null {
-  const done = finishedSteps(goal).length;
-  const total = done + openSteps(goal).length;
-  return total > 0 ? done / total : null;
-}
-
 export function newGoalId(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }

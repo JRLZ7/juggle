@@ -113,15 +113,30 @@ export function todayBoard(goals: readonly Goal[], now: Date): TodayBoard {
   };
 }
 
+function isToday(iso: string | undefined, now: Date): boolean {
+  return !!iso && daysUntil(new Date(iso), now) === 0;
+}
+
 /** Whether a step or a whole goal was finished today. */
 export function finishedToday(goals: readonly Goal[], now: Date): boolean {
-  const isToday = (iso: string | null | undefined) =>
-    !!iso && daysUntil(new Date(iso), now) === 0;
   return goals.some(
     (goal) =>
-      isToday(goal.doneAt) ||
-      finishedSteps(goal).some((entry) => isToday(entry.doneAt)),
+      isToday(goal.doneAt, now) ||
+      finishedSteps(goal).some((entry) => isToday(entry.doneAt, now)),
   );
+}
+
+/**
+ * Share of a goal's day that is done, 0 to 1: steps finished today, planned
+ * or not, against those and what is still planned for today or missed. Null
+ * when there is neither.
+ */
+export function todayProgress(goal: Goal, now: Date): number | null {
+  const done = finishedSteps(goal).filter((entry) =>
+    isToday(entry.doneAt, now),
+  ).length;
+  const total = done + goalPlan(goal, now).today.length;
+  return total > 0 ? done / total : null;
 }
 
 /** Steps for spare time that belong under one title. */

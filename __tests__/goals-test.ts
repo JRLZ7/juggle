@@ -11,7 +11,6 @@ import {
   newGoalId,
   rankGoals,
   renameGoal,
-  stepProgress,
   TINT_ORDER,
   validateGoalText,
 } from '@/goals/goals';
@@ -174,24 +173,6 @@ describe('matchesQuery', () => {
 
   it('matches everything for a blank query', () => {
     expect(matchesQuery(goal(), '  ')).toBe(true);
-  });
-});
-
-describe('stepProgress', () => {
-  const step = (id: string) => ({ id, text: id, createdAt: '', order: 0 });
-  const entry = (id: string) => ({ id, text: id, doneAt: '' });
-
-  it('is null for a goal with no steps at all', () => {
-    expect(stepProgress(goal())).toBeNull();
-    const update = { ...entry('u'), kind: 'update' as const };
-    expect(stepProgress(goal({ history: [update] }))).toBeNull();
-  });
-
-  it('is the share of steps that are finished', () => {
-    const steps = [step('a'), step('b'), step('c')];
-    expect(stepProgress(goal({ steps }))).toBe(0);
-    expect(stepProgress(goal({ steps, history: [entry('d')] }))).toBe(0.25);
-    expect(stepProgress(goal({ history: [entry('d')] }))).toBe(1);
   });
 });
 

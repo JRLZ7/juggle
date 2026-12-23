@@ -45,6 +45,12 @@ export interface Theme {
   tints: Record<TintName, Tint>;
 }
 
+/** A "#RRGGBB" color made see-through. */
+export function withOpacity(hex: string, opacity: number): string {
+  const alpha = Math.round(opacity * 255);
+  return `${hex}${alpha.toString(16).padStart(2, '0')}`;
+}
+
 const historyGreens = {
   some: { fill: '#4CAF6B', text: '#0B2A16' },
   many: { fill: '#1B6E3A', text: '#FFFFFF' },

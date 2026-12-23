@@ -24,10 +24,11 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { DetailsContent, type DetailsPage } from '@/components/details/content';
-import { RING_SHARE } from '@/components/progress-ring';
+import { ringLook } from '@/components/progress-ring';
 import type { Goal, GoalDetails } from '@/goals/goals';
+import { todayProgress } from '@/goals/plan';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
-import { useTheme } from '@/theme/tokens';
+import { useTheme, withOpacity } from '@/theme/tokens';
 
 /** Where the card grows from: the bubble's center and size on screen. */
 export interface BubbleOrigin {
@@ -231,8 +232,9 @@ export function GoalDetailsCard({
     top: origin.y - origin.diameter / 2,
     size: origin.diameter,
   };
-  const line = tint.line;
-  const lineWidth = origin.diameter * RING_SHARE;
+  const ring = ringLook(todayProgress(goal, now));
+  const line = withOpacity(tint.line, ring.opacity);
+  const lineWidth = origin.diameter * ring.share;
   const border = theme.border;
   const surface = theme.surface;
 

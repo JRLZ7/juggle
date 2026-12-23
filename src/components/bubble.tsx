@@ -13,7 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { CENTER_SCALE, placeBubble } from '@/bubbles/watch';
-import { type Goal, stepProgress } from '@/goals/goals';
+import type { Goal } from '@/goals/goals';
 import { useTheme } from '@/theme/tokens';
 
 import { menuTriggerProps, type PressLike } from './goal-menu';
@@ -69,6 +69,7 @@ export function Bubble({
   offsetY,
   matches,
   overdue,
+  progress,
   bursting = false,
   burstDelay = 0,
   focus,
@@ -92,6 +93,8 @@ export function Bubble({
   offsetY: SharedValue<number>;
   matches: boolean;
   overdue: boolean;
+  /** Share of today's steps that are done; null without any. */
+  progress: number | null;
   /** Plays the missed-deadline burst; the bubble reappears when it ends. */
   bursting?: boolean;
   burstDelay?: number;
@@ -323,7 +326,7 @@ export function Bubble({
             size={box}
             color={tint.line}
             fill={selected ? tint.fill : theme.surface}
-            progress={stepProgress(goal)}
+            progress={progress}
           />
           <Text
             numberOfLines={labelLines}

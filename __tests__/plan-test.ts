@@ -10,6 +10,7 @@ import {
   setFocusStep,
   spareSections,
   todayBoard,
+  todayProgress,
 } from '@/goals/plan';
 import { parseStep } from '@/goals/step-parse';
 
@@ -155,6 +156,24 @@ describe('todayBoard', () => {
     expect(finishedToday([calm, did(0)], NOW)).toBe(true);
     expect(finishedToday([{ ...empty, doneAt: day(-1) }], NOW)).toBe(false);
     expect(finishedToday([{ ...empty, doneAt: day(0) }], NOW)).toBe(true);
+  });
+
+  it("fills a goal's circle with today's steps only", () => {
+    const did = (id: string, offset: number) => ({
+      id,
+      text: id,
+      doneAt: day(offset),
+    });
+    const progress = (steps: Step[], history: ReturnType<typeof did>[] = []) =>
+      todayProgress({ ...empty, steps, history }, NOW);
+    // Nothing for today: other days and earlier work do not count.
+    expect(progress([])).toBeNull();
+    expect(progress([step('a', 1), step('b')], [did('x', -1)])).toBeNull();
+    // Missed steps wait along with today's.
+    expect(progress([step('a', 0), step('b', -2)])).toBe(0);
+    expect(progress([step('a', 0), step('b', 3)], [did('x', 0)])).toBe(0.5);
+    // Planned or not, a step finished today counts.
+    expect(progress([step('b', 3)], [did('x', 0)])).toBe(1);
   });
 
   it('sorts spare time by when it is planned', () => {
