@@ -230,14 +230,16 @@ const SAMPLES: readonly Sample[] = [
     steps: ['Fill in the sign-up form'],
   },
   {
-    text: 'Read 12 books this year',
-    age: 90,
+    // Over a year of history, for the Year view.
+    text: 'Read 40 books',
+    age: 420,
     due: 100,
     steps: ['Finish the current book', 'Pick the next one'],
-    done: [
-      { text: 'Finish book 1', daysAgo: 70 },
-      { text: 'Finish book 2', daysAgo: 33 },
-    ],
+    done: Array.from({ length: 30 }, (_, i) => ({
+      text: `Finish book ${i + 1}`,
+      // Slow and busy spells, a few on the same day.
+      daysAgo: Math.round(400 - i * 13 - (i % 5) * 4 + (i % 3) * 6),
+    })),
   },
 ];
 
