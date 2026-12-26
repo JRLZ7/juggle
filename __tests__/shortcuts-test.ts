@@ -3,6 +3,7 @@ import {
   ACTIONS,
   actionFor,
   assignKey,
+  changedKeys,
   defaultKeys,
   keyName,
   readKeys,
@@ -22,7 +23,7 @@ describe('shortcut keys', () => {
   });
 
   it('refuses keys that already mean something', () => {
-    for (const key of ['Enter', 'Escape', 'Tab', 'ArrowUp', ' ', '/']) {
+    for (const key of ['Enter', 'Escape', 'ArrowUp', ' ', '/']) {
       expect(keyName(key)).toBeNull();
     }
   });
@@ -47,6 +48,13 @@ describe('shortcut keys', () => {
       'N',
     );
     expect(readKeys(JSON.stringify(keys))).toEqual(keys);
+    // Only the changes are saved.
+    expect(changedKeys(keys)).toEqual({
+      finish: null,
+      search: 'N',
+      'new-goal': 'F',
+    });
+    expect(readKeys(JSON.stringify(changedKeys(keys)))).toEqual(keys);
     expect(readKeys(null)).toEqual(defaultKeys);
     expect(readKeys('oops')).toEqual(defaultKeys);
     expect(readKeys('{"search":"Enter","gone":"Q","undo":7}')).toEqual(

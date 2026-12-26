@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useSyncExternalStore } from 'react';
 
-import { defaultKeys, type Keys, readKeys } from './actions';
+import { changedKeys, defaultKeys, type Keys, readKeys } from './actions';
 
-const STORAGE_KEY = 'juggle.shortcuts.v1';
+const STORAGE_KEY = 'juggle.shortcuts.v2';
 
 let keys: Keys = defaultKeys;
 let loaded = false;
@@ -38,7 +38,8 @@ export function setKeys(next: Keys) {
   changed = true;
   show(next);
   // Only a preference: if it cannot be saved, it still holds for now.
-  AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+  const saved = JSON.stringify(changedKeys(next));
+  AsyncStorage.setItem(STORAGE_KEY, saved).catch(() => {});
 }
 
 /** The key of every action, as set on this device. */

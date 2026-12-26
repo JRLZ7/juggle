@@ -58,7 +58,7 @@ test('makes a goal, plans it and finishes a step without the mouse', async ({
     'Finished "find a teacher"',
   );
   await expect(page.getByText('Focus · 1/1')).toBeVisible();
-  await page.keyboard.press('z');
+  await page.keyboard.press('u');
   await expect(page.getByText('Focus · 0/1')).toBeVisible();
 });
 
@@ -102,9 +102,9 @@ test('searches, and hides Today', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('search-input')).toHaveValue('');
 
-  await page.keyboard.press('t');
+  await page.keyboard.press('Tab');
   await expect(page.getByTestId('taskboard-panel')).toBeHidden();
-  await page.keyboard.press('t');
+  await page.keyboard.press('Tab');
   await expect(page.getByTestId('taskboard-panel')).toBeVisible();
 });
 
@@ -125,7 +125,13 @@ test('changes, swaps, clears and resets shortcuts', async ({ page }) => {
   await expect(settings.getByRole('alert')).toContainText('used by "Search"');
   await page.getByTestId('key-swap').click();
   await expect(key('today')).toHaveText('F');
-  await expect(key('search')).toHaveText('T');
+  await expect(key('search')).toHaveText('Tab');
+
+  // Tab can be given to an action like any other key.
+  await key('today').click();
+  await page.keyboard.press('Tab');
+  await page.getByTestId('key-swap').click();
+  await expect(key('today')).toHaveText('Tab');
 
   await key('finish').click();
   await page.getByTestId('key-clear').click();
@@ -134,7 +140,7 @@ test('changes, swaps, clears and resets shortcuts', async ({ page }) => {
   // Escape stops a change first, and only then closes.
   await key('undo').click();
   await page.keyboard.press('Escape');
-  await expect(key('undo')).toHaveText('Z');
+  await expect(key('undo')).toHaveText('U');
   await expect(settings).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(settings).toBeHidden();
@@ -154,6 +160,13 @@ test('changes, swaps, clears and resets shortcuts', async ({ page }) => {
 });
 
 test('leaves the browser its own shortcuts', async ({ page }) => {
+  // Tab goes on to the next field while typing.
+  await page.keyboard.press('n');
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('create-input')).not.toBeFocused();
+  await expect(page.getByTestId('taskboard-panel')).toBeVisible();
+  await page.keyboard.press('Escape');
+
   await page.keyboard.press('ControlOrMeta+f');
   await expect(page.getByTestId('search-input')).not.toBeFocused();
 });

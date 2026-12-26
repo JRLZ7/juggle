@@ -5,9 +5,9 @@
 export const ACTIONS = [
   { id: 'new-goal', name: 'New goal', where: 'anywhere', key: 'N' },
   { id: 'search', name: 'Search', where: 'anywhere', key: 'F' },
-  { id: 'today', name: 'Show or hide Today', where: 'anywhere', key: 'T' },
+  { id: 'today', name: 'Show or hide Today', where: 'anywhere', key: 'Tab' },
   { id: 'finish', name: 'Finish the next step', where: 'anywhere', key: 'D' },
-  { id: 'undo', name: 'Undo', where: 'anywhere', key: 'Z' },
+  { id: 'undo', name: 'Undo', where: 'anywhere', key: 'U' },
   { id: 'select', name: 'Select goals', where: 'anywhere', key: 'X' },
   { id: 'settings', name: 'Settings', where: 'anywhere', key: ',' },
   { id: 'help', name: 'Show shortcuts', where: 'anywhere', key: '?' },
@@ -35,10 +35,11 @@ export type FixedKey =
 const COMMAND_KEY = '/';
 
 /**
- * A pressed key as it is stored and shown, like "N" or "?". Null when it
- * cannot be a shortcut: keys with a name (Enter, Tab), space, and "/".
+ * A pressed key as it is stored and shown, like "N", "?" or "Tab". Null when
+ * it cannot be a shortcut: other keys with a name (Enter), space, and "/".
  */
 export function keyName(key: string): string | null {
+  if (key === 'Tab') return key;
   if ([...key].length !== 1 || !key.trim() || key === COMMAND_KEY) return null;
   return key.toUpperCase();
 }
@@ -63,6 +64,16 @@ export function assignKey(keys: Keys, id: ActionId, key: string | null): Keys {
   const next = { ...keys, [id]: key };
   if (owner && owner !== id) next[owner] = keys[id];
   return next;
+}
+
+/** The keys that differ from how they come, so new defaults reach the rest. */
+export function changedKeys(keys: Keys): Partial<Keys> {
+  return Object.fromEntries(
+    ACTIONS.filter(({ id }) => keys[id] !== defaultKeys[id]).map(({ id }) => [
+      id,
+      keys[id],
+    ]),
+  );
 }
 
 /** Saved keys, with anything missing or unreadable left as it comes. */

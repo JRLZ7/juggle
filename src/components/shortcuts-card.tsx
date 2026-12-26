@@ -15,6 +15,7 @@ import {
   actionFor,
   actionName,
   assignKey,
+  changedKeys,
   defaultKeys,
   type Keys,
   keyName,
@@ -107,11 +108,13 @@ function Card({
 
   const onKey = (event: KeyboardEvent) => {
     if (!editing || MODIFIERS.includes(event.key)) return;
-    // Tab still reaches the buttons, and Enter or space presses them.
+    // Tab can be a key too. Once there is something to answer, or with Shift,
+    // it reaches the buttons, and Enter or space presses them.
     const onButton = document.activeElement?.closest(
       '[data-testid="key-options"]',
     );
-    if (event.key === 'Tab') return;
+    if (event.key === 'Tab' && (event.shiftKey || taken || refused || onButton))
+      return;
     if (onButton && (event.key === 'Enter' || event.key === ' ')) return;
     event.preventDefault();
     event.stopPropagation();
@@ -144,7 +147,7 @@ function Card({
   }, [editing]);
 
   const owner = taken ? actionFor(keys, taken) : null;
-  const changed = ACTIONS.some(({ id }) => keys[id] !== defaultKeys[id]);
+  const changed = Object.keys(changedKeys(keys)).length > 0;
 
   return (
     <View style={styles.overlay}>

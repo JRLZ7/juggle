@@ -24,7 +24,8 @@ export function leaveField() {
 }
 
 /**
- * Runs actions from the keyboard on web. Only Escape works while typing, and
+ * Runs actions from the keyboard on web. Only Escape works while typing (Tab
+ * goes to the next field, as anywhere), and
  * nothing does while a dialog is open.
  */
 export function useShortcuts(handlers: Handlers) {
@@ -38,6 +39,8 @@ export function useShortcuts(handlers: Handlers) {
       const { key } = event;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.isComposing || document.querySelector(DIALOG)) return;
+      // Shift+Tab still moves through the page's buttons.
+      if (key === 'Tab' && event.shiftKey) return;
       const arrow = key.startsWith('Arrow');
       if (event.repeat && !arrow) return;
       if (key !== 'Escape' && isTyping()) return;
