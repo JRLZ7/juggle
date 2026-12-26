@@ -11,7 +11,7 @@ Juggle keeps the goals you are pursuing in view as floating bubbles, so none of 
 - Collects the steps planned for today on a Today page, with a few more for when you have time.
 - Asks "What's next, or is it done?" after a goal's last step. Done goals wait at the end of Today and can be opened again.
 - Offers undo after finishing or deleting, and selects several goals at once.
-- Saves everything on the device. There is no account and no server.
+- Saves everything on the device, and works offline. Signing in with Google is optional: it keeps your goals the same on every device.
 
 v2 is still being built, so expect changes.
 
@@ -33,6 +33,14 @@ Install Expo Go from the App Store first, then scan the QR code with the iPhone 
 If the phone says it can't connect to the server (common on school, work or public Wi-Fi), stop the server and run `pnpm dev --tunnel` instead. The tunnel needs you to be logged in to a free Expo account (`npx expo login`).
 
 For the browser, run `pnpm web`.
+
+## Sync (optional)
+
+Without this, goals simply stay on the device.
+
+1. Create a free project on [Supabase](https://supabase.com) and run `supabase/migrations/20261225000000_goals.sql` in its SQL Editor.
+2. Turn on Google under Authentication > Sign In / Providers. Under URL Configuration, allow `http://localhost:8081/**`, `juggle://**` and, for Expo Go, `exp://**`. Leave `exp://**` out of a project other people use.
+3. Copy `.env.example` to `.env.local`, fill it in and reload the app.
 
 ## Checks
 

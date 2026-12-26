@@ -113,3 +113,12 @@ Decided and built (2026-12-23):
 - Finishing a goal's last step asks "What's next, or is it done?". "Mark goal as done" is always in the plan, and in the long-press menu.
 - A done goal leaves the bubbles and Today's steps. It waits in a folded "goals done" list at the end of Today, where it can be opened again.
 - "If you have time" stays.
+
+## v3: sign-in and cloud save (started 2026-12-25)
+
+- Decided: Google sign-in first; Microsoft and Apple later (Apple needs a paid account, and the App Store will ask for it).
+- Signing in is optional. "Sync your goals" rests at the end of Today and then shows "Synced", "Syncing" or "Waiting to sync".
+- Goals stay on the device first. The newest change to each goal wins, goal by goal. The first sign-in combines both sides.
+- Changes are sent 1.5 seconds after an edit. Others are looked for when the app opens or comes back, and once a minute.
+- Signing out takes the goals off the device, once they are all saved online. Deleting the account keeps them on the device.
+- Later: keyboard shortcuts, then the AI connector.
