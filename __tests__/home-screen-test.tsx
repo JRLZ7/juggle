@@ -192,7 +192,8 @@ describe('HomeScreen', () => {
     expect(screen.queryByTestId('details-card')).toBeNull();
     await fireEvent.press(screen.getByLabelText('Clear search'));
     await fireEvent.press(screen.getByTestId('bubble-run'));
-    expect(screen.getByTestId('details-card')).toBeOnTheScreen();
+    // It opens once its bubble has reached the middle.
+    expect(await screen.findByTestId('details-card')).toBeOnTheScreen();
   });
 
   it('saves the deadline picked in the new-goal form', async () => {

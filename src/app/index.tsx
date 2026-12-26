@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -98,6 +99,8 @@ const VISIBLE_SCALE = 0.85;
 const PAN_FIRST_MS = 380;
 const BURST_MS = 820;
 const RESHUFFLE_MS = 560;
+/** An opened goal's bubble gliding to the middle, before its card grows. */
+const CENTER_MS = 300;
 /** After this long, the field has settled on the bubble it was sent to. */
 const SETTLE_MS = 700;
 const SPRING = { damping: 24, stiffness: 170, mass: 1 } as const;
@@ -433,24 +436,64 @@ export default function HomeScreen() {
     [panTo],
   );
 
+  // A goal whose bubble is gliding to the middle, to open once it is there.
+  const opening = useRef<{
+    id: string;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const cancelOpening = useCallback(() => {
+    clearTimeout(opening.current?.timer);
+    opening.current = null;
+  }, []);
+  useEffect(() => cancelOpening, [cancelOpening]);
+
   const openDetails = useCallback(
     (id: string, from?: RowOrigin | null, deadline = false) => {
+      if (opening.current?.id === id) return;
+      cancelOpening();
+      // Else the bubble that was clicked has an outline once the card closes.
+      leaveField();
       const small = (x: number, y: number): BubbleOrigin => ({
         x,
         y,
         diameter: 24,
         fontSize: 11,
       });
-      const { width, height } = windowRef.current;
-      const origin = from
-        ? small(from.x, from.y)
-        : (originRef.current(id) ?? small(width / 2, height / 2));
-      setDetails({ id, origin, fromBubble: !from, deadline });
-      // Else the bubble that was clicked has an outline once the card closes.
-      leaveField();
-      if (!from) centerOn(id);
+      if (from) {
+        const origin = small(from.x, from.y);
+        setDetails({ id, origin, fromBubble: false, deadline });
+        return;
+      }
+      const open = () => {
+        opening.current = null;
+        const { width, height } = windowRef.current;
+        const origin = originRef.current(id) ?? small(width / 2, height / 2);
+        setDetails({ id, origin, fromBubble: true, deadline });
+      };
+      const current = layoutRef.current;
+      const bubble = current.bubbles.find((b) => b.id === id);
+      const pan = bubble && offsetToCenter(current, bubble);
+      const waits =
+        pan &&
+        !reducedMotion &&
+        originRef.current(id) !== null &&
+        Math.hypot(pan.x - offsetX.value, pan.y - offsetY.value) > 1;
+      if (!waits) {
+        open();
+        centerOn(id);
+        return;
+      }
+      headingTo.current = { id, at: Date.now() };
+      const glide = {
+        duration: CENTER_MS,
+        easing: Easing.inOut(Easing.cubic),
+      };
+      offsetX.value = withTiming(pan.x, glide);
+      offsetY.value = withTiming(pan.y, glide);
+      // A frame more, as the glide starts on the next one.
+      opening.current = { id, timer: setTimeout(open, CENTER_MS + 16) };
     },
-    [centerOn],
+    [cancelOpening, centerOn, offsetX, offsetY, reducedMotion],
   );
 
   /** The card shrinks back into its bubble, in the middle of the field. */
@@ -583,6 +626,7 @@ export default function HomeScreen() {
   };
   /** Types in a field of the goals page, showing it first if need be. */
   const typeIn = (field: typeof createInput) => {
+    cancelOpening();
     if (!wide) setPage('goals');
     field.current?.focus();
     // A hidden field only takes the keyboard once it shows.
@@ -626,7 +670,8 @@ export default function HomeScreen() {
               ? () => setSelection(selecting ? null : [])
               : undefined,
           Escape: () => {
-            if (isTyping()) {
+            if (opening.current) cancelOpening();
+            else if (isTyping()) {
               leaveField();
               if (searchFocused) setQuery('');
             } else if (selecting) setSelection(null);
