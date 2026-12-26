@@ -6,7 +6,11 @@ import { CARD_PADDING, CreateForm } from './create-form';
 import type { CreateHostProps } from './create-host-props';
 
 /** Web: the form sits in a card under the field; nothing flies. */
-export function CreateHost({ onCreate, emptyState }: CreateHostProps) {
+export function CreateHost({
+  onCreate,
+  emptyState,
+  inputRef,
+}: CreateHostProps) {
   const theme = useTheme();
   return (
     <View style={styles.root}>
@@ -24,7 +28,11 @@ export function CreateHost({ onCreate, emptyState }: CreateHostProps) {
           { backgroundColor: theme.surface, borderColor: theme.border },
         ]}
       >
-        <CreateForm onCreate={onCreate} showLabel={!emptyState} />
+        <CreateForm
+          onCreate={onCreate}
+          showLabel={!emptyState}
+          inputRef={inputRef}
+        />
       </View>
     </View>
   );

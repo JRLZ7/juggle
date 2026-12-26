@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  type TextInputInstance,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -18,7 +19,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { nearestRest } from '@/bubbles/watch';
+import { nearestRest, nextCell } from '@/bubbles/watch';
 import { AccountButton, AccountCard } from '@/components/account-card';
 import { bubbleFontSize } from '@/components/bubble';
 import { CreateHost } from '@/components/create-host';
@@ -30,8 +31,10 @@ import { MatchStepper } from '@/components/match-stepper';
 import { MissedCard } from '@/components/missed-card';
 import { INDICATOR_HEIGHT, type Page, PageFlip } from '@/components/page-flip';
 import { PANEL_TOGGLE, PanelToggle } from '@/components/panel-toggle';
+import { QuietButton } from '@/components/quiet-button';
 import { SearchBar } from '@/components/search-bar';
 import { SelectionBar } from '@/components/selection-bar';
+import { ShortcutsCard, type ShortcutsView } from '@/components/shortcuts-card';
 import { type RowOrigin, Taskboard, todayTitle } from '@/components/taskboard';
 import { Toast, type ToastState } from '@/components/toast';
 import {
@@ -59,6 +62,7 @@ import { newlyMissed, rankByPriority, setFocus } from '@/goals/priority';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { useNow } from '@/hooks/use-now';
 import { useTodayPanel } from '@/hooks/use-today-panel';
+import { isTyping, leaveField, useShortcuts } from '@/shortcuts/use-shortcuts';
 import { useSyncedGoals } from '@/sync/use-synced-goals';
 import { layout, useTheme } from '@/theme/tokens';
 
@@ -94,6 +98,8 @@ const VISIBLE_SCALE = 0.85;
 const PAN_FIRST_MS = 380;
 const BURST_MS = 820;
 const RESHUFFLE_MS = 560;
+/** After this long, the field has settled where an arrow key sent it. */
+const ARROW_MS = 700;
 const SPRING = { damping: 24, stiffness: 170, mass: 1 } as const;
 
 const NO_FRAME: Frame = { x: 0, y: 0, width: 0, height: 0 };
@@ -144,6 +150,11 @@ export default function HomeScreen() {
     account,
   } = useSyncedGoals();
   const [accountOpen, setAccountOpen] = useState(false);
+  const [shortcutsView, setShortcutsView] = useState<ShortcutsView | null>(
+    null,
+  );
+  const createInput = useRef<TextInputInstance>(null);
+  const searchInput = useRef<TextInputInstance>(null);
   // Done goals leave the field and the plan, and wait at the end of Today.
   const active = useMemo(() => openGoals(goals), [goals]);
   const finished = useMemo(() => doneGoals(goals), [goals]);
@@ -154,6 +165,8 @@ export default function HomeScreen() {
   const [details, setDetails] = useState<{
     id: string;
     origin: BubbleOrigin;
+    /** Opened from its bubble, not from a row of Today. */
+    fromBubble: boolean;
     deadline: boolean;
   } | null>(null);
   const cardFocus = useSharedValue(0);
@@ -418,17 +431,27 @@ export default function HomeScreen() {
       const origin = from
         ? small(from.x, from.y)
         : (originRef.current(id) ?? small(width / 2, height / 2));
-      setDetails({ id, origin, deadline });
+      setDetails({ id, origin, fromBubble: !from, deadline });
     },
     [],
   );
+
+  // A bubble can move while its card is open (focusing it, say), and the
+  // card closes to where the bubble is by then.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on a move
+  useEffect(() => {
+    setDetails((current) => {
+      const origin = current?.fromBubble && originRef.current(current.id);
+      return current && origin ? { ...current, origin } : current;
+    });
+  }, [fieldLayout]);
 
   const onSelectBubble = useCallback(
     (id: string) => openDetails(id),
     [openDetails],
   );
 
-  const onFinishTask = (goal: Goal, step: Step) => {
+  const onFinishTask = (goal: Goal, step: Step, text = 'Finished.') => {
     const entryId = newGoalId();
     // Two steps of one goal can be ticked at once, so start from the latest.
     replace((list) => {
@@ -439,7 +462,7 @@ export default function HomeScreen() {
     });
     setToast({
       id: Date.now(),
-      text: 'Finished.',
+      text,
       undo: () =>
         replace((list) => {
           const latest = list.find((g) => g.id === goal.id);
@@ -491,16 +514,6 @@ export default function HomeScreen() {
       undo: () => replace((list) => [...list, ...selected]),
     });
   };
-  // Escape leaves select mode on web.
-  useEffect(() => {
-    if (!selecting || Platform.OS !== 'web') return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelection(null);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [selecting]);
-
   const onFieldFrame = useCallback((frame: Frame) => {
     setFieldFrame((current) => (sameFrame(current, frame) ? current : frame));
   }, []);
@@ -531,6 +544,99 @@ export default function HomeScreen() {
       ? restingBottom - keyboardTop
       : 0;
   const keyboardInset = overlap > 0 ? overlap + KEYBOARD_GAP : 0;
+
+  // The bubble in the middle, or on its way there from an arrow key.
+  const arrowTo = useRef<{ id: string; at: number } | null>(null);
+  const middleBubble = () => {
+    const { bubbles } = fieldLayout;
+    const sent = arrowTo.current;
+    if (sent && Date.now() - sent.at < ARROW_MS) {
+      const bubble = bubbles.find((b) => b.id === sent.id);
+      if (bubble) return bubble;
+    }
+    const rest = nearestRest(bubbles, offsetX.value, offsetY.value);
+    return bubbles.find((b) => b.x + rest.x === 0 && b.y + rest.y === 0);
+  };
+  const move = (dx: number, dy: number) => () => {
+    // Enter then opens the bubble, not a button pressed before.
+    leaveField();
+    if (words) {
+      if (matches.length > 1) stepMatch(dx + dy > 0 ? 1 : -1);
+      return;
+    }
+    const from = middleBubble();
+    const next = from && nextCell(fieldLayout.bubbles, from, dx, dy);
+    if (!next) return;
+    arrowTo.current = { id: next.id, at: Date.now() };
+    panTo(offsetToCenter(fieldLayout, next));
+  };
+  /** Types in a field of the goals page, showing it first if need be. */
+  const typeIn = (field: typeof createInput) => {
+    if (!wide) setPage('goals');
+    field.current?.focus();
+    // A hidden field only takes the keyboard once it shows.
+    if (!isTyping()) setTimeout(() => field.current?.focus(), 0);
+  };
+  const onGoals = wide || page === 'goals';
+  useShortcuts({
+    settings: () => setShortcutsView('settings'),
+    help: () => setShortcutsView('help'),
+    // An open goal has its own.
+    ...(details
+      ? null
+      : {
+          'new-goal': () => {
+            setSelection(null);
+            typeIn(createInput);
+          },
+          search: () => typeIn(searchInput),
+          today: wide
+            ? panelOpen
+              ? () => setTodayOpen(false)
+              : showToday
+            : () => setPage(onGoals ? 'today' : 'goals'),
+          finish:
+            board.big && !selecting
+              ? () => {
+                  if (!board.big) return;
+                  const { goal, step } = board.big;
+                  // Today may be hidden, so it says which step it was.
+                  onFinishTask(goal, step, `Finished "${step.text}"`);
+                }
+              : undefined,
+          undo: toast
+            ? () => {
+                toast.undo();
+                setToast(null);
+              }
+            : undefined,
+          select:
+            onGoals && active.length > 0
+              ? () => setSelection(selecting ? null : [])
+              : undefined,
+          Escape: () => {
+            if (isTyping()) leaveField();
+            else if (selecting) setSelection(null);
+            else setQuery('');
+          },
+          ...(onGoals && {
+            ArrowUp: move(0, -1),
+            ArrowDown: move(0, 1),
+            ArrowLeft: move(-1, 0),
+            ArrowRight: move(1, 0),
+            Enter: () => {
+              if (words) {
+                openMatch();
+                return;
+              }
+              const bubble = middleBubble();
+              if (!bubble) return;
+              if (selecting) onToggleSelected(bubble.id);
+              else openDetails(bubble.id);
+            },
+          }),
+        }),
+  });
 
   const rootStyle = [styles.root, { backgroundColor: theme.background }];
   if (!ready) return <View style={rootStyle} />;
@@ -610,6 +716,7 @@ export default function HomeScreen() {
           ]}
         >
           <SearchBar
+            inputRef={searchInput}
             value={query}
             onChange={setQuery}
             onFocusChange={setSearchFocused}
@@ -700,6 +807,7 @@ export default function HomeScreen() {
             onCreate={onCreate}
             emptyState={active.length === 0}
             flyTarget={flyTarget}
+            inputRef={createInput}
           />
         </View>
         {selecting ? (
@@ -728,11 +836,24 @@ export default function HomeScreen() {
       onFocus={onFocusStep}
       onOpen={openDetails}
       footer={
-        account ? (
-          <AccountButton
-            account={account}
-            onPress={() => setAccountOpen(true)}
-          />
+        account || Platform.OS === 'web' ? (
+          <View style={styles.footer}>
+            {account ? (
+              <AccountButton
+                account={account}
+                onPress={() => setAccountOpen(true)}
+              />
+            ) : null}
+            {/* Only shortcuts so far, which need a keyboard. */}
+            {Platform.OS === 'web' ? (
+              <QuietButton
+                testID="settings-open"
+                icon="settings"
+                text="Settings"
+                onPress={() => setShortcutsView('settings')}
+              />
+            ) : null}
+          </View>
         ) : null
       }
       // Beside the goals, the title lines up with the search bar and Select.
@@ -826,6 +947,15 @@ export default function HomeScreen() {
           openDeadline={details.deadline}
           onUpdate={update}
           onFocusStep={onFocusStep}
+          onToggleFocus={() =>
+            replace((list) =>
+              setFocus(
+                list,
+                [detailsGoal.id],
+                !list.find((goal) => goal.id === detailsGoal.id)?.pinned,
+              ),
+            )
+          }
           onDone={() => onGoalDone(detailsGoal.id)}
           onReopen={(before) => onReopenGoal(detailsGoal.id, before)}
           onClosed={() => setDetails(null)}
@@ -838,6 +968,11 @@ export default function HomeScreen() {
           onClose={() => setAccountOpen(false)}
         />
       ) : null}
+      <ShortcutsCard
+        view={shortcutsView}
+        onView={setShortcutsView}
+        onClose={() => setShortcutsView(null)}
+      />
       <GoalMenu
         goal={menuGoal}
         onRename={rename}
@@ -924,6 +1059,10 @@ const styles = StyleSheet.create({
     opacity: 0,
     // Takes the form out of the tab order too.
     ...Platform.select({ web: { visibility: 'hidden' } as object }),
+  },
+  footer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
   },
   selection: {
     ...StyleSheet.absoluteFill,

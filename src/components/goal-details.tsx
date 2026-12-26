@@ -28,6 +28,7 @@ import { RING_SHARE, TRACK_OPACITY } from '@/components/progress-ring';
 import type { Goal, GoalDetails } from '@/goals/goals';
 import { dayProgress, todayCount } from '@/goals/plan';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
+import { isTyping, leaveField, useShortcuts } from '@/shortcuts/use-shortcuts';
 import { useTheme, withOpacity } from '@/theme/tokens';
 
 /** Where the card grows from: the bubble's center and size on screen. */
@@ -72,6 +73,7 @@ export function GoalDetailsCard({
   openDeadline = false,
   onUpdate,
   onFocusStep,
+  onToggleFocus,
   onDone,
   onReopen,
   onClosed,
@@ -85,6 +87,8 @@ export function GoalDetailsCard({
   onUpdate(id: string, patch: GoalDetails): void;
   /** Makes a step the one focus across all goals; null clears it. */
   onFocusStep?(stepId: string | null): void;
+  /** Focuses the goal, or unfocuses it. */
+  onToggleFocus(): void;
   /** Marks the goal as done. */
   onDone(): void;
   /** Opens a done goal again; `before` is how it was, if known. */
@@ -190,19 +194,16 @@ export function GoalDetailsCard({
     );
   };
 
-  // Escape closes on web.
   const closeRef = useRef(close);
   closeRef.current = close;
-  useEffect(() => {
-    if (!web || typeof document === 'undefined') return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+  useShortcuts({
+    // One level at a time: a menu or page, then the field, then the card.
+    Escape: () => {
       if (escapeRef.current?.()) return;
-      closeRef.current();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [web]);
+      if (isTyping()) leaveField();
+      else close();
+    },
+  });
 
   const closeFromGesture = () => closeRef.current();
   const pan = usePanGesture({
@@ -336,6 +337,7 @@ export function GoalDetailsCard({
             onNaturalHeight={onNaturalHeight}
             onUpdate={(patch) => onUpdate(goal.id, patch)}
             onFocusStep={onFocusStep}
+            onToggleFocus={onToggleFocus}
             onDone={onDone}
             onReopen={onReopen}
             onClose={close}

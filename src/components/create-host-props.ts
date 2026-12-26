@@ -1,3 +1,6 @@
+import type { RefObject } from 'react';
+import type { TextInputInstance } from 'react-native';
+
 import type { GoalWhen } from '@/goals/goals';
 
 /** Where a new goal's bubble will sit, in window coordinates. */
@@ -11,6 +14,8 @@ export interface FlyTarget {
 export interface CreateHostProps {
   onCreate(text: string, when: GoalWhen): void;
   emptyState: boolean;
+  /** The goal field, for shortcuts to type in. Only the web card sets it. */
+  inputRef?: RefObject<TextInputInstance | null>;
   /**
    * Predicts where the bubble for this text and deadline will be placed, so
    * the iPhone card can fly into it. Undefined when it will not be on the

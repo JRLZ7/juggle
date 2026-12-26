@@ -35,6 +35,7 @@ function Host({ initial }: { initial: Goal }) {
         onUpdate={(id, patch) =>
           setGoals((list) => updateGoal(list, id, patch))
         }
+        onToggleFocus={jest.fn()}
         onFocusStep={(id) => setGoals((list) => setFocusStep(list, id, NOW))}
         onDone={() => setGoals((list) => finishGoal(list, initial.id, NOW))}
         onReopen={(before) =>

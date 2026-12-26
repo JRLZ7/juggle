@@ -1,6 +1,13 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { type RefObject, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  type TextInputInstance,
+  View,
+} from 'react-native';
 
 import { useTheme } from '@/theme/tokens';
 
@@ -13,12 +20,14 @@ interface WebKey {
 }
 
 export function SearchBar({
+  inputRef,
   value,
   onChange,
   onFocusChange,
   onStep,
   onOpen,
 }: {
+  inputRef?: RefObject<TextInputInstance | null>;
   value: string;
   onChange(v: string): void;
   onFocusChange?(focused: boolean): void;
@@ -46,6 +55,7 @@ export function SearchBar({
     >
       <Feather name="search" size={18} color={theme.textMuted} />
       <TextInput
+        ref={inputRef}
         testID="search-input"
         value={value}
         onChangeText={onChange}

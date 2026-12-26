@@ -1,0 +1,159 @@
+import { expect, type Page, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await expect(page.getByTestId('create-input')).toBeVisible();
+});
+
+/** Makes a goal with the keyboard alone, and leaves the field. */
+async function addGoal(page: Page, name: string) {
+  await page.keyboard.press('n');
+  await expect(page.getByTestId('create-input')).toBeFocused();
+  await page.keyboard.type(name);
+  await page.keyboard.press('Enter');
+  // Still typing: what comes next is another goal, not shortcuts.
+  await expect(page.getByTestId('create-input')).toHaveValue('');
+  await expect(page.getByTestId('create-input')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('create-input')).not.toBeFocused();
+}
+
+const card = (page: Page) => page.getByTestId('details-card');
+
+test('makes a goal, plans it and finishes a step without the mouse', async ({
+  page,
+}) => {
+  await addGoal(page, 'Learn piano');
+  await page.keyboard.press('Enter');
+  await expect(card(page)).toContainText('Learn piano');
+
+  await page.keyboard.press('a');
+  await expect(page.getByTestId('step-add-input')).toBeFocused();
+  // Letters typed in a field are only text.
+  await page.keyboard.type('find a teacher today');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toBeVisible();
+
+  await page.keyboard.press('3');
+  await expect(page.getByTestId('tab-notes')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.keyboard.press('2');
+  await expect(page.getByTestId('tab-history')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.keyboard.press('p');
+  await expect(page.getByTestId('details-toast')).toContainText('Focused.');
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toBeHidden();
+  await expect(page.getByText('Focus · 0/1')).toBeVisible();
+
+  await page.keyboard.press('d');
+  await expect(page.getByTestId('home-toast')).toContainText(
+    'Finished "find a teacher"',
+  );
+  await expect(page.getByText('Focus · 1/1')).toBeVisible();
+  await page.keyboard.press('z');
+  await expect(page.getByText('Focus · 0/1')).toBeVisible();
+});
+
+test('moves between bubbles with the arrows and opens the middle one', async ({
+  page,
+}) => {
+  for (const name of ['One', 'Two', 'Three', 'Four']) await addGoal(page, name);
+  await page.keyboard.press('Enter');
+  const first = await card(page).getByRole('heading').first().textContent();
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toBeHidden();
+
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(card(page)).toBeVisible();
+  const second = await card(page).getByRole('heading').first().textContent();
+  expect(second).not.toBe(first);
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toBeHidden();
+
+  // Back to the first, then picked in select mode.
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('x');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-testid^="selected-"]')).toHaveCount(1);
+  await expect(card(page)).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-testid^="selected-"]')).toHaveCount(0);
+});
+
+test('searches, and hides Today', async ({ page }) => {
+  await addGoal(page, 'Read a novel');
+  await addGoal(page, 'Run');
+  await page.keyboard.press('f');
+  await page.keyboard.type('novel');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await expect(card(page)).toContainText('Read a novel');
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('search-input')).toHaveValue('');
+
+  await page.keyboard.press('t');
+  await expect(page.getByTestId('taskboard-panel')).toBeHidden();
+  await page.keyboard.press('t');
+  await expect(page.getByTestId('taskboard-panel')).toBeVisible();
+});
+
+test('changes, swaps, clears and resets shortcuts', async ({ page }) => {
+  await page.getByTestId('settings-open').click();
+  const settings = page.getByTestId('shortcuts-card');
+  const key = (id: string) => page.getByTestId(`key-${id}`);
+
+  await key('new-goal').click();
+  await page.keyboard.press('/');
+  await expect(settings.getByRole('alert')).toContainText('can’t be');
+  await page.keyboard.press('g');
+  await expect(key('new-goal')).toHaveText('G');
+
+  // Taken by Search, so it asks first.
+  await key('today').click();
+  await page.keyboard.press('f');
+  await expect(settings.getByRole('alert')).toContainText('used by "Search"');
+  await page.getByTestId('key-swap').click();
+  await expect(key('today')).toHaveText('F');
+  await expect(key('search')).toHaveText('T');
+
+  await key('finish').click();
+  await page.getByTestId('key-clear').click();
+  await expect(key('finish')).toHaveText('–');
+
+  // Escape stops a change first, and only then closes.
+  await key('undo').click();
+  await page.keyboard.press('Escape');
+  await expect(key('undo')).toHaveText('Z');
+  await expect(settings).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+
+  await page.reload();
+  await expect(page.getByTestId('create-input')).toBeVisible();
+  await page.keyboard.press('g');
+  await expect(page.getByTestId('create-input')).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await page.keyboard.press('?');
+  await expect(settings).toContainText('Keyboard shortcuts');
+  await page.getByTestId('shortcuts-change').click();
+  await page.getByTestId('shortcuts-reset').click();
+  await expect(key('new-goal')).toHaveText('N');
+  await expect(page.getByTestId('shortcuts-reset')).toBeHidden();
+});
+
+test('leaves the browser its own shortcuts', async ({ page }) => {
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(page.getByTestId('search-input')).not.toBeFocused();
+});

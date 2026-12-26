@@ -33,6 +33,7 @@ import {
 import { goalBigStep, goalPlan } from '@/goals/plan';
 import { planChips } from '@/goals/plan-chips';
 import { parseStep } from '@/goals/step-parse';
+import { isTyping, useShortcuts } from '@/shortcuts/use-shortcuts';
 import type { Theme } from '@/theme/tokens';
 import { AddEntryButton, EntryForm } from './entry-form';
 import { EntryLine, type HistoryLook, HistoryTab } from './history';
@@ -98,6 +99,7 @@ export function DetailsContent({
   onNaturalHeight,
   onUpdate,
   onFocusStep: focusStep,
+  onToggleFocus,
   onDone,
   onReopen,
   onClose,
@@ -116,6 +118,8 @@ export function DetailsContent({
   onUpdate(patch: GoalDetails): void;
   /** Makes a step the one focus across all goals; null clears it. */
   onFocusStep?(stepId: string | null): void;
+  /** Focuses the goal, or unfocuses it. */
+  onToggleFocus(): void;
   onDone(): void;
   /** Opens a done goal again; `before` is how it was, if known. */
   onReopen(before?: Goal): void;
@@ -411,6 +415,49 @@ export function DetailsContent({
     });
   };
 
+  const toggleFocus = () => {
+    setToast({
+      id: Date.now(),
+      text: goal.pinned ? 'No longer focused.' : 'Focused.',
+      undo: onToggleFocus,
+    });
+    onToggleFocus();
+  };
+
+  const addInput = useRef<TextInputInstance>(null);
+  const showTab = (next: DetailsTab) => {
+    if (page !== 'main') onPage('main');
+    switchTab(next);
+  };
+  // A step's panel or a step being edited comes first.
+  useShortcuts(
+    panel || editingId
+      ? {}
+      : {
+          plan: () => showTab('plan'),
+          history: () => showTab('history'),
+          notes: () => showTab('notes'),
+          finish: big ? () => complete(big.step) : undefined,
+          undo: toast
+            ? () => {
+                toast.undo();
+                setToast(null);
+              }
+            : undefined,
+          focus: done ? undefined : toggleFocus,
+          'add-step': done
+            ? undefined
+            : () => {
+                showTab('plan');
+                addInput.current?.focus();
+                // From another tab, the field is only there once Plan is.
+                if (!isTyping()) {
+                  setTimeout(() => addInput.current?.focus(), 0);
+                }
+              },
+        },
+  );
+
   const deleted = (undo: () => void) =>
     setToast({ id: Date.now(), text: 'Deleted.', undo });
 
@@ -548,6 +595,7 @@ export function DetailsContent({
   const addStep = (milestoneId: string | null = null, compact = false) => (
     <AddStep
       key={milestoneId ?? 'loose'}
+      inputRef={compact ? undefined : addInput}
       theme={theme}
       tintText={tint.text}
       tintFill={tint.fill}
@@ -1518,6 +1566,7 @@ function DoneCard({
 }
 
 function AddStep({
+  inputRef,
   theme,
   tintText,
   tintFill,
@@ -1527,6 +1576,7 @@ function AddStep({
   onFocus,
   onAdd,
 }: {
+  inputRef?: RefObject<TextInputInstance | null>;
   theme: Theme;
   tintText: string;
   tintFill: string;
@@ -1545,7 +1595,8 @@ function AddStep({
       ? { text: text.trim(), due: null }
       : parseStep(text, now);
   const { due } = read(draft);
-  const input = useRef<TextInputInstance>(null);
+  const ownInput = useRef<TextInputInstance>(null);
+  const input = inputRef ?? ownInput;
   // Typing fast right after Return can beat the field's clear: the native
   // field still holds the text already sent, and later events (the next
   // change, even the next submit) carry it as a prefix. `stale` is that
