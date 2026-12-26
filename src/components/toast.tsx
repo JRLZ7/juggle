@@ -49,7 +49,10 @@ export function Toast({
         accessibilityRole="alert"
         style={[styles.toast, { backgroundColor: theme.primaryFill }]}
       >
-        <Text style={[styles.text, { color: theme.onPrimary }]}>
+        <Text
+          numberOfLines={1}
+          style={[styles.text, { color: theme.onPrimary }]}
+        >
           {toast.text}
         </Text>
         <Pressable
@@ -75,8 +78,10 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 16,
     alignItems: 'center',
+    paddingHorizontal: 20,
   },
   toast: {
+    maxWidth: 420,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
@@ -86,6 +91,7 @@ const styles = StyleSheet.create({
     boxShadow: '0 6px 20px rgba(0, 0, 0, 0.2)',
   },
   text: {
+    flexShrink: 1,
     fontSize: 14,
   },
   undo: {
