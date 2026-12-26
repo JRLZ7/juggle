@@ -7,16 +7,13 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('create-input')).toBeVisible();
 });
 
-/** Makes a goal with the keyboard alone, and leaves the field. */
+/** Makes a goal with the keyboard alone; Enter also leaves the field. */
 async function addGoal(page: Page, name: string) {
   await page.keyboard.press('n');
   await expect(page.getByTestId('create-input')).toBeFocused();
   await page.keyboard.type(name);
   await page.keyboard.press('Enter');
-  // Still typing: what comes next is another goal, not shortcuts.
   await expect(page.getByTestId('create-input')).toHaveValue('');
-  await expect(page.getByTestId('create-input')).toBeFocused();
-  await page.keyboard.press('Escape');
   await expect(page.getByTestId('create-input')).not.toBeFocused();
 }
 
@@ -34,7 +31,9 @@ test('makes a goal, plans it and finishes a step without the mouse', async ({
   // Letters typed in a field are only text.
   await page.keyboard.type('find a teacher today');
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Escape');
+  // Enter with nothing more to add leaves the field, not the goal.
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('step-add-input')).not.toBeFocused();
   await expect(card(page)).toBeVisible();
 
   await page.keyboard.press('3');
@@ -108,13 +107,20 @@ test('searches, and hides Today', async ({ page }) => {
   await addGoal(page, 'Run');
   await page.keyboard.press('f');
   await page.keyboard.type('novel');
-  await page.keyboard.press('Escape');
   await page.keyboard.press('Enter');
   await expect(card(page)).toContainText('Read a novel');
   await page.keyboard.press('Escape');
   await expect(card(page)).toBeHidden();
+  await expect(page.getByTestId('search-input')).toHaveValue('');
+
+  // One Escape leaves a search. Without a match, Enter stays to fix it.
+  await page.keyboard.press('f');
+  await page.keyboard.type('zzz');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('search-input')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('search-input')).toHaveValue('');
+  await expect(page.getByTestId('search-input')).not.toBeFocused();
 
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('taskboard-panel')).toBeHidden();
@@ -188,14 +194,40 @@ test('goes between the name and the date of a new goal with the arrows', async (
   await page.keyboard.type(' piano');
   await expect(name).toHaveValue('Learn piano');
   await page.keyboard.press('ArrowDown');
-  // The first Enter accepts the date, the second adds the goal.
-  await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await expect(
     page.getByRole('button', { name: 'Learn piano', exact: true }),
   ).toBeVisible();
-  await expect(name).toBeFocused();
   await expect(when).toHaveValue('');
+  await expect(when).not.toBeFocused();
+});
+
+test('adds several steps in a row, and one Escape closes the goal', async ({
+  page,
+}) => {
+  await addGoal(page, 'Learn piano');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('a');
+  await page.keyboard.type('find a teacher');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('buy a keyboard');
+  await page.keyboard.press('Enter');
+  await expect(card(page)).toContainText('find a teacher');
+  await expect(card(page)).toContainText('buy a keyboard');
+
+  // With something typed, Escape only leaves the field.
+  await page.keyboard.type('half a thou');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('step-add-input')).not.toBeFocused();
+  await expect(card(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toBeHidden();
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('a');
+  await expect(page.getByTestId('step-add-input')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toBeHidden();
 });
 
 test('leaves the browser its own shortcuts', async ({ page }) => {

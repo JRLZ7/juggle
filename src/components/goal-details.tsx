@@ -28,7 +28,7 @@ import { RING_SHARE, TRACK_OPACITY } from '@/components/progress-ring';
 import type { Goal, GoalDetails } from '@/goals/goals';
 import { dayProgress, todayCount } from '@/goals/plan';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
-import { isTyping, leaveField, useShortcuts } from '@/shortcuts/use-shortcuts';
+import { hasTyped, leaveField, useShortcuts } from '@/shortcuts/use-shortcuts';
 import { useTheme, withOpacity } from '@/theme/tokens';
 
 /** Where the card grows from: the bubble's center and size on screen. */
@@ -197,10 +197,11 @@ export function GoalDetailsCard({
   const closeRef = useRef(close);
   closeRef.current = close;
   useShortcuts({
-    // One level at a time: a menu or page, then the field, then the card.
+    // One level at a time: a menu or page, then the field, then the card. An
+    // empty field has nothing to go back from.
     Escape: () => {
       if (escapeRef.current?.()) return;
-      if (isTyping()) leaveField();
+      if (hasTyped()) leaveField();
       else close();
     },
   });

@@ -1623,6 +1623,8 @@ function AddStep({
   const submit = (raw: string) => {
     const step = read(fresh(raw));
     if (step.text) onAdd(step.text, step.due);
+    // Enter with nothing more to add leaves the field, for the shortcuts.
+    else if (Platform.OS === 'web') input.current?.blur();
     setPlain(null);
     stale.current = raw ? { text: raw, at: Date.now() } : null;
     setDraft('');

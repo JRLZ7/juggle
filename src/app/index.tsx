@@ -615,8 +615,10 @@ export default function HomeScreen() {
               ? () => setSelection(selecting ? null : [])
               : undefined,
           Escape: () => {
-            if (isTyping()) leaveField();
-            else if (selecting) setSelection(null);
+            if (isTyping()) {
+              leaveField();
+              if (searchFocused) setQuery('');
+            } else if (selecting) setSelection(null);
             else setQuery('');
           },
           ...(onGoals && {
@@ -958,7 +960,11 @@ export default function HomeScreen() {
           }
           onDone={() => onGoalDone(detailsGoal.id)}
           onReopen={(before) => onReopenGoal(detailsGoal.id, before)}
-          onClosed={() => setDetails(null)}
+          onClosed={() => {
+            setDetails(null);
+            // A search that led here has done its job.
+            setQuery('');
+          }}
         />
       ) : null}
       {account ? (

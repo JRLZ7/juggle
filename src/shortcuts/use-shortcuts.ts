@@ -27,6 +27,12 @@ export function isTyping(): boolean {
   return Boolean(document.activeElement?.matches(TYPING));
 }
 
+/** Whether the field being typed in has anything in it. */
+export function hasTyped(): boolean {
+  const field = document.activeElement as HTMLInputElement | null;
+  return isTyping() && Boolean(field?.value);
+}
+
 /** Leaves the field or button that has the keyboard. */
 export function leaveField() {
   (document.activeElement as HTMLElement | null)?.blur?.();
