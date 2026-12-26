@@ -2,7 +2,6 @@ import './crypto';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
@@ -15,6 +14,13 @@ const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const PAGE = 500;
 /** Ids go in the address of the request, which has to stay short. */
 const IDS_PER_REQUEST = 50;
+
+/**
+ * Where the phone's sign-in ends. iOS hands it back to the app that asked, so
+ * this works in Expo Go too, whose own address Supabase refuses on Wi-Fi: it
+ * never returns to an IP address.
+ */
+const PHONE_RETURN = 'juggle://signed-in';
 
 /** Null without a Supabase project: goals then stay on the device. */
 export const supabase: SupabaseClient | null =
@@ -88,9 +94,7 @@ export async function signInWithGoogle(
   client: SupabaseClient,
 ): Promise<boolean> {
   const web = Platform.OS === 'web';
-  const redirectTo = web
-    ? window.location.origin
-    : Linking.createURL('signed-in');
+  const redirectTo = web ? window.location.origin : PHONE_RETURN;
   const { data, error } = await client.auth.signInWithOAuth({
     provider: 'google',
     options: {
@@ -104,11 +108,9 @@ export async function signInWithGoogle(
   if (web) return true;
   const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
   if (result.type !== 'success') return false;
-  const { queryParams } = Linking.parse(result.url);
-  const code = queryParams?.code;
-  if (typeof code !== 'string') {
-    throw new Error(String(queryParams?.error_description ?? 'No code'));
-  }
+  const answer = new URL(result.url).searchParams;
+  const code = answer.get('code');
+  if (!code) throw new Error(answer.get('error_description') ?? 'No code');
   const exchanged = await client.auth.exchangeCodeForSession(code);
   if (exchanged.error) throw exchanged.error;
   return true;

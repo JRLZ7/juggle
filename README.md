@@ -39,7 +39,7 @@ For the browser, run `pnpm web`.
 Without this, goals simply stay on the device.
 
 1. Create a free project on [Supabase](https://supabase.com) and run `supabase/migrations/20261225000000_goals.sql` in its SQL Editor.
-2. Turn on Google under Authentication > Sign In / Providers. Under URL Configuration, allow `http://localhost:8081/**`, `juggle://**` and, for Expo Go, `exp://**`. Leave `exp://**` out of a project other people use.
+2. Turn on Google under Authentication > Sign In / Providers. Under URL Configuration, set the Site URL to `http://localhost:8081` and allow `http://localhost:8081/**` and `juggle://**`.
 3. Copy `.env.example` to `.env.local`, fill it in and reload the app.
 
 ## Checks
