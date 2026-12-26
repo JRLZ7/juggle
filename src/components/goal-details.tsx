@@ -76,6 +76,7 @@ export function GoalDetailsCard({
   onToggleFocus,
   onDone,
   onReopen,
+  onClosing,
   onClosed,
 }: {
   goal: Goal;
@@ -93,6 +94,8 @@ export function GoalDetailsCard({
   onDone(): void;
   /** Opens a done goal again; `before` is how it was, if known. */
   onReopen(before?: Goal): void;
+  /** About to shrink: the last moment to say where to. */
+  onClosing?(): void;
   onClosed(): void;
 }) {
   const theme = useTheme();
@@ -167,6 +170,7 @@ export function GoalDetailsCard({
   const close = () => {
     if (closing.current) return;
     closing.current = true;
+    onClosing?.();
     Keyboard.dismiss();
     const done = (finished?: boolean) => {
       'worklet';

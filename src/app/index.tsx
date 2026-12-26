@@ -98,8 +98,8 @@ const VISIBLE_SCALE = 0.85;
 const PAN_FIRST_MS = 380;
 const BURST_MS = 820;
 const RESHUFFLE_MS = 560;
-/** After this long, the field has settled where an arrow key sent it. */
-const ARROW_MS = 700;
+/** After this long, the field has settled on the bubble it was sent to. */
+const SETTLE_MS = 700;
 const SPRING = { damping: 24, stiffness: 170, mass: 1 } as const;
 
 const NO_FRAME: Frame = { x: 0, y: 0, width: 0, height: 0 };
@@ -396,16 +396,14 @@ export default function HomeScreen() {
   };
 
   // Window position of a bubble on the field, for the card to grow from.
-  const originOf = (id: string): BubbleOrigin | null => {
+  const originOf = (
+    id: string,
+    pan = { x: offsetX.value, y: offsetY.value },
+  ): BubbleOrigin | null => {
     if (!wide && page !== 'goals') return null;
     const bubble = fieldLayout.bubbles.find((b) => b.id === id);
     if (!bubble) return null;
-    const spot = bubbleOnScreen(
-      fieldLayout,
-      bubble,
-      offsetX.value,
-      offsetY.value,
-    );
+    const spot = bubbleOnScreen(fieldLayout, bubble, pan.x, pan.y);
     if (spot.scale < 0.05) return null;
     return {
       x: fieldFrame.x + spot.x,
@@ -418,6 +416,22 @@ export default function HomeScreen() {
   originRef.current = originOf;
   const windowRef = useRef(window);
   windowRef.current = window;
+
+  // The bubble on its way to the middle, from a key or from being opened.
+  const headingTo = useRef<{ id: string; at: number } | null>(null);
+  /** Brings a goal's bubble to the middle, and says where it will be. */
+  const centerOn = useCallback(
+    (id: string): BubbleOrigin | null => {
+      const current = layoutRef.current;
+      const bubble = current.bubbles.find((b) => b.id === id);
+      if (!bubble) return null;
+      const pan = offsetToCenter(current, bubble);
+      headingTo.current = { id, at: Date.now() };
+      panTo(pan);
+      return originRef.current(id, pan);
+    },
+    [panTo],
+  );
 
   const openDetails = useCallback(
     (id: string, from?: RowOrigin | null, deadline = false) => {
@@ -432,19 +446,19 @@ export default function HomeScreen() {
         ? small(from.x, from.y)
         : (originRef.current(id) ?? small(width / 2, height / 2));
       setDetails({ id, origin, fromBubble: !from, deadline });
+      // Else the bubble that was clicked has an outline once the card closes.
+      leaveField();
+      if (!from) centerOn(id);
     },
-    [],
+    [centerOn],
   );
 
-  // A bubble can move while its card is open (focusing it, say), and the
-  // card closes to where the bubble is by then.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only on a move
-  useEffect(() => {
-    setDetails((current) => {
-      const origin = current?.fromBubble && originRef.current(current.id);
-      return current && origin ? { ...current, origin } : current;
-    });
-  }, [fieldLayout]);
+  /** The card shrinks back into its bubble, in the middle of the field. */
+  const onClosing = () => {
+    if (!details?.fromBubble) return;
+    const origin = centerOn(details.id);
+    if (origin) setDetails({ ...details, origin });
+  };
 
   const onSelectBubble = useCallback(
     (id: string) => openDetails(id),
@@ -545,12 +559,11 @@ export default function HomeScreen() {
       : 0;
   const keyboardInset = overlap > 0 ? overlap + KEYBOARD_GAP : 0;
 
-  // The bubble in the middle, or on its way there from an arrow key.
-  const arrowTo = useRef<{ id: string; at: number } | null>(null);
+  /** The bubble in the middle, or on its way there. */
   const middleBubble = () => {
     const { bubbles } = fieldLayout;
-    const sent = arrowTo.current;
-    if (sent && Date.now() - sent.at < ARROW_MS) {
+    const sent = headingTo.current;
+    if (sent && Date.now() - sent.at < SETTLE_MS) {
       const bubble = bubbles.find((b) => b.id === sent.id);
       if (bubble) return bubble;
     }
@@ -566,9 +579,7 @@ export default function HomeScreen() {
     }
     const from = middleBubble();
     const next = from && nextCell(fieldLayout.bubbles, from, dx, dy);
-    if (!next) return;
-    arrowTo.current = { id: next.id, at: Date.now() };
-    panTo(offsetToCenter(fieldLayout, next));
+    if (next) centerOn(next.id);
   };
   /** Types in a field of the goals page, showing it first if need be. */
   const typeIn = (field: typeof createInput) => {
@@ -960,9 +971,12 @@ export default function HomeScreen() {
           }
           onDone={() => onGoalDone(detailsGoal.id)}
           onReopen={(before) => onReopenGoal(detailsGoal.id, before)}
+          onClosing={onClosing}
           onClosed={() => {
             setDetails(null);
-            // A search that led here has done its job.
+            // A search that led here has done its job. The goal stays in the
+            // middle.
+            searched.current = false;
             setQuery('');
           }}
         />

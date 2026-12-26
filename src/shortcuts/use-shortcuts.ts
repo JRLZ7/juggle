@@ -33,8 +33,9 @@ export function hasTyped(): boolean {
   return isTyping() && Boolean(field?.value);
 }
 
-/** Leaves the field or button that has the keyboard. */
+/** Leaves the field or button that has the keyboard, on web. */
 export function leaveField() {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return;
   (document.activeElement as HTMLElement | null)?.blur?.();
 }
 

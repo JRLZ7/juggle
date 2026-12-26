@@ -102,6 +102,44 @@ test('moves between bubbles with the arrows and opens the middle one', async ({
   await expect(page.locator('[data-testid^="selected-"]')).toHaveCount(0);
 });
 
+test('brings a clicked goal to the middle and leaves it there', async ({
+  page,
+}) => {
+  for (const name of ['One', 'Two', 'Three', 'Four']) await addGoal(page, name);
+  await page.waitForTimeout(700);
+  /** How far a bubble is from the middle of the field. */
+  const away = async (name: string) => {
+    const field = await page.getByTestId('bubble-field').boundingBox();
+    const box = await page
+      .getByRole('button', { name, exact: true })
+      .boundingBox();
+    if (!field || !box) throw new Error('Not on screen');
+    return Math.hypot(
+      box.x + box.width / 2 - field.x - field.width / 2,
+      box.y + box.height / 2 - field.y - field.height / 2,
+    );
+  };
+  for (const name of ['One', 'Two', 'Three']) {
+    await page
+      .getByRole('button', { name, exact: true })
+      .click({ force: true });
+    await expect(card(page)).toContainText(name);
+    await page.getByTestId('details-close').click();
+    await expect(card(page)).toBeHidden();
+    await expect.poll(() => away(name)).toBeLessThan(2);
+  }
+
+  // The same for one found by searching, once the search is over.
+  await page.keyboard.press('f');
+  await page.keyboard.type('one');
+  await page.keyboard.press('Enter');
+  await expect(card(page)).toContainText('One');
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toBeHidden();
+  await page.waitForTimeout(700);
+  expect(await away('One')).toBeLessThan(2);
+});
+
 test('searches, and hides Today', async ({ page }) => {
   await addGoal(page, 'Read a novel');
   await addGoal(page, 'Run');
