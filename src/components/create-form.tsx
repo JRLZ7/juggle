@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { type RefObject, useState } from 'react';
+import { type RefObject, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -7,6 +7,7 @@ import {
   Text,
   TextInput,
   type TextInputInstance,
+  type TextInputKeyPressEvent,
   View,
 } from 'react-native';
 
@@ -30,6 +31,17 @@ const UNREADABLE = 'Try a date like Mar 3, or 2 weeks';
 
 const COUNTER_FROM = 10;
 
+/** Moves to another field on an arrow key; only the web reports those. */
+const onArrow =
+  (key: 'ArrowUp' | 'ArrowDown', move: () => void) =>
+  (event: TextInputKeyPressEvent) => {
+    const native = event.nativeEvent as { key: string; isComposing?: boolean };
+    if (native.key !== key || native.isComposing) return;
+    // Else the cursor jumps to the start or end of the field left behind.
+    event.preventDefault();
+    move();
+  };
+
 /** Horizontal padding of the card this form sits in. */
 export const CARD_PADDING = 16;
 
@@ -51,6 +63,10 @@ export function CreateForm({
   const [error, setError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   const [dueFocused, setDueFocused] = useState(false);
+
+  const ownInput = useRef<TextInputInstance>(null);
+  const nameInput = inputRef ?? ownInput;
+  const dueInput = useRef<TextInputInstance>(null);
 
   const left = MAX_GOAL_LENGTH - text.length;
   const blank = text.trim().length === 0;
@@ -77,6 +93,8 @@ export function CreateForm({
       return;
     }
     onCreate(result.text, whenFromParsed(guess));
+    // Added from the date on web, where the form stays: back to the name.
+    if (Platform.OS === 'web' && dueFocused) nameInput.current?.focus();
     setText('');
     setDue('');
     setConfirmed(false);
@@ -113,7 +131,7 @@ export function CreateForm({
       >
         <Feather name="star" size={17} color={theme.textMuted} />
         <TextInput
-          ref={inputRef}
+          ref={nameInput}
           testID="create-input"
           value={text}
           onChangeText={(next) => {
@@ -121,6 +139,7 @@ export function CreateForm({
             if (error) setError(null);
           }}
           onSubmitEditing={submit}
+          onKeyPress={onArrow('ArrowDown', () => dueInput.current?.focus())}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           maxLength={MAX_GOAL_LENGTH}
@@ -170,6 +189,7 @@ export function CreateForm({
       >
         <Feather name="calendar" size={15} color={theme.textMuted} />
         <TextInput
+          ref={dueInput}
           testID="create-when"
           value={due}
           onChangeText={(next) => changeDue(next)}
@@ -180,6 +200,7 @@ export function CreateForm({
             if (guess && !confirmed) setConfirmed(true);
             else submit();
           }}
+          onKeyPress={onArrow('ArrowUp', () => nameInput.current?.focus())}
           placeholder="By when?"
           placeholderTextColor={theme.textMuted}
           accessibilityLabel="Deadline, optional"
