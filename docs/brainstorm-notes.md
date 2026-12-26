@@ -130,5 +130,7 @@ Decided and built (2026-12-23):
 - The actions live in one list, `src/shortcuts/actions.ts`, for the terminal to share.
 - Deleting and marking a goal as done have no key, so a stray press cannot do them. "Finish the next step" names the step and can be undone.
 - Settings opens from the end of Today or with `,`. A key belongs to one action; taking a used one offers a swap. Keys are saved per device, not synced.
+- Enter finishes and returns to the calmer state; Esc goes back one level. Leaving a text field only counts as a level if something is typed in it. Search is the exception: one Esc leaves and clears it, and closing a goal clears it too.
+- Adding a goal leaves its field. Adding a step stays, since steps come in batches: Enter on the empty field leaves it, Esc closes the goal.
 - `/` cannot be a shortcut: it is kept for the terminal.
 - Open: whether the keyboard should also move through the steps of a goal.
