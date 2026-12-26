@@ -31,11 +31,14 @@ export type ShortcutsView = 'help' | 'settings';
 const GROUPS = [
   { where: 'anywhere', title: 'Anywhere' },
   { where: 'goal', title: 'In an open goal' },
+  { where: 'new', title: 'While adding a goal' },
 ] as const;
 const FIXED = [
-  { name: 'Move between goals', keys: ['←', '↑', '↓', '→'] },
-  { name: 'Open the goal in the middle', keys: ['Enter'] },
-  { name: 'Close or go back', keys: ['Esc'] },
+  { where: 'anywhere', name: 'Move between goals', keys: ['←', '↑', '↓', '→'] },
+  { where: 'anywhere', name: 'Open the goal in the middle', keys: ['Enter'] },
+  { where: 'anywhere', name: 'Close or go back', keys: ['Esc'] },
+  { where: 'goal', name: 'Move between tabs', keys: ['←', '→'] },
+  { where: 'new', name: 'Move between name and date', keys: ['↑', '↓'] },
 ];
 
 /** Keys that only change what another key does. */
@@ -260,15 +263,15 @@ function Card({
                   </View>
                 ),
               )}
-              {where === 'anywhere'
-                ? FIXED.map(({ name, keys: fixed }) => (
-                    <Row key={name} name={name}>
-                      {fixed.map((key) => (
-                        <KeyCap key={key} text={key} quiet={changing} />
-                      ))}
-                    </Row>
-                  ))
-                : null}
+              {FIXED.filter((fixed) => fixed.where === where).map(
+                ({ name, keys: fixed }) => (
+                  <Row key={name} name={name}>
+                    {fixed.map((key) => (
+                      <KeyCap key={key} text={key} quiet={changing} />
+                    ))}
+                  </Row>
+                ),
+              )}
             </View>
           ))}
         </ScrollView>

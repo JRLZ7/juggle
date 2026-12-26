@@ -47,6 +47,19 @@ test('makes a goal, plans it and finishes a step without the mouse', async ({
     'aria-selected',
     'true',
   );
+  // The arrows go along the tabs, and stop at the end.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('tab-notes')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('tab-plan')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await page.keyboard.press('p');
   await expect(page.getByTestId('details-toast')).toContainText('Focused.');
   await page.keyboard.press('Escape');
@@ -158,6 +171,31 @@ test('changes, swaps, clears and resets shortcuts', async ({ page }) => {
   await page.getByTestId('shortcuts-reset').click();
   await expect(key('new-goal')).toHaveText('N');
   await expect(page.getByTestId('shortcuts-reset')).toBeHidden();
+});
+
+test('goes between the name and the date of a new goal with the arrows', async ({
+  page,
+}) => {
+  const name = page.getByTestId('create-input');
+  const when = page.getByTestId('create-when');
+  await page.keyboard.press('n');
+  await page.keyboard.type('Learn');
+  await page.keyboard.press('ArrowDown');
+  await expect(when).toBeFocused();
+  await page.keyboard.type('2 weeks');
+  await page.keyboard.press('ArrowUp');
+  await expect(name).toBeFocused();
+  await page.keyboard.type(' piano');
+  await expect(name).toHaveValue('Learn piano');
+  await page.keyboard.press('ArrowDown');
+  // The first Enter accepts the date, the second adds the goal.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('button', { name: 'Learn piano', exact: true }),
+  ).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(when).toHaveValue('');
 });
 
 test('leaves the browser its own shortcuts', async ({ page }) => {
