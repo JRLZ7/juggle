@@ -71,7 +71,7 @@ test('goes through every goal that matches a search', async ({ page }) => {
   await search.fill('read');
   await expect(count).toHaveText('1 of 3');
   const seen = [await middle()];
-  await search.press('Enter');
+  await search.press('ArrowDown');
   await expect(count).toHaveText('2 of 3');
   seen.push(await middle());
   await page.getByTestId('match-next').click();
@@ -83,7 +83,7 @@ test('goes through every goal that matches a search', async ({ page }) => {
     'Read the news',
   ]);
 
-  await search.press('Enter');
+  await search.press('ArrowDown');
   await expect(count).toHaveText('1 of 3');
   expect(await middle()).toBe(seen[0]);
   await search.press('Shift+Enter');
@@ -94,7 +94,7 @@ test('goes through every goal that matches a search', async ({ page }) => {
   await expect(search).toBeFocused();
 });
 
-test('fast Enters all count, and the match stays in the middle when the field changes size', async ({
+test('fast presses all count, and the match stays in the middle when the field changes size', async ({
   page,
 }) => {
   const names = ['Read a novel', 'Read a paper', 'Read the news', 'Read mail'];
@@ -107,7 +107,7 @@ test('fast Enters all count, and the match stays in the middle when the field ch
   await search.evaluate((input) => {
     for (let i = 0; i < 2; i++) {
       input.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
       );
     }
   });
@@ -136,7 +136,7 @@ test('fast Enters all count, and the match stays in the middle when the field ch
   expect(await middle()).toEqual(before);
 });
 
-test('Cmd+Enter opens the match in the middle, or picks it while selecting', async ({
+test('Enter opens the match in the middle, or picks it while selecting', async ({
   page,
 }) => {
   await createGoal(page, 'Read a novel');
@@ -146,16 +146,19 @@ test('Cmd+Enter opens the match in the middle, or picks it while selecting', asy
   const card = page.getByTestId('details-card');
 
   await search.fill('read');
-  await search.press('Meta+Enter');
+  await search.press('ArrowDown');
+  await search.press('Enter');
   await expect(card).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(card).toBeHidden();
-  await expect(count).toHaveText('1 of 2');
+  // Closing the goal ends the search that found it.
+  await expect(search).toHaveValue('');
 
   await page.getByTestId('select-toggle').click();
-  await search.press('Enter');
+  await search.fill('read');
+  await search.press('ArrowDown');
   await expect(count).toHaveText('2 of 2');
-  await search.press('Control+Enter');
+  await search.press('Enter');
   await expect(page.getByText('1 selected')).toBeVisible();
   await expect(card).toBeHidden();
   await expect(count).toHaveText('2 of 2');
@@ -547,6 +550,9 @@ test('undo brings a finished focus step back as the focus', async ({
 });
 
 test('a missed deadline shows a calm notice once', async ({ page }) => {
+  // Still loading, the app could find the goal below before the reload, and
+  // the notice only shows once.
+  await expect(page.getByTestId('create-input')).toBeVisible();
   const past = new Date(Date.now() - 60_000).toISOString();
   await page.evaluate((deadline) => {
     window.localStorage.setItem(
