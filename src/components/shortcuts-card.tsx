@@ -31,14 +31,15 @@ export type ShortcutsView = 'help' | 'settings';
 const GROUPS = [
   { where: 'anywhere', title: 'Anywhere' },
   { where: 'goal', title: 'In an open goal' },
-  { where: 'new', title: 'While adding a goal' },
+  { where: 'typing', title: 'In a text box' },
 ] as const;
 const FIXED = [
   { where: 'anywhere', name: 'Move between goals', keys: ['←', '↑', '↓', '→'] },
   { where: 'anywhere', name: 'Open the goal in the middle', keys: ['Enter'] },
   { where: 'anywhere', name: 'Close or go back', keys: ['Esc'] },
   { where: 'goal', name: 'Move between tabs', keys: ['←', '→'] },
-  { where: 'new', name: 'Move between name and date', keys: ['↑', '↓'] },
+  { where: 'typing', name: 'New goal: name and date', keys: ['↑', '↓'] },
+  { where: 'typing', name: 'Search: move between matches', keys: ['↑', '↓'] },
 ];
 
 /** Keys that only change what another key does. */

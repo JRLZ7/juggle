@@ -67,11 +67,14 @@ export function SearchBar({
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType={onStep ? 'next' : 'search'}
-        // With more matches to go through, the keyboard stays up. The web
-        // only knows the older blurOnSubmit.
+        // On a phone, Return goes through the matches while there are more. On
+        // web the arrows do, and Enter opens the one in the middle; without a
+        // match it stays, to fix the words. The web reads only blurOnSubmit.
         submitBehavior={onStep ? 'submit' : 'blurAndSubmit'}
-        blurOnSubmit={!onStep}
-        onSubmitEditing={() => onStep?.(1)}
+        blurOnSubmit={Platform.OS !== 'web' && !onStep}
+        onSubmitEditing={() =>
+          Platform.OS === 'web' ? onOpen?.() : onStep?.(1)
+        }
         onKeyPress={(event) => {
           const { key, shiftKey, metaKey, ctrlKey } =
             event.nativeEvent as WebKey;
