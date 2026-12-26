@@ -1,6 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { type RefObject, useRef, useState } from 'react';
 import {
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -93,8 +94,8 @@ export function CreateForm({
       return;
     }
     onCreate(result.text, whenFromParsed(guess));
-    // Added from the date on web, where the form stays: back to the name.
-    if (Platform.OS === 'web' && dueFocused) nameInput.current?.focus();
+    // The web form stays on screen, so adding a goal also leaves it.
+    if (Platform.OS === 'web') Keyboard.dismiss();
     setText('');
     setDue('');
     setConfirmed(false);
@@ -195,10 +196,12 @@ export function CreateForm({
           onChangeText={(next) => changeDue(next)}
           onFocus={() => setDueFocused(true)}
           onBlur={() => setDueFocused(false)}
-          // The first Return accepts the guess, the next one adds the goal.
+          // Return adds the goal, or asks for its name if that is missing.
           onSubmitEditing={() => {
-            if (guess && !confirmed) setConfirmed(true);
-            else submit();
+            if (guess && blank) {
+              setConfirmed(true);
+              nameInput.current?.focus();
+            } else submit();
           }}
           onKeyPress={onArrow('ArrowUp', () => nameInput.current?.focus())}
           placeholder="By when?"

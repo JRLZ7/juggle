@@ -307,7 +307,7 @@ describe('the deadline field', () => {
   const returnInWhen = () =>
     fireEvent(screen.getByTestId('create-when'), 'submitEditing');
 
-  test('the first Return accepts the guess, the second adds the goal', async () => {
+  test('Return in the deadline adds the goal with it', async () => {
     const onCreate = await openSheet();
     await fireEvent(
       screen.getByTestId('create-input'),
@@ -317,13 +317,18 @@ describe('the deadline field', () => {
     await typeWhen('2-3 weeks');
     expect(screen.getByLabelText(/^Use deadline/)).toBeTruthy();
     await returnInWhen();
-    expect(onCreate).not.toHaveBeenCalled();
-    expect(screen.getByLabelText(/^Deadline .*, clear$/)).toBeTruthy();
-    await returnInWhen();
     expect(onCreate).toHaveBeenCalledWith('Ship Juggle v1', {
       deadline: expect.any(String),
       deadlineEarliest: expect.any(String),
     });
+  });
+
+  test('Return in the deadline without a name keeps it and adds nothing', async () => {
+    const onCreate = await openSheet();
+    await typeWhen('2-3 weeks');
+    await returnInWhen();
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/^Deadline .*, clear$/)).toBeTruthy();
   });
 
   test('a guess nobody accepted still counts', async () => {

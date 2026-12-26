@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
-test('types a deadline, accepts the guess and saves the range', async ({
+test('types a deadline, and one Enter adds the goal with its range', async ({
   page,
 }) => {
   const when = page.getByTestId('create-when');
@@ -14,15 +14,12 @@ test('types a deadline, accepts the guess and saves the range', async ({
   await when.fill('2-3 weeks');
   await expect(page.getByTestId('when-guess')).toContainText(' to ');
 
-  // The first Return accepts the guess, the second adds the goal.
-  await when.press('Enter');
-  await expect(when).toBeFocused();
-  await expect(page.getByTestId('when-guess')).toHaveAccessibleName(/clear$/);
   await when.press('Enter');
   await expect(
     page.getByRole('button', { name: 'Ship the site', exact: true }),
   ).toBeVisible();
   await expect(when).toHaveValue('');
+  await expect(when).not.toBeFocused();
   await expect(page.getByTestId('when-chip-0')).toBeVisible();
 
   await page.reload();
