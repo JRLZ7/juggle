@@ -144,6 +144,12 @@ export function DetailsContent({
   const [finishing, setFinishing] = useState<string[]>([]);
   const [justFinished, setJustFinished] = useState<string | null>(null);
   const [notes, setNotes] = useState(goal.notes ?? '');
+  // Notes that change on another device show up, unless some are being typed.
+  const [savedNotes, setSavedNotes] = useState(notes);
+  if ((goal.notes ?? '') !== savedNotes) {
+    setSavedNotes(goal.notes ?? '');
+    if (notes === savedNotes) setNotes(goal.notes ?? '');
+  }
   const [dragging, setDragging] = useState(false);
   const [stepsEdit, setStepsEdit] = useState(false);
   const [tab, setTab] = useState<DetailsTab>('plan');
