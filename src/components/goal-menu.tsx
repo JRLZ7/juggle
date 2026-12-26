@@ -221,6 +221,8 @@ function MenuCard({
               accessibilityLabel="Goal name"
               returnKeyType="done"
               submitBehavior="submit"
+              // react-native-web reads the older prop instead of submitBehavior.
+              {...(Platform.OS === 'web' ? { blurOnSubmit: false } : null)}
               placeholderTextColor={theme.textMuted}
               style={[
                 styles.input,

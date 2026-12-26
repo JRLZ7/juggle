@@ -1,11 +1,12 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useState } from 'react';
+import { type RefObject, useState } from 'react';
 import {
   Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   View,
 } from 'react-native';
 
@@ -35,10 +36,12 @@ export const CARD_PADDING = 16;
 export function CreateForm({
   onCreate,
   showLabel = true,
+  inputRef,
 }: {
   onCreate(text: string, when: GoalWhen): void;
   /** Hide the small "New goal" label when a heading already titles the card. */
   showLabel?: boolean;
+  inputRef?: RefObject<TextInputInstance | null>;
 }) {
   const theme = useTheme();
   const [text, setText] = useState('');
@@ -110,6 +113,7 @@ export function CreateForm({
       >
         <Feather name="star" size={17} color={theme.textMuted} />
         <TextInput
+          ref={inputRef}
           testID="create-input"
           value={text}
           onChangeText={(next) => {
@@ -125,6 +129,8 @@ export function CreateForm({
           accessibilityLabel="New goal"
           returnKeyType="done"
           submitBehavior="submit"
+          // react-native-web reads the older prop instead of submitBehavior.
+          {...(Platform.OS === 'web' ? { blurOnSubmit: false } : null)}
           style={[styles.input, { color: theme.textPrimary }]}
         />
         <Pressable
