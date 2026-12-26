@@ -205,6 +205,34 @@ export function nearestRest(
   return best;
 }
 
+/**
+ * The closest cell in a direction (one of dx and dy is 1 or -1, the other 0),
+ * or null at the edge. Neighbours in the rows above and below sit to the
+ * side, so of two as close, the one nearer the middle column wins.
+ */
+export function nextCell<T extends Cell>(
+  cells: readonly T[],
+  from: Cell,
+  dx: number,
+  dy: number,
+): T | null {
+  let best: T | null = null;
+  let least = Number.POSITIVE_INFINITY;
+  for (const cell of cells) {
+    const x = cell.x - from.x;
+    const y = cell.y - from.y;
+    const along = x * dx + y * dy;
+    const aside = Math.abs(x * dy) + Math.abs(y * dx);
+    if (along < 1 || aside > along) continue;
+    const score = along + aside + Math.abs(cell.x) / 1000;
+    if (score < least) {
+      least = score;
+      best = cell;
+    }
+  }
+  return best;
+}
+
 /** Soft resistance past a limit, like iOS scroll views. */
 export function rubberBand(
   value: number,
