@@ -1,4 +1,3 @@
-import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -7,6 +6,7 @@ import type { Account } from '@/sync/use-synced-goals';
 import { useTheme } from '@/theme/tokens';
 
 import { ActionButton } from './goal-menu';
+import { QuietButton } from './quiet-button';
 
 const STATUS = {
   syncing: { icon: 'refresh-cw', text: 'Syncing' },
@@ -22,25 +22,16 @@ export function AccountButton({
   account: Account;
   onPress(): void;
 }) {
-  const theme = useTheme();
   const { icon, text } = account.signedIn
     ? STATUS[account.status]
     : { icon: 'cloud' as const, text: 'Sync your goals' };
   return (
-    <Pressable
+    <QuietButton
       testID="account-open"
-      accessibilityRole="button"
+      icon={icon}
+      text={text}
       onPress={onPress}
-      style={({ pressed, hovered }) => [
-        styles.button,
-        (pressed || hovered) && { opacity: 0.7 },
-      ]}
-    >
-      <Feather name={icon} size={15} color={theme.textSecondary} />
-      <Text style={[styles.buttonText, { color: theme.textSecondary }]}>
-        {text}
-      </Text>
-    </Pressable>
+    />
   );
 }
 
@@ -225,19 +216,6 @@ function Card({ account, onClose }: { account: Account; onClose(): void }) {
 }
 
 const styles = StyleSheet.create({
-  button: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    minHeight: 44,
-    paddingHorizontal: 12,
-  },
-  buttonText: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
-  },
   overlay: {
     flex: 1,
     alignItems: 'center',
