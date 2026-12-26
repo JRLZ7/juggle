@@ -12,7 +12,7 @@ import type { Resource } from './resources';
 
 export const STORAGE_KEY = 'juggle.goals.v1';
 
-/** The seam a cloud database replaces later. */
+/** Where goals are kept on the device. */
 export interface GoalStore {
   load(): Promise<Goal[]>;
   save(goals: readonly Goal[]): Promise<void>;
@@ -204,6 +204,11 @@ function cleanGoal(goal: Goal): Goal {
   return clean;
 }
 
+/** Keeps the well-formed goals of a list that was saved somewhere. */
+export function readGoals(saved: readonly unknown[]): Goal[] {
+  return saved.filter(isGoal).map(cleanGoal);
+}
+
 export const localGoalStore: GoalStore = {
   async load() {
     try {
@@ -211,7 +216,7 @@ export const localGoalStore: GoalStore = {
       if (raw === null) return [];
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
-      return parsed.filter(isGoal).map(cleanGoal);
+      return readGoals(parsed);
     } catch {
       return [];
     }

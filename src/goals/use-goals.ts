@@ -13,7 +13,11 @@ import {
 import { markMissed } from './priority';
 import { type GoalStore, localGoalStore } from './storage';
 
-export function useGoals(store: GoalStore = localGoalStore): {
+export function useGoals(
+  store: GoalStore = localGoalStore,
+  /** Hears of every change made here, before it is saved. */
+  onEdit?: (before: readonly Goal[], after: readonly Goal[]) => void,
+): {
   goals: Goal[];
   ready: boolean;
   add(text: string, when: GoalWhen): Goal;
@@ -23,6 +27,10 @@ export function useGoals(store: GoalStore = localGoalStore): {
   missed(ids: string[]): void;
   /** Edits the whole list at once, for changes to several goals. */
   replace(change: (goals: readonly Goal[]) => Goal[]): void;
+  /** Sets goals that came from another device, which is not an edit. */
+  receive(goals: Goal[]): void;
+  /** The latest goals, even before the screen shows them. */
+  current(): readonly Goal[];
 } {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [ready, setReady] = useState(false);
@@ -53,7 +61,7 @@ export function useGoals(store: GoalStore = localGoalStore): {
     };
   }, [store]);
 
-  const commit = useCallback(
+  const receive = useCallback(
     (next: Goal[]) => {
       latest.current = next;
       setGoals(next);
@@ -64,6 +72,15 @@ export function useGoals(store: GoalStore = localGoalStore): {
         });
     },
     [store],
+  );
+  const current = useCallback(() => latest.current, []);
+
+  const commit = useCallback(
+    (next: Goal[]) => {
+      onEdit?.(latest.current, next);
+      receive(next);
+    },
+    [onEdit, receive],
   );
 
   const assertLoaded = useCallback(() => {
@@ -135,5 +152,7 @@ export function useGoals(store: GoalStore = localGoalStore): {
     update,
     missed,
     replace,
+    receive,
+    current,
   };
 }
