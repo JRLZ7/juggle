@@ -58,6 +58,7 @@ test('makes a goal, plans it and finishes a step without the mouse', async ({
     'Finished "find a teacher"',
   );
   await expect(page.getByText('Focus · 1/1')).toBeVisible();
+  await expect(page.getByTestId('home-undo-key')).toHaveText('U');
   await page.keyboard.press('u');
   await expect(page.getByText('Focus · 0/1')).toBeVisible();
 });

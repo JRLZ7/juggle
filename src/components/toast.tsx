@@ -8,7 +8,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import type { Theme } from '@/theme/tokens';
+import { useKeys } from '@/shortcuts/use-keys';
+import { hasKeyboard } from '@/shortcuts/use-shortcuts';
+import { type Theme, withOpacity } from '@/theme/tokens';
 
 const TOAST_MS = 4000;
 
@@ -34,6 +36,7 @@ export function Toast({
   style?: StyleProp<ViewStyle>;
   onDone(): void;
 }) {
+  const undoKey = useKeys().undo;
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
   useEffect(() => {
@@ -63,8 +66,22 @@ export function Toast({
             onDone();
           }}
           hitSlop={10}
+          style={styles.undoButton}
         >
           <Text style={[styles.undo, { color: theme.onPrimary }]}>Undo</Text>
+          {undoKey && hasKeyboard() ? (
+            <View
+              testID={`${testID}-undo-key`}
+              style={[
+                styles.key,
+                { backgroundColor: withOpacity(theme.onPrimary, 0.18) },
+              ]}
+            >
+              <Text style={[styles.keyText, { color: theme.onPrimary }]}>
+                {undoKey}
+              </Text>
+            </View>
+          ) : null}
         </Pressable>
       </View>
     </View>
@@ -93,6 +110,24 @@ const styles = StyleSheet.create({
   text: {
     flexShrink: 1,
     fontSize: 14,
+  },
+  undoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  key: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keyText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
   },
   undo: {
     fontSize: 14,

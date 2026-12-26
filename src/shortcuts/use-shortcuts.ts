@@ -13,6 +13,15 @@ const TYPING = 'input, textarea, select, [contenteditable="true"]';
 const PRESSABLE = 'button, a, [role="button"], [role="tab"], [role="checkbox"]';
 const DIALOG = '[role="dialog"][aria-modal="true"]';
 
+/** Whether to mention keys here: on web, unless it is a touch screen. */
+export function hasKeyboard(): boolean {
+  return (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(hover: hover)').matches)
+  );
+}
+
 /** Whether the keyboard is typing into something. */
 export function isTyping(): boolean {
   return Boolean(document.activeElement?.matches(TYPING));
