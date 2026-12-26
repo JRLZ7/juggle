@@ -1,0 +1,115 @@
+import './crypto';
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
+
+import type { Cloud, CloudGoal, CloudVersion } from './sync';
+
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+/** The most goals per request; Supabase returns at most 1000 rows. */
+const PAGE = 500;
+/** Ids go in the address of the request, which has to stay short. */
+const IDS_PER_REQUEST = 50;
+
+/** Null without a Supabase project: goals then stay on the device. */
+export const supabase: SupabaseClient | null =
+  url && key
+    ? createClient(url, key, {
+        // Syncing tries again by itself, and says so in the meantime.
+        db: { retry: false, timeout: 15_000 },
+        auth: {
+          storage: AsyncStorage,
+          storageKey: 'juggle.auth.v1',
+          flowType: 'pkce',
+          // The website comes back from Google with a code in its address.
+          detectSessionInUrl: Platform.OS === 'web',
+        },
+      })
+    : null;
+
+function chunks<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(items.slice(i, i + size));
+  }
+  return out;
+}
+
+export function supabaseCloud(client: SupabaseClient): Cloud {
+  const table = () => client.from('goals');
+  return {
+    async versions() {
+      const all: CloudVersion[] = [];
+      for (;;) {
+        const { data } = await table()
+          .select('id, edited_at, deleted')
+          .order('id')
+          .range(all.length, all.length + PAGE - 1)
+          .throwOnError();
+        all.push(...data);
+        if (data.length < PAGE) return all;
+      }
+    },
+    async goals(ids) {
+      const all: CloudGoal[] = [];
+      for (const some of chunks(ids, IDS_PER_REQUEST)) {
+        const { data } = await table()
+          .select('id, body, edited_at, deleted')
+          .in('id', some)
+          .throwOnError();
+        all.push(...data);
+      }
+      return all;
+    },
+    async send(goals) {
+      const all: { id: string; edited_at: string }[] = [];
+      for (const some of chunks(goals, IDS_PER_REQUEST)) {
+        const { data } = await table()
+          .upsert(some, { onConflict: 'user_id,id' })
+          .select('id, edited_at')
+          .throwOnError();
+        all.push(...data);
+      }
+      return all;
+    },
+  };
+}
+
+/**
+ * Opens Google's sign-in. The website leaves for it and comes back; the phone
+ * shows it on top. False when the person closed it.
+ */
+export async function signInWithGoogle(
+  client: SupabaseClient,
+): Promise<boolean> {
+  const web = Platform.OS === 'web';
+  const redirectTo = web
+    ? window.location.origin
+    : Linking.createURL('signed-in');
+  const { data, error } = await client.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo,
+      skipBrowserRedirect: !web,
+      // Lets people with several accounts choose.
+      queryParams: { prompt: 'select_account' },
+    },
+  });
+  if (error) throw error;
+  if (web) return true;
+  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+  if (result.type !== 'success') return false;
+  const { queryParams } = Linking.parse(result.url);
+  const code = queryParams?.code;
+  if (typeof code !== 'string') {
+    throw new Error(String(queryParams?.error_description ?? 'No code'));
+  }
+  const exchanged = await client.auth.exchangeCodeForSession(code);
+  if (exchanged.error) throw exchanged.error;
+  return true;
+}

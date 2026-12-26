@@ -61,6 +61,7 @@ export function Taskboard({
   onFinish,
   onFocus,
   onOpen,
+  footer,
   style,
   insetTop = 0,
   insetBottom = 0,
@@ -73,6 +74,8 @@ export function Taskboard({
   /** Makes a step the focus; null clears it. */
   onFocus(stepId: string | null): void;
   onOpen(goalId: string, origin: RowOrigin | null): void;
+  /** Rests under everything else. */
+  footer?: ReactNode;
   style?: ViewStyle;
   insetTop?: number;
   insetBottom?: number;
@@ -123,7 +126,7 @@ export function Taskboard({
           Add a goal and its next step shows up here.
         </Text>
       ) : null}
-      {empty && done.length === 0 ? null : (
+      {empty && done.length === 0 && !footer ? null : (
         <ScrollView
           style={styles.list}
           contentContainerStyle={[
@@ -170,7 +173,7 @@ export function Taskboard({
               </Text>
             </View>
           ) : null}
-          {ifTime.length > 0 || done.length > 0 ? (
+          {ifTime.length > 0 || done.length > 0 || footer ? (
             <View style={styles.bottom}>
               {ifTime.length > 0 ? (
                 <Fold
@@ -217,6 +220,7 @@ export function Taskboard({
                   ))}
                 </Fold>
               ) : null}
+              {footer}
             </View>
           ) : null}
         </ScrollView>

@@ -274,7 +274,7 @@ function MenuCard({
   );
 }
 
-function ActionButton({
+export function ActionButton({
   testID,
   label,
   onPress,

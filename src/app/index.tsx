@@ -19,6 +19,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { nearestRest } from '@/bubbles/watch';
+import { AccountButton, AccountCard } from '@/components/account-card';
 import { bubbleFontSize } from '@/components/bubble';
 import { CreateHost } from '@/components/create-host';
 import type { FlyTarget } from '@/components/create-host-props';
@@ -55,10 +56,10 @@ import {
 } from '@/goals/goals';
 import { setFocusStep, todayBoard, undoFinishGoal } from '@/goals/plan';
 import { newlyMissed, rankByPriority, setFocus } from '@/goals/priority';
-import { useGoals } from '@/goals/use-goals';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { useNow } from '@/hooks/use-now';
 import { useTodayPanel } from '@/hooks/use-today-panel';
+import { useSyncedGoals } from '@/sync/use-synced-goals';
 import { layout, useTheme } from '@/theme/tokens';
 
 // Loaded only in development, so sample data stays out of release builds.
@@ -131,8 +132,18 @@ export default function HomeScreen() {
     }
     setTodayOpen(true);
   };
-  const { goals, ready, add, rename, remove, update, missed, replace } =
-    useGoals();
+  const {
+    goals,
+    ready,
+    add,
+    rename,
+    remove,
+    update,
+    missed,
+    replace,
+    account,
+  } = useSyncedGoals();
+  const [accountOpen, setAccountOpen] = useState(false);
   // Done goals leave the field and the plan, and wait at the end of Today.
   const active = useMemo(() => openGoals(goals), [goals]);
   const finished = useMemo(() => doneGoals(goals), [goals]);
@@ -716,6 +727,14 @@ export default function HomeScreen() {
       onFinish={onFinishTask}
       onFocus={onFocusStep}
       onOpen={openDetails}
+      footer={
+        account ? (
+          <AccountButton
+            account={account}
+            onPress={() => setAccountOpen(true)}
+          />
+        ) : null
+      }
       // Beside the goals, the title lines up with the search bar and Select.
       insetTop={insets.top + (wide ? 27 : 20)}
       insetBottom={wide ? insets.bottom : insets.bottom + INDICATOR_HEIGHT + 64}
@@ -810,6 +829,13 @@ export default function HomeScreen() {
           onDone={() => onGoalDone(detailsGoal.id)}
           onReopen={(before) => onReopenGoal(detailsGoal.id, before)}
           onClosed={() => setDetails(null)}
+        />
+      ) : null}
+      {account ? (
+        <AccountCard
+          account={account}
+          open={accountOpen}
+          onClose={() => setAccountOpen(false)}
         />
       ) : null}
       <GoalMenu
