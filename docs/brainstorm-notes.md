@@ -122,3 +122,13 @@ Decided and built (2026-12-23):
 - Changes are sent 1.5 seconds after an edit. Others are looked for when the app opens or comes back, and once a minute.
 - Signing out takes the goals off the device, once they are all saved online. Deleting the account keeps them on the device.
 - Later: keyboard shortcuts, then the AI connector.
+
+## v4: keyboard shortcuts, then a terminal (started 2026-12-26)
+
+- Order: shortcuts first, then list everything a person can do in the app, then choose the terminal's commands from that list together. Commands would look like `/add`.
+- Shortcuts cover the common actions, on the web only. They are single keys, since browsers keep many Cmd shortcuts for themselves, and they are off while typing (Esc leaves a field).
+- The actions live in one list, `src/shortcuts/actions.ts`, for the terminal to share.
+- Deleting and marking a goal as done have no key, so a stray press cannot do them. "Finish the next step" names the step and can be undone.
+- Settings opens from the end of Today or with `,`. A key belongs to one action; taking a used one offers a swap. Keys are saved per device, not synced.
+- `/` cannot be a shortcut: it is kept for the terminal.
+- Open: whether the keyboard should also move through the steps of a goal.

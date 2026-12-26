@@ -34,6 +34,10 @@ If the phone says it can't connect to the server (common on school, work or publ
 
 For the browser, run `pnpm web`.
 
+## Keyboard shortcuts
+
+On the web, press `?` to see them all, or `,` to change them. They are off while you type; `Esc` leaves the field.
+
 ## Sync (optional)
 
 Without this, goals simply stay on the device.
