@@ -19,6 +19,12 @@ const TABS: { key: DetailsTab; label: string }[] = [
 ];
 const SLIDE_MS = 200;
 
+/** The tab beside this one, or null past either end. */
+export function tabBeside(tab: DetailsTab, by: 1 | -1): DetailsTab | null {
+  const index = TABS.findIndex(({ key }) => key === tab);
+  return TABS[index + by]?.key ?? null;
+}
+
 /** Plan, History and Notes, with a thumb that slides to the open one. */
 export function Tabs({
   theme,

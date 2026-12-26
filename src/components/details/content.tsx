@@ -62,7 +62,7 @@ import {
 } from './parts';
 import { ReorderList } from './reorder-list';
 import { type PanelTarget, ResourceBadge, StepPanel } from './step-panel';
-import { type DetailsTab, Tabs } from './tabs';
+import { type DetailsTab, Tabs, tabBeside } from './tabs';
 
 export type DetailsPage = 'main' | 'steps' | 'history';
 
@@ -429,6 +429,10 @@ export function DetailsContent({
     if (page !== 'main') onPage('main');
     switchTab(next);
   };
+  const stepTab = (by: 1 | -1) => () => {
+    const next = page === 'main' ? tabBeside(tab, by) : null;
+    if (next) showTab(next);
+  };
   // A step's panel or a step being edited comes first.
   useShortcuts(
     panel || editingId
@@ -437,6 +441,8 @@ export function DetailsContent({
           plan: () => showTab('plan'),
           history: () => showTab('history'),
           notes: () => showTab('notes'),
+          ArrowLeft: stepTab(-1),
+          ArrowRight: stepTab(1),
           finish: big ? () => complete(big.step) : undefined,
           undo: toast
             ? () => {
