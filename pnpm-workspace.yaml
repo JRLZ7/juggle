@@ -1,4 +1,6 @@
-# @parcel/watcher is an optional native file watcher; Jest and Metro work without it.
+# @parcel/watcher is an optional native file watcher; Jest and Metro work without
+# it. esbuild only double-checks its download.
 allowBuilds:
   "@parcel/watcher": false
+  esbuild: false
 nodeLinker: hoisted

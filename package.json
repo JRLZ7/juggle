@@ -20,7 +20,8 @@
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "build:server": "esbuild server/index.ts --bundle --platform=neutral --main-fields=module,main --conditions=deno,import --external:node:* --format=esm --outfile=supabase/functions/mcp/index.js"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
@@ -47,13 +48,21 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@electric-sql/pglite": "^0.6.4",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@playwright/test": "1.66.1",
+    "@supabase/middleware": "^1.0.0",
+    "@supabase/server": "^1.10.0",
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "30.0.0",
+    "@types/node": "^26.6.12",
     "@types/react": "~19.3.0",
+    "esbuild": "^0.28.2",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.17",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "zod": "^4.6.7"
   },
   "jest": {
     "preset": "jest-expo",
