@@ -134,3 +134,4 @@ Decided and built (2026-12-23):
 - Adding a goal leaves its field. Adding a step stays, since steps come in batches: Enter on the empty field leaves it, Esc closes the goal.
 - `/` cannot be a shortcut: it is kept for the terminal.
 - Open: whether the keyboard should also move through the steps of a goal.
+- Dragging the bubbles works with either mouse button. The right-click menu therefore opens when the button is let go, and not at all after a drag.
