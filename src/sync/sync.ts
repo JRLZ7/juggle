@@ -1,5 +1,5 @@
 import type { Goal } from '@/goals/goals';
-import { readGoals } from '@/goals/storage';
+import { readGoals } from '@/goals/read';
 
 /** What this device knows about the copy in the cloud. */
 export interface SyncState {
