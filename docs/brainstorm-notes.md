@@ -135,3 +135,7 @@ Decided and built (2026-12-23):
 - `/` cannot be a shortcut: it is kept for the terminal.
 - Open: whether the keyboard should also move through the steps of a goal.
 - Dragging the bubbles works with either mouse button. The right-click menu therefore opens when the button is let go, and not at all after a drag.
+- Commands (`src/commands/commands.ts`) read "/verb what @ goal": the thing and its day come before the @, and a goal always comes after it. That settles names with spaces without quotes. An @ inside a word, or in a new goal's name, is only text.
+- The list: add goal, step, milestone, note and why; log; done; due; focus; rename; delete. Links, reordering and editing history stay by hand.
+- A command never guesses. It says what Enter will do, asks when two things fit, and refuses a goal that is not there. Finishing or deleting a whole goal needs an @, even with that goal open.
+- The bar opens with `/` on the web and stays for the next command. A phone version waits until this one feels right.
