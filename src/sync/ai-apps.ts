@@ -1,0 +1,115 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+/** An AI app the person connected. */
+export interface AiApp {
+  id: string;
+  name: string;
+  /** Whether it may add and change goals when asked, or only read them. */
+  canChange: boolean;
+}
+
+/** An AI app asking to be let in. */
+export interface AiRequest {
+  clientId: string;
+  name: string;
+  /** The website it goes back to, or null for an app on this device. */
+  site: string | null;
+}
+
+const MAX_NAME = 60;
+
+/** Apps name themselves, so the name is only ever shown, and kept short. */
+function appName(name: string | undefined): string {
+  const text = (name ?? '').replace(/\s+/g, ' ').trim();
+  return text ? text.slice(0, MAX_NAME) : 'An AI app';
+}
+
+function siteOf(address: string): string | null {
+  const { hostname, protocol } = new URL(address);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+  return local || !protocol.startsWith('http') ? null : hostname;
+}
+
+const timeZone = () =>
+  Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+/** What an app asks for, or where to go when it was let in before. */
+export async function readRequest(
+  client: SupabaseClient,
+  id: string,
+): Promise<AiRequest | { goTo: string }> {
+  const { data, error } = await client.auth.oauth.getAuthorizationDetails(id);
+  if (error) throw error;
+  if (!('authorization_id' in data)) return { goTo: data.redirect_url };
+  return {
+    clientId: data.client.id,
+    name: appName(data.client.name),
+    site: siteOf(data.redirect_uri),
+  };
+}
+
+/** Lets an app in. Returns where to go next. */
+export async function allowRequest(
+  client: SupabaseClient,
+  id: string,
+  { clientId }: AiRequest,
+  canChange: boolean,
+): Promise<string> {
+  // First what it may do: without this, being let in gives it nothing.
+  await setCanChange(client, clientId, canChange);
+  const { data, error } = await client.auth.oauth.approveAuthorization(id, {
+    skipBrowserRedirect: true,
+  });
+  if (error) throw error;
+  return data.redirect_url;
+}
+
+export async function refuseRequest(
+  client: SupabaseClient,
+  id: string,
+): Promise<string> {
+  const { data, error } = await client.auth.oauth.denyAuthorization(id, {
+    skipBrowserRedirect: true,
+  });
+  if (error) throw error;
+  return data.redirect_url;
+}
+
+export async function listApps(client: SupabaseClient): Promise<AiApp[]> {
+  const [grants, access] = await Promise.all([
+    client.auth.oauth.listGrants(),
+    client.from('ai_access').select('client_id, can_change').throwOnError(),
+  ]);
+  if (grants.error) throw grants.error;
+  return grants.data.map(({ client: app }) => ({
+    id: app.id,
+    name: appName(app.name),
+    canChange: access.data.some(
+      (row) => row.client_id === app.id && row.can_change,
+    ),
+  }));
+}
+
+export async function setCanChange(
+  client: SupabaseClient,
+  id: string,
+  canChange: boolean,
+): Promise<void> {
+  await client
+    .from('ai_access')
+    .upsert(
+      { client_id: id, can_change: canChange, time_zone: timeZone() },
+      { onConflict: 'user_id,client_id' },
+    )
+    .throwOnError();
+}
+
+/** Cuts an app off at once, and signs it out. */
+export async function disconnect(
+  client: SupabaseClient,
+  id: string,
+): Promise<void> {
+  await client.from('ai_access').delete().eq('client_id', id).throwOnError();
+  const { error } = await client.auth.oauth.revokeGrant({ clientId: id });
+  if (error) throw error;
+}

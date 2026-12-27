@@ -86,15 +86,20 @@ export function supabaseCloud(client: SupabaseClient): Cloud {
   };
 }
 
+/** Where AI apps connect to, in the same project. */
+export const AI_ADDRESS = url ? `${url}/functions/v1/mcp` : null;
+
 /**
- * Opens Google's sign-in. The website leaves for it and comes back; the phone
- * shows it on top. False when the person closed it.
+ * Opens Google's sign-in. The website leaves for it and comes back, to
+ * `returnTo` if given; the phone shows it on top. False when the person
+ * closed it.
  */
 export async function signInWithGoogle(
   client: SupabaseClient,
+  returnTo?: string,
 ): Promise<boolean> {
   const web = Platform.OS === 'web';
-  const redirectTo = web ? window.location.origin : PHONE_RETURN;
+  const redirectTo = web ? (returnTo ?? window.location.origin) : PHONE_RETURN;
   const { data, error } = await client.auth.signInWithOAuth({
     provider: 'google',
     options: {
