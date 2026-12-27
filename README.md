@@ -38,6 +38,18 @@ For the browser, run `pnpm web`.
 
 On the web, press `?` to see them all, or `,` to change them. They are off while you type; `Esc` leaves the field.
 
+## Commands
+
+On the web, press `/` and type what you want. The goal goes after an `@`, and part of its name is enough:
+
+```
+/add goal Run a half marathon by june 3
+/add step buy running shoes fri @ marathon
+/done running shoes
+```
+
+The list shows every command, and nothing happens until `Enter`.
+
 ## Sync (optional)
 
 Without this, goals simply stay on the device.
