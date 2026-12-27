@@ -148,3 +148,4 @@ Decided and built (2026-12-23):
 - The service (`server/`) reuses the app's own goal code, so an AI's edits follow the same rules. Days are read in the person's time zone, saved when they connect.
 - It tells the AI how to plan: ask what done looks like, show the plan first, small steps that start with a verb, detail only for the next week or two.
 - Later: "Refine with AI" on a goal, help with setting up a first goal, and hosting the website so that connecting works from any device.
+- An AI's edit only counts if everything that was in the goal is still there (`ai_keeps_goals`). It may still overwrite a name, a why, a deadline or a step's day, and mark things as done, because those are what it is asked to change.
