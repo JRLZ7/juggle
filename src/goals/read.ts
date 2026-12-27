@@ -6,7 +6,7 @@ import {
   TINT_ORDER,
   type TintName,
 } from './goals';
-import type { Resource } from './resources';
+import { linkHost, type Resource } from './resources';
 
 function isGoal(value: unknown): value is Goal {
   if (typeof value !== 'object' || value === null) return false;
@@ -30,7 +30,9 @@ function isResource(value: unknown): value is Resource {
   return (
     typeof resource.id === 'string' &&
     optional(resource.title, 'string') &&
-    optional(resource.url, 'string') &&
+    // Opened with a tap, so only websites: never a link that runs something.
+    (resource.url === undefined ||
+      (typeof resource.url === 'string' && linkHost(resource.url) !== null)) &&
     (typeof resource.title === 'string' || typeof resource.url === 'string')
   );
 }
