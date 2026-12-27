@@ -231,6 +231,42 @@ test('right-click opens the goal menu, then renames and deletes', async ({
   await expect(renamed).toHaveCount(0);
 });
 
+test('a right-drag moves the bubbles, and only a right-click opens the menu', async ({
+  page,
+}) => {
+  for (const name of ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']) {
+    await createGoal(page, name);
+  }
+  await page.waitForTimeout(700);
+  const bubble = page.getByRole('button', { name: 'One', exact: true });
+  const center = async () => {
+    const box = await bubble.boundingBox();
+    if (!box) throw new Error('No bubble');
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const menu = page.getByTestId('goal-menu-card');
+  const start = await center();
+
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(start.x - 60, start.y, { steps: 6 });
+  expect((await center()).x).toBeLessThan(start.x - 30);
+  await page.mouse.up({ button: 'right' });
+  // Windows asks for the menu after the release instead of on the press.
+  await bubble.dispatchEvent('contextmenu');
+  await page.waitForTimeout(900);
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTestId('details-card')).toHaveCount(0);
+
+  const now = await center();
+  await page.mouse.move(now.x, now.y);
+  await page.mouse.down({ button: 'right' });
+  await page.waitForTimeout(700);
+  await expect(menu).toHaveCount(0);
+  await page.mouse.up({ button: 'right' });
+  await expect(menu).toBeVisible();
+});
+
 test('the goal menu ends with Cancel, which changes nothing', async ({
   page,
 }) => {

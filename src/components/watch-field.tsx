@@ -8,7 +8,11 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import {
+  GestureDetector,
+  MouseButton,
+  usePanGesture,
+} from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   type SharedValue,
@@ -33,6 +37,7 @@ import { type DayCount, todayCount } from '@/goals/plan';
 import { useTheme } from '@/theme/tokens';
 
 import { Bubble } from './bubble';
+import { DRAG_DISTANCE, menuOnRelease } from './menu-on-release';
 
 /** Size of a first-ring bubble: the middle one and both sides just fit. */
 const SIDE_MARGIN = 6;
@@ -165,7 +170,7 @@ export function offsetToCenter(
 
 /**
  * Draws a layout from layoutWatch on a field you can pan in any direction:
- * drag (one finger, or the mouse), or scroll with a wheel or trackpad on
+ * drag (one finger, or either mouse button), or scroll with a wheel or trackpad on
  * web. A release carries on gently and settles with a bubble in the middle.
  * Double tap empty space, or the recenter button, to return to the middle.
  */
@@ -263,7 +268,8 @@ export function WatchField({
   const active = useSharedValue(false);
   const pan = usePanGesture({
     testID: 'field-pan',
-    minDistance: 6,
+    minDistance: DRAG_DISTANCE,
+    mouseButton: MouseButton.LEFT | MouseButton.RIGHT,
     onBegin: () => {
       'worklet';
       cancelAnimation(offsetX);
@@ -353,10 +359,12 @@ export function WatchField({
     const onMouseDown = (event: MouseEvent) => {
       if (event.shiftKey) event.preventDefault();
     };
+    const stopMenuOnRelease = menuOnRelease(node);
     node.addEventListener('mousedown', onMouseDown);
     node.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       clearTimeout(timer);
+      stopMenuOnRelease();
       node.removeEventListener('wheel', onWheel);
       node.removeEventListener('mousedown', onMouseDown);
     };
