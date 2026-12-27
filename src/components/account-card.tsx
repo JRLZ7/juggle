@@ -1,11 +1,13 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AI_ADDRESS, supabase } from '@/sync/supabase';
 import type { Account } from '@/sync/use-synced-goals';
 import { useTheme } from '@/theme/tokens';
 
+import { AiApps } from './ai-apps';
 import { ActionButton } from './goal-menu';
+import { GoogleButton } from './google-button';
 import { QuietButton } from './quiet-button';
 
 const STATUS = {
@@ -60,6 +62,7 @@ export function AccountCard({
 function Card({ account, onClose }: { account: Account; onClose(): void }) {
   const theme = useTheme();
   const [deleting, setDeleting] = useState(false);
+  const [showAi, setShowAi] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const run = async (
@@ -107,109 +110,110 @@ function Card({ account, onClose }: { account: Account; onClose(): void }) {
           { backgroundColor: theme.surface, borderColor: theme.border },
         ]}
       >
-        <View style={styles.words}>
-          <Text
-            accessibilityRole="header"
-            style={[styles.title, { color: theme.textPrimary }]}
-          >
-            {title}
-          </Text>
-          {account.email && !deleting ? (
-            <Text
-              numberOfLines={1}
-              style={[styles.about, { color: theme.textPrimary }]}
-            >
-              {account.email}
-            </Text>
-          ) : null}
-          <Text style={[styles.about, { color: theme.textSecondary }]}>
-            {about}
-          </Text>
-          {problem ? (
-            <Text
-              testID="account-problem"
-              accessibilityRole="alert"
-              style={[styles.about, { color: theme.danger }]}
-            >
-              {problem}
-            </Text>
-          ) : null}
-        </View>
-
-        <View style={[styles.actions, busy && styles.busy]}>
-          {deleting ? (
-            <>
-              <ActionButton
-                testID="account-delete-confirm"
-                label="Delete"
-                danger
-                onPress={() => run(account.deleteAccount, true)}
-              />
-              <ActionButton
-                testID="account-delete-cancel"
-                label="Cancel"
-                onPress={() => {
-                  setProblem(null);
-                  setDeleting(false);
-                }}
-              />
-            </>
-          ) : account.signedIn ? (
-            <>
-              <ActionButton
-                testID="account-sign-out"
-                label="Sign out"
-                onPress={() => run(account.signOut, true)}
-              />
-              <Text style={[styles.hint, { color: theme.textMuted }]}>
-                Signing out takes your goals off this device. They stay in your
-                account.
+        {showAi && account.signedIn && supabase && AI_ADDRESS ? (
+          <AiApps
+            client={supabase}
+            address={AI_ADDRESS}
+            onBack={() => setShowAi(false)}
+          />
+        ) : (
+          <>
+            <View style={styles.words}>
+              <Text
+                accessibilityRole="header"
+                style={[styles.title, { color: theme.textPrimary }]}
+              >
+                {title}
               </Text>
-              <Pressable
-                testID="account-delete"
-                accessibilityRole="button"
-                onPress={() => {
-                  setProblem(null);
-                  setDeleting(true);
-                }}
-                style={styles.quiet}
-              >
-                <Text style={[styles.quietText, { color: theme.danger }]}>
-                  Delete my account and data
+              {account.email && !deleting ? (
+                <Text
+                  numberOfLines={1}
+                  style={[styles.about, { color: theme.textPrimary }]}
+                >
+                  {account.email}
                 </Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              <Pressable
-                testID="account-google"
-                accessibilityRole="button"
-                onPress={() => run(account.signIn, false)}
-                style={({ pressed }) => [
-                  styles.google,
-                  {
-                    backgroundColor: theme.primaryFill,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="logo-google"
-                  size={17}
-                  color={theme.onPrimary}
-                />
-                <Text style={[styles.googleText, { color: theme.onPrimary }]}>
-                  Continue with Google
+              ) : null}
+              <Text style={[styles.about, { color: theme.textSecondary }]}>
+                {about}
+              </Text>
+              {problem ? (
+                <Text
+                  testID="account-problem"
+                  accessibilityRole="alert"
+                  style={[styles.about, { color: theme.danger }]}
+                >
+                  {problem}
                 </Text>
-              </Pressable>
-              <ActionButton
-                testID="account-not-now"
-                label="Not now"
-                onPress={onClose}
-              />
-            </>
-          )}
-        </View>
+              ) : null}
+            </View>
+
+            <View style={[styles.actions, busy && styles.busy]}>
+              {deleting ? (
+                <>
+                  <ActionButton
+                    testID="account-delete-confirm"
+                    label="Delete"
+                    danger
+                    onPress={() => run(account.deleteAccount, true)}
+                  />
+                  <ActionButton
+                    testID="account-delete-cancel"
+                    label="Cancel"
+                    onPress={() => {
+                      setProblem(null);
+                      setDeleting(false);
+                    }}
+                  />
+                </>
+              ) : account.signedIn ? (
+                <>
+                  <ActionButton
+                    testID="account-ai"
+                    label="AI apps"
+                    onPress={() => {
+                      setProblem(null);
+                      setShowAi(true);
+                    }}
+                  />
+                  <ActionButton
+                    testID="account-sign-out"
+                    label="Sign out"
+                    onPress={() => run(account.signOut, true)}
+                  />
+                  <Text style={[styles.hint, { color: theme.textMuted }]}>
+                    Signing out takes your goals off this device. They stay in
+                    your account.
+                  </Text>
+                  <Pressable
+                    testID="account-delete"
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setProblem(null);
+                      setDeleting(true);
+                    }}
+                    style={styles.quiet}
+                  >
+                    <Text style={[styles.quietText, { color: theme.danger }]}>
+                      Delete my account and data
+                    </Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <GoogleButton
+                    testID="account-google"
+                    onPress={() => run(account.signIn, false)}
+                  />
+                  <ActionButton
+                    testID="account-not-now"
+                    label="Not now"
+                    onPress={onClose}
+                  />
+                </>
+              )}
+            </View>
+          </>
+        )}
       </View>
     </View>
   );
@@ -251,18 +255,6 @@ const styles = StyleSheet.create({
   },
   busy: {
     opacity: 0.5,
-  },
-  google: {
-    height: 48,
-    borderRadius: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  googleText: {
-    fontSize: 16,
-    fontWeight: '600',
   },
   hint: {
     fontSize: 13,
