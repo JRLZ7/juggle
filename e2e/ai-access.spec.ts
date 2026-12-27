@@ -4,6 +4,19 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from '@playwright/test';
 
+import type { Goal } from '@/goals/goals';
+
+import {
+  addNote,
+  addPlan,
+  changeGoal,
+  finishStep,
+  logProgress,
+  markDone,
+  moveStep,
+  newGoal,
+} from '../server/plan';
+
 /**
  * What a connected AI can reach, on a real database that lives only in this
  * test. An AI holds a token for the person's account, so the database has to
@@ -45,12 +58,20 @@ const allow = (client: string, canChange: boolean) =>
     `insert into public.ai_access (client_id, can_change)
      values ('${client}', ${canChange})`,
   );
+const goalBody = (id: string, more: Partial<Goal> = {}): Goal => ({
+  id,
+  text: id,
+  createdAt: '2026-12-01T00:00:00.000Z',
+  deadline: null,
+  tint: 'teal',
+  ...more,
+});
 const add = (user: string, client: string | null, id: string) =>
   as(
     user,
     client,
     `insert into public.goals (id, body, edited_at)
-     values ('${id}', '{"text":"${id}"}', now()) returning id`,
+     values ('${id}', '${JSON.stringify(goalBody(id))}', now()) returning id`,
   );
 
 test.beforeEach(async () => {
@@ -133,14 +154,17 @@ test('an AI that may change goals never deletes one, or the account', async () =
   await as(
     SAM,
     'claude',
-    `update public.goals set body = '{"text":"guitar!"}', edited_at = now()
+    `update public.goals set body = '${JSON.stringify(goalBody('guitar', { text: 'guitar!' }))}', edited_at = now()
      where id = 'guitar'`,
   );
   expect(await names(SAM, null)).toEqual(['guitar!', 'piano']);
 
   await expect(
-    as(SAM, 'claude', 'update public.goals set body = null, deleted = true'),
+    as(SAM, 'claude', 'update public.goals set deleted = true'),
   ).rejects.toThrow(/row-level/);
+  await expect(
+    as(SAM, 'claude', 'update public.goals set body = null, deleted = true'),
+  ).rejects.toThrow(/Not a goal/);
   await expect(as(SAM, 'claude', 'delete from public.goals')).rejects.toThrow(
     /permission denied/,
   );
@@ -159,4 +183,124 @@ test('disconnecting cuts an AI off at once', async () => {
   );
   expect(await names(SAM, 'claude')).toEqual([]);
   await expect(add(SAM, 'claude', 'late')).rejects.toThrow(/row-level/);
+});
+
+/** A goal with something in every place an AI could take it from. */
+const FULL = goalBody('guitar', {
+  why: 'For the campfire',
+  notes: 'Strings: light ',
+  pinned: true,
+  deadline: '2027-02-01T07:59:00.000Z',
+  deadlineEarliest: '2027-01-20T07:59:00.000Z',
+  milestones: [{ id: 'm1', title: 'Chords', order: 0 }],
+  steps: [
+    {
+      id: 's1',
+      text: 'Learn G',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      order: 0,
+      milestoneId: 'm1',
+      due: '2026-12-02T07:59:00.000Z',
+      focus: true,
+      note: 'Went badly',
+      resources: [{ id: 'r1', url: 'https://example.com/g' }],
+    },
+  ],
+  history: [{ id: 'h1', text: 'Buy a guitar', doneAt: '2026-12-01T00:00:00Z' }],
+});
+const save = (client: string | null, body: unknown, id = 'guitar') =>
+  as<{ body: unknown }>(
+    SAM,
+    client,
+    `update public.goals set id = '${id}', edited_at = now(),
+     body = $json$${JSON.stringify(body)}$json$ returning body`,
+  );
+
+test('everything an AI is offered still goes through', async () => {
+  await allow('claude', true);
+  await save(null, FULL);
+  const LA = 'America/Los_Angeles';
+  let goal = FULL;
+  const edits: ((goal: Goal) => Goal)[] = [
+    (g) =>
+      addPlan(
+        g,
+        {
+          steps: [{ text: 'Tune it', day: '2027-01-02' }],
+          milestones: [{ title: 'chords', steps: [{ text: 'Learn D' }] }],
+        },
+        LA,
+      ),
+    (g) => addNote(g, 'Pick: medium'),
+    (g) => logProgress(g, { text: 'Played a song', day: '2026-12-20' }, LA),
+    (g) => moveStep(g, 's1', '2027-01-03', LA),
+    (g) => moveStep(g, 's1', null, LA),
+    (g) => finishStep(g, 's1', 'Went well'),
+    (g) => changeGoal(g, { name: 'Play', why: 'Fun', deadline: null }, LA),
+    markDone,
+  ];
+  for (const edit of edits) {
+    goal = JSON.parse(JSON.stringify(edit(goal)));
+    expect((await save('claude', goal))[0]?.body).toEqual(goal);
+  }
+  const made = newGoal({ name: 'Sing', steps: [{ text: 'Hum' }] }, [], LA);
+  await as(
+    SAM,
+    'claude',
+    `insert into public.goals (id, body, edited_at)
+     values ('${made.id}', '${JSON.stringify(made)}', now())`,
+  );
+  expect(await names(SAM, null)).toHaveLength(2);
+});
+
+test('an AI cannot empty a goal from the inside', async () => {
+  await allow('claude', true);
+  await save(null, FULL);
+  const { why: _why, ...noWhy } = FULL;
+  const [step] = FULL.steps ?? [];
+  const attacks: Record<string, unknown> = {
+    empty: {},
+    null: null,
+    'no name': { ...FULL, text: ' ' },
+    'another id': { ...FULL, id: 'other' },
+    'no steps': { ...FULL, steps: [] },
+    'steps gone': { ...FULL, steps: undefined },
+    'steps that are not a list': { ...FULL, steps: 'none' },
+    'reworded step': { ...FULL, steps: [{ ...step, text: 'Nothing' }] },
+    'step without its links': { ...FULL, steps: [{ ...step, resources: [] }] },
+    'no history': { ...FULL, history: [] },
+    'no milestones': { ...FULL, milestones: [] },
+    'other notes': { ...FULL, notes: 'Mine now' },
+    'no why': noWhy,
+    'empty why': { ...FULL, why: '' },
+  };
+  for (const [name, body] of Object.entries(attacks)) {
+    await expect(save('claude', body), name).rejects.toThrow(
+      /cannot remove|Not a goal/,
+    );
+  }
+  await expect(save('claude', { ...FULL, id: 'gone' }, 'gone')).rejects.toThrow(
+    /cannot remove/,
+  );
+  expect((await save(null, FULL))[0]?.body).toEqual(FULL);
+  // The person still removes what they like.
+  expect(await save(null, goalBody('guitar'))).toHaveLength(1);
+});
+
+test('an AI cannot flood the account, or reach another one', async () => {
+  await allow('claude', true);
+  await expect(
+    as(
+      SAM,
+      'claude',
+      `insert into public.goals (id, body, edited_at)
+       select 'f' || n, jsonb_build_object('id', 'f' || n, 'text', 'x',
+         'createdAt', 'x', 'tint', 'teal'), now()
+       from generate_series(1, 600) n`,
+    ),
+  ).rejects.toThrow(/Too many/);
+  await expect(
+    as(SAM, 'claude', `update public.goals set user_id = '${KIM}'`),
+  ).rejects.toThrow(/row-level/);
+  expect(await names(KIM, null)).toEqual(['bike']);
 });
