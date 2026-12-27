@@ -10,7 +10,13 @@ import {
   View,
 } from 'react-native';
 
-import { type AiApp, disconnect, listApps, setCanChange } from '@/sync/ai-apps';
+import {
+  type AiApp,
+  disconnect,
+  isNotSetUp,
+  listApps,
+  setCanChange,
+} from '@/sync/ai-apps';
 import { useTheme } from '@/theme/tokens';
 
 import { ActionButton } from './goal-menu';
@@ -72,7 +78,11 @@ export function AiApps({
       setApps(await listApps(client));
     } catch (error) {
       console.warn('Could not load AI apps', error);
-      setProblem('Could not load your AI apps. Try again in a moment.');
+      setProblem(
+        isNotSetUp(error)
+          ? 'AI apps are not set up for this Juggle yet.'
+          : 'Could not load your AI apps. Try again in a moment.',
+      );
     }
   }, [client]);
   useEffect(() => {

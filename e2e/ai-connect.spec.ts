@@ -191,3 +191,23 @@ test('says so when a request is over or broken', async ({ page }) => {
     'Start again from your AI app',
   );
 });
+
+test('says so when the project is not set up for AI apps', async ({ page }) => {
+  await account(page);
+  await signIn(page);
+  await page.route('**/auth/v1/user/oauth/grants*', (route) =>
+    route.fulfill({
+      status: 404,
+      headers: {
+        ...cors,
+        'access-control-expose-headers': '*',
+        'x-supabase-api-version': '2024-01-01',
+      },
+      json: { code: 'feature_disabled', message: 'OAuth server is disabled' },
+    }),
+  );
+  await page.goto('/');
+  await page.getByTestId('account-open').click();
+  await page.getByTestId('account-ai').click();
+  await expect(page.getByTestId('ai-problem')).toContainText('not set up');
+});

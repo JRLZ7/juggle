@@ -75,6 +75,13 @@ export async function refuseRequest(
   return data.redirect_url;
 }
 
+/** Whether the project lacks what AI apps need: see "AI apps" in the README. */
+export function isNotSetUp(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  // The sign-in for AI apps is off, or their table is not there.
+  return code === 'feature_disabled' || code === 'PGRST205';
+}
+
 export async function listApps(client: SupabaseClient): Promise<AiApp[]> {
   const [grants, access] = await Promise.all([
     client.auth.oauth.listGrants(),
