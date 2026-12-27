@@ -34,6 +34,7 @@ const GROUPS = [
   { where: 'typing', title: 'In a text box' },
 ] as const;
 const FIXED = [
+  { where: 'anywhere', name: 'Type a command', keys: ['/'] },
   { where: 'anywhere', name: 'Move between goals', keys: ['←', '↑', '↓', '→'] },
   { where: 'anywhere', name: 'Open the goal in the middle', keys: ['Enter'] },
   { where: 'anywhere', name: 'Close or go back', keys: ['Esc'] },
