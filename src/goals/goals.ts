@@ -273,7 +273,7 @@ export function deleteGoal(goals: readonly Goal[], id: string): Goal[] {
   return goals.filter((goal) => goal.id !== id);
 }
 
-export function matchesQuery(goal: Goal, query: string): boolean {
+export function matchesQuery(goal: Pick<Goal, 'text'>, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const text = goal.text.toLowerCase();
   return words.every((word) => text.includes(word));
