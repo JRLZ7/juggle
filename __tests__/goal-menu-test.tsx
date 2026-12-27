@@ -116,6 +116,14 @@ describe('GoalMenu', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('closes from Cancel, the last option, without changing anything', async () => {
+    const { onDelete, onRename, onClose } = await renderMenu();
+    await fireEvent.press(screen.getByTestId('goal-menu-cancel'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(onRename).not.toHaveBeenCalled();
+  });
+
   it('closes when the backdrop is pressed', async () => {
     const { onClose } = await renderMenu();
     await fireEvent.press(screen.getByTestId('goal-menu-backdrop'));

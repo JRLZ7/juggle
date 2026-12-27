@@ -231,7 +231,7 @@ test('right-click opens the goal menu, then renames and deletes', async ({
   await expect(renamed).toHaveCount(0);
 });
 
-test('marks a goal as done from its menu, and undo brings it back', async ({
+test('the goal menu ends with Cancel, which changes nothing', async ({
   page,
 }) => {
   await createGoal(page, 'Learn guitar');
@@ -240,12 +240,12 @@ test('marks a goal as done from its menu, and undo brings it back', async ({
     exact: true,
   });
   await bubble.click({ button: 'right', force: true });
-  await page.getByTestId('goal-menu-done').click();
-  await expect(bubble).toHaveCount(0);
-  await expect(page.getByTestId('done-goals-toggle')).toBeVisible();
-  await page.getByTestId('home-undo').click();
+  await expect(
+    page.getByTestId('goal-menu-card').getByRole('button'),
+  ).toHaveText(['Focus', 'Rename', 'Delete', 'Cancel']);
+  await page.getByTestId('goal-menu-cancel').click();
+  await expect(page.getByTestId('goal-menu-card')).toHaveCount(0);
   await expect(bubble).toBeVisible();
-  await expect(page.getByTestId('done-goals')).toHaveCount(0);
 });
 
 test('Escape closes the goal menu', async ({ page }) => {
