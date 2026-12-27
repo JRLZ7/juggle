@@ -58,6 +58,26 @@ Without this, goals simply stay on the device.
 2. Turn on Google under Authentication > Sign In / Providers. Under URL Configuration, set the Site URL to `http://localhost:8081` and allow `http://localhost:8081/**` and `juggle://**`.
 3. Copy `.env.example` to `.env.local`, fill it in and reload the app.
 
+## AI apps (optional)
+
+Claude, ChatGPT and other apps that take custom connectors can read your goals and, if you allow it, change them when you ask. They can never delete anything: the database refuses it. This builds on Sync.
+
+1. Run `supabase/migrations/20261227000000_ai_access.sql` in the SQL Editor.
+2. Under Authentication > OAuth Server, turn on the OAuth server and dynamic client registration, with `/oauth/consent` as the authorization path.
+3. Build the service and put it online:
+
+   ```bash
+   pnpm build:server
+   pnpm dlx supabase login
+   pnpm dlx supabase functions deploy mcp --use-api --project-ref <your-project-ref>
+   ```
+
+4. In Juggle, open Synced > AI apps, copy the address and add it to your AI app as a custom connector.
+
+The page that lets an app in is part of the website, at the Site URL. With `http://localhost:8081`, connecting works on the computer that runs `pnpm web`; once connected, the AI app works anywhere.
+
+Do not run `supabase config push`: it would replace your project's sign-in settings.
+
 ## Checks
 
 ```bash
