@@ -1,0 +1,9 @@
+project_id = "juggle"
+
+[functions.mcp]
+enabled = true
+# Built from server/ with `pnpm build:server`.
+entrypoint = "./functions/mcp/index.js"
+# The function checks the sign-in itself: an app that has none yet still has to
+# be told where to get it.
+verify_jwt = false
