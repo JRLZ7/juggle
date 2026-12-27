@@ -131,9 +131,11 @@ export function newGoal(
   return addPlan(goal, input, zone);
 }
 
+/** Adds under what is there, which stays exactly as it was. */
 export function addNote(goal: Goal, note: string): Goal {
-  const notes = goal.notes?.trimEnd();
-  return { ...goal, notes: notes ? `${notes}\n${note}` : note };
+  const notes = goal.notes ?? '';
+  const gap = notes === '' || notes.endsWith('\n') ? '' : '\n';
+  return { ...goal, notes: `${notes}${gap}${note}` };
 }
 
 /** Changes what is given; a null deadline takes it off. */
@@ -169,7 +171,9 @@ export function finishStep(goal: Goal, id: string, note?: string): Goal {
     ...goal,
     steps,
     history: history?.map((entry) =>
-      note && entry.id === entryId ? { ...entry, note } : entry,
+      note && entry.id === entryId
+        ? { ...entry, note: entry.note ? `${entry.note}\n${note}` : note }
+        : entry,
     ),
   };
 }
