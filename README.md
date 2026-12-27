@@ -69,7 +69,7 @@ Claude, ChatGPT and other apps that take custom connectors can read your goals a
    ```bash
    pnpm build:server
    pnpm dlx supabase login
-   pnpm dlx supabase functions deploy mcp --use-api --project-ref <your-project-ref>
+   pnpm dlx supabase functions deploy mcp --use-api --remote=<your-project-ref>
    ```
 
 4. In Juggle, open Synced > AI apps, copy the address and add it to your AI app as a custom connector.
