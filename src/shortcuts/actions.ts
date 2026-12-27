@@ -29,9 +29,15 @@ export const defaultKeys = Object.fromEntries(
 
 /** Keys that always do the same thing. */
 export type FixedKey =
-  'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Enter' | 'Escape';
+  | 'ArrowUp'
+  | 'ArrowDown'
+  | 'ArrowLeft'
+  | 'ArrowRight'
+  | 'Enter'
+  | 'Escape'
+  | typeof COMMAND_KEY;
 
-/** Kept for typing commands, which start with it. */
+/** Opens the command bar, where every command starts with it. */
 const COMMAND_KEY = '/';
 
 /**

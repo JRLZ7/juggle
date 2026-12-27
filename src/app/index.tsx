@@ -21,8 +21,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { nearestRest, nextCell } from '@/bubbles/watch';
+import { type Plan, takeBack } from '@/commands/commands';
 import { AccountButton, AccountCard } from '@/components/account-card';
 import { bubbleFontSize } from '@/components/bubble';
+import { CommandBar } from '@/components/command-bar';
 import { CreateHost } from '@/components/create-host';
 import type { FlyTarget } from '@/components/create-host-props';
 import { edits } from '@/components/details/model';
@@ -156,6 +158,7 @@ export default function HomeScreen() {
   const [shortcutsView, setShortcutsView] = useState<ShortcutsView | null>(
     null,
   );
+  const [commandsOpen, setCommandsOpen] = useState(false);
   const createInput = useRef<TextInputInstance>(null);
   const searchInput = useRef<TextInputInstance>(null);
   // Done goals leave the field and the plan, and wait at the end of Today.
@@ -377,7 +380,10 @@ export default function HomeScreen() {
   };
 
   const onCreate = (text: string, when: GoalWhen) => {
-    const goal = add(text, when);
+    showNew(add(text, when));
+  };
+  /** Pans to a goal just added, if it is not in view. */
+  const showNew = (goal: Goal) => {
     const placed = placeNew(goal, active);
     if (
       placed &&
@@ -544,6 +550,7 @@ export default function HomeScreen() {
     replace((list) => undoFinishGoal(list, id, new Date(), before));
 
   const selecting = selection !== null;
+  const createHidden = selecting || commandsOpen;
   const selected = active.filter((goal) => selection?.includes(goal.id));
   const selectedIds = selected.map((goal) => goal.id);
   const allFocused = selected.every((goal) => goal.pinned);
@@ -581,6 +588,20 @@ export default function HomeScreen() {
     setMenuId((current) => (current === id ? null : current));
     setDetails((current) => (current?.id === id ? null : current));
     setNotices((list) => list.filter((entry) => entry !== id));
+  };
+  const onCommand = (plan: Plan) => {
+    let before: readonly Goal[] = [];
+    let after: Goal[] = [];
+    replace((list) => {
+      before = list;
+      after = plan.run(list, new Date());
+      return after;
+    });
+    const added = after.find((goal) => !before.some((g) => g.id === goal.id));
+    if (added) showNew(added);
+    const gone = before.filter((goal) => !after.some((g) => g.id === goal.id));
+    if (gone.some((goal) => goal.id === details?.id)) setDetails(null);
+    return () => replace((list) => takeBack(list, before, after));
   };
   const detailsGoal = details
     ? (goals.find((goal) => goal.id === details.id) ?? null)
@@ -634,6 +655,11 @@ export default function HomeScreen() {
   };
   const onGoals = wide || page === 'goals';
   useShortcuts({
+    '/': () => {
+      cancelOpening();
+      leaveField();
+      setCommandsOpen(true);
+    },
     settings: () => setShortcutsView('settings'),
     help: () => setShortcutsView('help'),
     // An open goal has its own.
@@ -854,12 +880,14 @@ export default function HomeScreen() {
         {DevTools ? <DevTools goals={goals} onReplace={replace} /> : null}
       </View>
       <View>
-        {/* Hidden, not removed, while selecting: the field keeps its size. */}
+        {/* Hidden, not removed, under another bar: the field keeps its size. */}
         <View
-          pointerEvents={selecting ? 'none' : 'auto'}
-          accessibilityElementsHidden={selecting}
-          importantForAccessibility={selecting ? 'no-hide-descendants' : 'auto'}
-          style={selecting ? styles.hidden : null}
+          pointerEvents={createHidden ? 'none' : 'auto'}
+          accessibilityElementsHidden={createHidden}
+          importantForAccessibility={
+            createHidden ? 'no-hide-descendants' : 'auto'
+          }
+          style={createHidden ? styles.hidden : null}
         >
           <CreateHost
             onCreate={onCreate}
@@ -902,14 +930,22 @@ export default function HomeScreen() {
                 onPress={() => setAccountOpen(true)}
               />
             ) : null}
-            {/* Only shortcuts so far, which need a keyboard. */}
+            {/* Commands and shortcuts, which need a keyboard. */}
             {Platform.OS === 'web' ? (
-              <QuietButton
-                testID="settings-open"
-                icon="settings"
-                text="Settings"
-                onPress={() => setShortcutsView('settings')}
-              />
+              <>
+                <QuietButton
+                  testID="commands-open"
+                  icon="terminal"
+                  text="Commands"
+                  onPress={() => setCommandsOpen(true)}
+                />
+                <QuietButton
+                  testID="settings-open"
+                  icon="settings"
+                  text="Settings"
+                  onPress={() => setShortcutsView('settings')}
+                />
+              </>
             ) : null}
           </View>
         ) : null
@@ -1023,6 +1059,22 @@ export default function HomeScreen() {
             // middle.
             searched.current = false;
             setQuery('');
+          }}
+        />
+      ) : null}
+      {commandsOpen ? (
+        <CommandBar
+          goals={goals}
+          openId={detailsGoal && !detailsGoal.doneAt ? detailsGoal.id : null}
+          now={now}
+          bottom={insets.bottom + 24}
+          // In line with the card of an open goal, or else with the bubbles.
+          right={panelOpen && !details ? PANEL_WIDTH : 0}
+          onRun={onCommand}
+          onClose={(last) => {
+            setCommandsOpen(false);
+            // Its Undo stays around a little, for the shortcut too.
+            if (last && !details) setToast({ id: Date.now(), ...last });
           }}
         />
       ) : null}
