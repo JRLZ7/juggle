@@ -110,7 +110,7 @@ Known rough edges: History and Notes leave empty space at the bottom of the card
 
 Decided and built (2026-12-23):
 
-- Finishing a goal's last step asks "What's next, or is it done?". "Mark goal as done" is always in the plan, and in the long-press menu.
+- Finishing a goal's last step asks "What's next, or is it done?". "Mark goal as done" is always in the plan. It left the right-click and long-press menu in v4, which now ends with Cancel, because Delete was easy to hit by accident.
 - A done goal leaves the bubbles and Today's steps. It waits in a folded "goals done" list at the end of Today, where it can be opened again.
 - "If you have time" stays.
 
