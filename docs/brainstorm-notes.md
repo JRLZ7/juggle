@@ -139,3 +139,12 @@ Decided and built (2026-12-23):
 - The list: add goal, step, milestone, note and why; log; done; due; focus; rename; delete. Links, reordering and editing history stay by hand.
 - A command never guesses. It says what Enter will do, asks when two things fit, and refuses a goal that is not there. Finishing or deleting a whole goal needs an @, even with that goal open.
 - The bar opens with `/` on the web and stays for the next command. A phone version waits until this one feels right.
+
+## v5: AI apps (started 2026-12-27)
+
+- Decided: an AI may always read goals, steps, notes and history. It adds, finishes, moves and renames only when asked in the chat, and only if the person allows changes. It never deletes.
+- Two kinds of limits. "Only when asked" is an instruction the AI follows, not a lock. No deleting, read-only and disconnecting are locks, held by the database (`ai_access`, by the `client_id` in the AI's sign-in).
+- "Let it make changes" starts off, for each app, on the page that lets it in and under Synced > AI apps.
+- The service (`server/`) reuses the app's own goal code, so an AI's edits follow the same rules. Days are read in the person's time zone, saved when they connect.
+- It tells the AI how to plan: ask what done looks like, show the plan first, small steps that start with a verb, detail only for the next week or two.
+- Later: "Refine with AI" on a goal, help with setting up a first goal, and hosting the website so that connecting works from any device.
