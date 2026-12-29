@@ -163,3 +163,5 @@ Decided and built (2026-12-23):
 - AI apps keep `/` for themselves, so the playbooks answer to plain words there. In Juggle, "Plan with AI" (end of Today), "Refine with AI" (in a goal) and `/setup`, `/refine`, `/plan` and `/check-in` open the person's AI with those words ready. They press send themselves.
 - Which AI is asked once and kept per device. Claude's desktop app documents such links; on iPhone and for ChatGPT they still have to be tried by hand, so the message can also be copied (web only for now).
 - Open: offering the set-up on the iPhone's empty screen, and connecting an AI from the phone, which needs the website online.
+- Changed: an AI may delete whole goals, if the person turns on "Let it delete goals" for it. It is off by default, needs "Let it make changes", and can be undone for 30 days like any other change. An AI still cannot take steps, notes or history out of a goal.
+- ChatGPT finds Juggle from the plain words too, without picking it with an @ first (tried by hand on 2026-12-29).

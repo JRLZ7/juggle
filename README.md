@@ -60,9 +60,9 @@ Without this, goals simply stay on the device.
 
 ## AI apps (optional)
 
-Claude, ChatGPT and other apps that take custom connectors can read your goals and, if you allow it, change them when you ask. They can never delete a goal, or take out its steps, notes or history: the database refuses it. What they change can be undone for 30 days, under Synced > AI apps > Recent changes. This builds on Sync.
+Claude, ChatGPT and other apps that take custom connectors can read your goals and, if you allow it, change them when you ask. They can delete whole goals only if you turn that on too, and never take steps, notes or history out of one: the database refuses it. What they change or delete can be undone for 30 days, under Synced > AI apps > Recent changes. This builds on Sync.
 
-1. Run `supabase/migrations/20261227000000_ai_access.sql`, then `20261227010000_ai_keeps_goals.sql`, then `20261228000000_ai_changes.sql` in the SQL Editor.
+1. Run `supabase/migrations/20261227000000_ai_access.sql`, then `20261227010000_ai_keeps_goals.sql`, then `20261228000000_ai_changes.sql`, then `20261229000000_ai_deletes.sql` in the SQL Editor.
 2. Under Authentication > OAuth Server, turn on the OAuth server and dynamic client registration, with `/oauth/consent` as the authorization path.
 3. Build the service and put it online:
 
