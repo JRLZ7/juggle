@@ -14,6 +14,8 @@ export interface FlyTarget {
 export interface CreateHostProps {
   onCreate(text: string, when: GoalWhen): void;
   emptyState: boolean;
+  /** Asks the person's AI app to set up goals. Only the web card offers it. */
+  onSetUp?(): void;
   /** The goal field, for shortcuts to type in. Only the web card sets it. */
   inputRef?: RefObject<TextInputInstance | null>;
   /**

@@ -76,6 +76,7 @@ export function GoalDetailsCard({
   onToggleFocus,
   onDone,
   onReopen,
+  onRefine,
   onClosing,
   onClosed,
 }: {
@@ -94,6 +95,8 @@ export function GoalDetailsCard({
   onDone(): void;
   /** Opens a done goal again; `before` is how it was, if known. */
   onReopen(before?: Goal): void;
+  /** Asks the person's AI app to help; missing when there can be none. */
+  onRefine?(): void;
   /** About to shrink: the last moment to say where to. */
   onClosing?(): void;
   onClosed(): void;
@@ -345,6 +348,7 @@ export function GoalDetailsCard({
             onToggleFocus={onToggleFocus}
             onDone={onDone}
             onReopen={onReopen}
+            onRefine={onRefine}
             onClose={close}
           />
         </Animated.View>

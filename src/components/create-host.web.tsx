@@ -4,11 +4,13 @@ import { layout, useTheme } from '@/theme/tokens';
 
 import { CARD_PADDING, CreateForm } from './create-form';
 import type { CreateHostProps } from './create-host-props';
+import { QuietButton } from './quiet-button';
 
 /** Web: the form sits in a card under the field; nothing flies. */
 export function CreateHost({
   onCreate,
   emptyState,
+  onSetUp,
   inputRef,
 }: CreateHostProps) {
   const theme = useTheme();
@@ -34,6 +36,16 @@ export function CreateHost({
           inputRef={inputRef}
         />
       </View>
+      {emptyState && onSetUp ? (
+        <View style={styles.setUp}>
+          <QuietButton
+            testID="empty-set-up"
+            icon="message-circle"
+            text="Or set up your goals with AI"
+            onPress={onSetUp}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -51,6 +63,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: -0.3,
     textAlign: 'center',
+  },
+  // The card's own gap is enough for a line this quiet.
+  setUp: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginTop: -12,
+    marginBottom: -12,
   },
   card: {
     borderRadius: 20,

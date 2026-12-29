@@ -35,6 +35,7 @@ import { planChips } from '@/goals/plan-chips';
 import { parseStep } from '@/goals/step-parse';
 import { isTyping, useShortcuts } from '@/shortcuts/use-shortcuts';
 import type { Theme } from '@/theme/tokens';
+import { QuietButton } from '../quiet-button';
 import { AddEntryButton, EntryForm } from './entry-form';
 import { EntryLine, type HistoryLook, HistoryTab } from './history';
 import {
@@ -102,6 +103,7 @@ export function DetailsContent({
   onToggleFocus,
   onDone,
   onReopen,
+  onRefine,
   onClose,
 }: {
   goal: Goal;
@@ -123,6 +125,8 @@ export function DetailsContent({
   onDone(): void;
   /** Opens a done goal again; `before` is how it was, if known. */
   onReopen(before?: Goal): void;
+  /** Asks the person's AI app to help; missing when there can be none. */
+  onRefine?(): void;
   onClose(): void;
 }) {
   const tint = theme.tints[goal.tint];
@@ -826,6 +830,16 @@ export function DetailsContent({
           </View>
         ),
       )}
+      {onRefine && !done ? (
+        <View style={styles.refine}>
+          <QuietButton
+            testID="goal-refine"
+            icon="message-circle"
+            text="Refine with AI"
+            onPress={onRefine}
+          />
+        </View>
+      ) : null}
     </>
   );
 
@@ -2203,6 +2217,8 @@ const styles = StyleSheet.create({
   moreText: {
     fontSize: 14,
   },
+  // In line with the headings above it.
+  refine: { marginLeft: -12 },
   notesTab: {
     gap: 12,
   },

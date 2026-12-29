@@ -43,11 +43,14 @@ export function AccountCard({
   account,
   goals,
   open,
+  startAtAi = false,
   onClose,
 }: {
   account: Account;
   goals: readonly Goal[];
   open: boolean;
+  /** Opens on the AI apps. */
+  startAtAi?: boolean;
   onClose(): void;
 }) {
   return (
@@ -57,7 +60,14 @@ export function AccountCard({
       animationType="fade"
       onRequestClose={onClose}
     >
-      {open ? <Card account={account} goals={goals} onClose={onClose} /> : null}
+      {open ? (
+        <Card
+          account={account}
+          goals={goals}
+          startAtAi={startAtAi}
+          onClose={onClose}
+        />
+      ) : null}
     </Modal>
   );
 }
@@ -65,15 +75,17 @@ export function AccountCard({
 function Card({
   account,
   goals,
+  startAtAi,
   onClose,
 }: {
   account: Account;
   goals: readonly Goal[];
+  startAtAi: boolean;
   onClose(): void;
 }) {
   const theme = useTheme();
   const [deleting, setDeleting] = useState(false);
-  const [showAi, setShowAi] = useState(false);
+  const [showAi, setShowAi] = useState(startAtAi);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const run = async (

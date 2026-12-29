@@ -20,9 +20,13 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AI_PLACES, type AiAsk, type AiPlace, messageFor } from '@/ai/ask';
+import { openAi } from '@/ai/open-ai';
+import { useAiPlace } from '@/ai/use-ai-place';
 import { nearestRest, nextCell } from '@/bubbles/watch';
 import { type Plan, takeBack } from '@/commands/commands';
 import { AccountButton, AccountCard } from '@/components/account-card';
+import { AskAiCard } from '@/components/ask-ai-card';
 import { bubbleFontSize } from '@/components/bubble';
 import { CommandBar } from '@/components/command-bar';
 import { CreateHost } from '@/components/create-host';
@@ -155,7 +159,9 @@ export default function HomeScreen() {
     account,
     aiNews,
   } = useSyncedGoals();
-  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState<'account' | 'ai' | null>(null);
+  const [asking, setAsking] = useState<AiAsk | 'menu' | null>(null);
+  const [aiPlace, setAiPlace] = useAiPlace();
   const [shortcutsView, setShortcutsView] = useState<ShortcutsView | null>(
     null,
   );
@@ -190,6 +196,24 @@ export default function HomeScreen() {
   // The goals picked in select mode; null outside it.
   const [selection, setSelection] = useState<string[] | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const openAsk = (ask: AiAsk, place: AiPlace) => {
+    setAsking(null);
+    openAi(place, messageFor(ask));
+    // The card of an open goal would cover it.
+    if (details) return;
+    setToast({
+      id: Date.now(),
+      text: `Opening ${AI_PLACES[place].name}. Press send there.`,
+    });
+  };
+  /** Without an account, there is nothing an AI app could reach. */
+  const askAi = account
+    ? (ask: AiAsk | 'menu') => {
+        if (!account.signedIn) setAccountOpen('account');
+        else if (ask !== 'menu' && aiPlace) openAsk(ask, aiPlace);
+        else setAsking(ask);
+      }
+    : undefined;
   const undoAi = useRef(account?.undo);
   undoAi.current = account?.undo;
   useEffect(() => {
@@ -915,6 +939,7 @@ export default function HomeScreen() {
           <CreateHost
             onCreate={onCreate}
             emptyState={active.length === 0}
+            onSetUp={askAi && (() => askAi({ kind: 'setup' }))}
             flyTarget={flyTarget}
             inputRef={createInput}
           />
@@ -950,7 +975,15 @@ export default function HomeScreen() {
             {account ? (
               <AccountButton
                 account={account}
-                onPress={() => setAccountOpen(true)}
+                onPress={() => setAccountOpen('account')}
+              />
+            ) : null}
+            {askAi ? (
+              <QuietButton
+                testID="ask-ai-open"
+                icon="message-circle"
+                text="Plan with AI"
+                onPress={() => askAi('menu')}
               />
             ) : null}
             {/* Commands and shortcuts, which need a keyboard. */}
@@ -1075,6 +1108,9 @@ export default function HomeScreen() {
           }
           onDone={() => onGoalDone(detailsGoal.id)}
           onReopen={(before) => onReopenGoal(detailsGoal.id, before)}
+          onRefine={
+            askAi && (() => askAi({ kind: 'refine', goal: detailsGoal.text }))
+          }
           onClosing={onClosing}
           onClosed={() => {
             setDetails(null);
@@ -1094,6 +1130,7 @@ export default function HomeScreen() {
           // In line with the card of an open goal, or else with the bubbles.
           right={panelOpen && !details ? PANEL_WIDTH : 0}
           onRun={onCommand}
+          onAsk={askAi}
           onClose={(last) => {
             setCommandsOpen(false);
             // Its Undo stays around a little, for the shortcut too.
@@ -1105,10 +1142,22 @@ export default function HomeScreen() {
         <AccountCard
           account={account}
           goals={goals}
-          open={accountOpen}
-          onClose={() => setAccountOpen(false)}
+          open={accountOpen !== null}
+          startAtAi={accountOpen === 'ai'}
+          onClose={() => setAccountOpen(null)}
         />
       ) : null}
+      <AskAiCard
+        asking={asking}
+        place={aiPlace}
+        onPlace={setAiPlace}
+        onAsk={openAsk}
+        onConnect={() => {
+          setAsking(null);
+          setAccountOpen('ai');
+        }}
+        onClose={() => setAsking(null)}
+      />
       <ShortcutsCard
         view={shortcutsView}
         onView={setShortcutsView}
