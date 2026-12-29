@@ -74,7 +74,7 @@ Claude, ChatGPT and other apps that take custom connectors can read your goals a
 
 4. In Juggle, open Synced > AI apps, copy the address and add it to your AI app as a custom connector.
 
-In your AI app, `/setup` plans about 5 goals with you, `/refine` improves one, `/plan` fills your week and `/check-in` looks back at it. Asking in your own words works too. How each one goes is written in `server/playbooks.ts`; put the service online again after changing it.
+In your AI app, `/setup` plans about 5 goals with you, `/refine` improves one, `/plan` fills your week and `/check-in` looks back at it. Many apps keep `/` for themselves, so asking in your own words is the surest way. Juggle does that for you: "Plan with AI" at the end of Today, "Refine with AI" in a goal, and the same names as commands all open your AI app with the message ready to send. How each one goes is written in `server/playbooks.ts`; put the service online again after changing it.
 
 The page that lets an app in is part of the website, at the Site URL. With `http://localhost:8081`, connecting works on the computer that runs `pnpm web`; once connected, the AI app works anywhere.
 

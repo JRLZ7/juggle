@@ -160,3 +160,6 @@ Decided and built (2026-12-23):
 - Planned with "Refine with AI": an `/ai` command that opens the person's AI with a ready message, like `/ai @ run` or `/ai plan my week`.
 - Decided: standard ways of helping live in the connector as playbooks (`/setup`, `/refine`, `/plan`, `/check-in`), not as skill files, so every AI app gets them and one upload updates them all. They guide the AI; the locks stay in the database.
 - An AI still cannot reword or delete a step, so `/refine` adds better steps and names the old ones for the person to delete.
+- AI apps keep `/` for themselves, so the playbooks answer to plain words there. In Juggle, "Plan with AI" (end of Today), "Refine with AI" (in a goal) and `/setup`, `/refine`, `/plan` and `/check-in` open the person's AI with those words ready. They press send themselves.
+- Which AI is asked once and kept per device. Claude's desktop app documents such links; on iPhone and for ChatGPT they still have to be tried by hand, so the message can also be copied (web only for now).
+- Open: offering the set-up on the iPhone's empty screen, and connecting an AI from the phone, which needs the website online.
