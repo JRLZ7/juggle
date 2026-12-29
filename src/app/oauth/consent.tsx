@@ -119,7 +119,7 @@ export default function ConsentScreen() {
   else if (request) {
     title = `Connect ${request.name} to Juggle?`;
     about =
-      'It can read your goals, steps, notes and history. It can never delete anything.';
+      'It can read your goals, steps, notes and history. It cannot delete goals unless you allow that later, in Juggle.';
   } else if (!problem) about = 'One moment...';
 
   return (

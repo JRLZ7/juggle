@@ -7,6 +7,7 @@ import { expect, type Page, test } from '@playwright/test';
 interface Access {
   client_id: string;
   can_change: boolean;
+  can_delete?: boolean;
   time_zone: string;
 }
 
@@ -79,9 +80,16 @@ async function account(page: Page, { redirect = 'https://claude.ai/cb' } = {}) {
       const row = request.postDataJSON() as Access;
       cloud.access = [
         ...cloud.access.filter((old) => old.client_id !== row.client_id),
-        row,
+        // As the database does, what is not sent stays.
+        {
+          ...cloud.access.find((old) => old.client_id === row.client_id),
+          ...row,
+        },
       ];
       return route.fulfill({ status: 201, headers: cors });
+    }
+    if (request.method() === 'PATCH') {
+      Object.assign(cloud.access[0] ?? {}, request.postDataJSON());
     }
     if (request.method() === 'DELETE') cloud.access = [];
     return route.fulfill({ status: 200, headers: cors, json: cloud.access });
@@ -145,9 +153,25 @@ test('an AI app only reads, unless the person lets it change things', async ({
   );
   const change = page.getByRole('switch', { name: 'Let it make changes' });
   await expect(change).not.toBeChecked();
+  const remove = page.getByRole('switch', { name: 'Let it delete goals' });
+  await expect(remove).toHaveCount(0);
   await change.click();
   await expect(change).toBeChecked();
   expect(cloud.access[0]?.can_change).toBe(true);
+
+  // Deleting is a choice of its own, and goes when changes do.
+  await expect(remove).not.toBeChecked();
+  await remove.click();
+  await expect(remove).toBeChecked();
+  expect(cloud.access[0]?.can_delete).toBe(true);
+  await change.click();
+  await expect(remove).toHaveCount(0);
+  expect(cloud.access[0]).toMatchObject({
+    can_change: false,
+    can_delete: false,
+  });
+  await change.click();
+  await expect(remove).not.toBeChecked();
 
   await page.getByTestId('ai-disconnect-c1').click();
   await expect(page.getByTestId('ai-app-c1')).toHaveCount(0);

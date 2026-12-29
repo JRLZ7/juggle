@@ -19,37 +19,52 @@ import {
   listApps,
   listChanges,
   setCanChange,
+  setCanDelete,
 } from '@/sync/ai-apps';
 import { useTheme } from '@/theme/tokens';
 
 import { AiChanges } from './ai-changes';
 import { ActionButton } from './goal-menu';
 
-/** The choice between an AI that only reads and one that also changes. */
-export function ChangeSwitch({
-  testID,
-  value,
-  onChange,
-}: {
+interface SwitchProps {
   testID: string;
   value: boolean;
   onChange(value: boolean): void;
-}) {
+}
+
+/** The choice between an AI that only reads and one that also changes. */
+export function ChangeSwitch(props: SwitchProps) {
+  return (
+    <Choice
+      label="Let it make changes"
+      hint="It is told to add or edit only when you ask."
+      {...props}
+    />
+  );
+}
+
+function Choice({
+  testID,
+  label,
+  hint,
+  value,
+  onChange,
+}: SwitchProps & { label: string; hint: string }) {
   const theme = useTheme();
   const on = theme.history.some.fill;
   return (
     <View style={styles.choice}>
       <View style={styles.choiceWords}>
         <Text style={[styles.choiceText, { color: theme.textPrimary }]}>
-          Let it make changes
+          {label}
         </Text>
         <Text style={[styles.hint, { color: theme.textSecondary }]}>
-          It is told to add or edit only when you ask.
+          {hint}
         </Text>
       </View>
       <Switch
         testID={testID}
-        accessibilityLabel="Let it make changes"
+        accessibilityLabel={label}
         value={value}
         onValueChange={onChange}
         trackColor={{ false: theme.textMuted, true: on }}
@@ -158,8 +173,8 @@ export function AiApps({
           AI apps
         </Text>
         <Text style={[styles.about, { color: theme.textSecondary }]}>
-          Connect Claude or ChatGPT to talk through your goals. They can never
-          delete anything.
+          Connect Claude or ChatGPT to talk through your goals. You choose what
+          each one may do.
         </Text>
         {problem ? (
           <Text
@@ -208,12 +223,28 @@ export function AiApps({
                 testID={`ai-change-${app.id}`}
                 value={app.canChange}
                 onChange={(value) =>
-                  run(
-                    () => setCanChange(client, app.id, value),
-                    'Could not save that. Try again.',
-                  )
+                  run(async () => {
+                    // Allowing changes again later does not bring it along.
+                    if (app.canDelete)
+                      await setCanDelete(client, app.id, false);
+                    await setCanChange(client, app.id, value);
+                  }, 'Could not save that. Try again.')
                 }
               />
+              {app.canChange ? (
+                <Choice
+                  testID={`ai-delete-${app.id}`}
+                  label="Let it delete goals"
+                  hint="It is told to ask you first. You can undo it for 30 days."
+                  value={app.canDelete}
+                  onChange={(value) =>
+                    run(
+                      () => setCanDelete(client, app.id, value),
+                      'Could not save that. Try again.',
+                    )
+                  }
+                />
+              ) : null}
             </View>
           ))}
         </ScrollView>
