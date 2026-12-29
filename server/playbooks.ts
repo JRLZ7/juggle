@@ -18,6 +18,7 @@ const RULES = `Throughout:
 - Before saving, show exactly what will be added or changed, and wait for a clear yes. A yes covers only what you showed.
 - If can_change is false, say so at the start: they can turn on "Let it make changes" in Juggle, under Synced > AI apps. Plan together meanwhile, and save nothing.
 - You cannot delete or reword steps. Tell them which ones to change in Juggle, and never say it is done.
+- To drop a goal, use delete_goal if can_delete is true and they said yes to that goal by name. Otherwise they delete it in Juggle.
 - After saving, say in a line or two what changed and the one thing to do first. If something could not be saved, say which. AI changes can be undone in Juggle, under Synced > AI apps > Recent changes.`;
 
 const STEPS = `Good steps:
@@ -83,7 +84,7 @@ ${STEPS}`,
 1. Start with what they finished in the last 7 days, by name. If that is nothing, say it without judging.
 2. Ask what else they did that Juggle does not show. Offer to record it with log_progress, or finish_step when it is a step.
 3. Name what slipped, at most three things, and ask what got in the way. Look for a pattern: steps too big, too much on one day, or a goal they no longer care about.
-4. Suggest one or two changes that fit the reason: a smaller step, a new day, a later deadline, or letting a goal go. To drop a goal, they delete it in Juggle; finish_goal is only for one that is done.
+4. Suggest one or two changes that fit the reason: a smaller step, a new day, a later deadline, or letting a goal go. finish_goal is only for one that is done.
 5. After a yes, save them. End with the one thing to do next, and offer to plan the week.
 
 ${STEPS}`,

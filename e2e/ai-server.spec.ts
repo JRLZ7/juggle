@@ -27,7 +27,11 @@ let handler: (request: Request) => Promise<Response>;
 let database: Server;
 let token: string;
 let rows: Row[];
-let access: { can_change: boolean; time_zone: string }[];
+let access: {
+  can_change: boolean;
+  can_delete?: boolean;
+  time_zone: string;
+}[];
 /** Runs just before a save, as the app on a phone might. */
 let beforeSave: (() => void) | null;
 
@@ -182,7 +186,7 @@ test('sends an app that is not signed in to sign in', async () => {
   expect(forged.status).toBe(401);
 });
 
-test('offers what was agreed, and no way to delete', async () => {
+test('offers what was agreed', async () => {
   const client = await connect();
   expect(client.getInstructions()).toContain('only when the person asks');
   const { tools } = await client.listTools();
@@ -199,6 +203,7 @@ test('offers what was agreed, and no way to delete', async () => {
     'move_step',
     'change_goal',
     'finish_goal',
+    'delete_goal',
   ]);
   for (const { name, description, annotations } of tools) {
     const reads = ['start_playbook', 'list_goals', 'get_goal'].includes(name);
@@ -293,6 +298,30 @@ test('builds on a change made elsewhere at the same moment', async () => {
   };
   await call(client, 'add_note', { goal_id: 'guitar', note: 'From Claude' });
   expect(rows[0]?.body.notes).toBe('From my phone\nFrom Claude');
+});
+
+test('deletes a goal only when allowed', async () => {
+  const client = await connect();
+  const refused = await call(client, 'delete_goal', { goal_id: 'guitar' });
+  expect(refused).toMatchObject({ failed: true });
+  expect(refused.text).toContain('does not let this app delete');
+  expect(rows[0]).toMatchObject({ deleted: false, body: { id: 'guitar' } });
+
+  access = [{ can_change: false, can_delete: true, time_zone: 'UTC' }];
+  expect(
+    (await call(client, 'delete_goal', { goal_id: 'guitar' })).text,
+  ).toContain('not change them');
+
+  access = [{ can_change: true, can_delete: true, time_zone: 'UTC' }];
+  const deleted = await call(client, 'delete_goal', { goal_id: 'guitar' });
+  expect(JSON.parse(deleted.text)).toEqual({
+    deleted: true,
+    name: 'Learn guitar',
+  });
+  expect(rows[0]).toMatchObject({ deleted: true, body: null });
+  expect(
+    (await call(client, 'delete_goal', { goal_id: 'guitar' })).text,
+  ).toContain('no goal with that id');
 });
 
 test('explains itself when it may not do something', async () => {

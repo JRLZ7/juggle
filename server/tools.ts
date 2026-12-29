@@ -42,7 +42,7 @@ Planning a goal well:
 - Plan the next week or two in detail and leave later milestones light. Give days only to steps that are near.
 - Build on what is there: read the goal first, and do not add a step it already has or has finished.
 
-Juggle never lets an AI delete anything. If they want that, tell them to do it in Juggle.`;
+Deleting: only a whole goal, and only when they ask for that goal to be deleted. Say its name and what goes with it, and wait for a yes; a yes covers only the goals you named. Do not suggest it to tidy up: a goal that is done is their record. Steps, notes and history cannot be deleted from here; tell them to do that in Juggle.`;
 
 const goalId = z
   .string()
@@ -89,7 +89,7 @@ const say = (value: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
 });
 
-/** What a connected AI can do. Deleting is left out on purpose. */
+/** What a connected AI can do, if the person lets it. */
 export function juggleServer(goals: GoalsInCloud): McpServer {
   const server = new McpServer(
     { name: 'juggle', title: 'Juggle', version: '1.0.0' },
@@ -111,7 +111,7 @@ export function juggleServer(goals: GoalsInCloud): McpServer {
       annotations: READS,
     },
     async ({ playbook }) => {
-      const { goals: all, zone, canChange } = await goals.list();
+      const { goals: all, zone, canChange, canDelete } = await goals.list();
       const now = new Date();
       const open = rankByPriority(all, now).filter((goal) => !goal.doneAt);
       const since = new Date(now.getTime() - LATELY_MS);
@@ -119,6 +119,7 @@ export function juggleServer(goals: GoalsInCloud): McpServer {
       return say({
         guide: guideFor(playbook),
         can_change: canChange,
+        can_delete: canDelete,
         today: `${weekdayIn(now, zone)} ${dayIn(now.toISOString(), zone)}`,
         time_zone: zone,
         goals: open.map((goal) =>
@@ -332,6 +333,20 @@ export function juggleServer(goals: GoalsInCloud): McpServer {
       annotations: CHANGES,
     },
     async ({ goal_id }) => saved(await goals.change(goal_id, markDone)),
+  );
+
+  server.registerTool(
+    'delete_goal',
+    {
+      title: 'Delete a goal',
+      description: `Deletes a whole goal with its steps, notes and history. To mark one as done, use finish_goal instead. Name the goal and wait for a yes first. They can bring it back for 30 days in Juggle, under Synced > AI apps > Recent changes. ${ASKED}`,
+      inputSchema: z.object({ goal_id: goalId }),
+      annotations: CHANGES,
+    },
+    async ({ goal_id }) => {
+      const { text } = await goals.remove(goal_id);
+      return say({ deleted: true, name: text });
+    },
   );
 
   return server;
