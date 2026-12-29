@@ -149,3 +149,11 @@ Decided and built (2026-12-23):
 - It tells the AI how to plan: ask what done looks like, show the plan first, small steps that start with a verb, detail only for the next week or two.
 - Later: "Refine with AI" on a goal, help with setting up a first goal, and hosting the website so that connecting works from any device.
 - An AI's edit only counts if everything that was in the goal is still there (`ai_keeps_goals`). It may still overwrite a name, a why, a deadline or a step's day, and mark things as done, because those are what it is asked to change.
+
+## v6: undo, then planning with AI (started 2026-12-28)
+
+- Order: undo for AI changes, then "Refine with AI" with a first set-up of about 5 goals, then "Plan with AI" for new goals. After that visuals and animations, then putting the website online.
+- The set-up asks questions that settle deadlines and reasonable steps, and plans steps towards each deadline.
+- The database keeps a goal as it was before an AI changed it, for 30 days (`ai_changes`). An AI cannot see or clear that. Edits within 10 minutes count as one change, unless the person edited the goal in between.
+- Undo takes back only what the AI did; what the person did since stays. A goal the AI added is only undone while untouched, because undoing it deletes it.
+- A message with Undo shows when changes by an AI come in. Older ones are under Synced > AI apps > Recent changes.
