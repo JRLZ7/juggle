@@ -17,10 +17,11 @@ const TOAST_MS = 4000;
 export interface ToastState {
   id: number;
   text: string;
-  undo(): void;
+  /** Missing when there is nothing to undo. */
+  undo?(): void;
 }
 
-/** A short message with an Undo button that goes away by itself. */
+/** A short message, mostly with an Undo button, that goes away by itself. */
 export function Toast({
   toast,
   theme,
@@ -58,31 +59,33 @@ export function Toast({
         >
           {toast.text}
         </Text>
-        <Pressable
-          testID={`${testID}-undo`}
-          accessibilityRole="button"
-          onPress={() => {
-            toast.undo();
-            onDone();
-          }}
-          hitSlop={10}
-          style={styles.undoButton}
-        >
-          <Text style={[styles.undo, { color: theme.onPrimary }]}>Undo</Text>
-          {undoKey && hasKeyboard() ? (
-            <View
-              testID={`${testID}-undo-key`}
-              style={[
-                styles.key,
-                { backgroundColor: withOpacity(theme.onPrimary, 0.18) },
-              ]}
-            >
-              <Text style={[styles.keyText, { color: theme.onPrimary }]}>
-                {undoKey}
-              </Text>
-            </View>
-          ) : null}
-        </Pressable>
+        {toast.undo ? (
+          <Pressable
+            testID={`${testID}-undo`}
+            accessibilityRole="button"
+            onPress={() => {
+              toast.undo?.();
+              onDone();
+            }}
+            hitSlop={10}
+            style={styles.undoButton}
+          >
+            <Text style={[styles.undo, { color: theme.onPrimary }]}>Undo</Text>
+            {undoKey && hasKeyboard() ? (
+              <View
+                testID={`${testID}-undo-key`}
+                style={[
+                  styles.key,
+                  { backgroundColor: withOpacity(theme.onPrimary, 0.18) },
+                ]}
+              >
+                <Text style={[styles.keyText, { color: theme.onPrimary }]}>
+                  {undoKey}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

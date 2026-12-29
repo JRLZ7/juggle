@@ -10,15 +10,19 @@ import {
   View,
 } from 'react-native';
 
+import type { Goal } from '@/goals/goals';
 import {
   type AiApp,
+  type AiChange,
   disconnect,
   isNotSetUp,
   listApps,
+  listChanges,
   setCanChange,
 } from '@/sync/ai-apps';
 import { useTheme } from '@/theme/tokens';
 
+import { AiChanges } from './ai-changes';
 import { ActionButton } from './goal-menu';
 
 /** The choice between an AI that only reads and one that also changes. */
@@ -60,15 +64,22 @@ export function ChangeSwitch({
 export function AiApps({
   client,
   address,
+  goals,
+  onUndo,
   onBack,
 }: {
   client: SupabaseClient;
   /** What to paste into an AI app. */
   address: string;
+  goals: readonly Goal[];
+  /** Resolves to a message for the person, or null when it worked. */
+  onUndo(changes: readonly AiChange[]): Promise<string | null>;
   onBack(): void;
 }) {
   const theme = useTheme();
   const [apps, setApps] = useState<AiApp[] | null>(null);
+  const [changes, setChanges] = useState<AiChange[]>([]);
+  const [showChanges, setShowChanges] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -88,6 +99,12 @@ export function AiApps({
   useEffect(() => {
     load();
   }, [load]);
+  useEffect(() => {
+    // The apps can still be managed without it.
+    listChanges(client).then(setChanges, (error: unknown) =>
+      console.warn('Could not load changes by AI apps', error),
+    );
+  }, [client]);
 
   const run = async (action: () => Promise<void>, failed: string) => {
     if (busy) return;
@@ -112,6 +129,24 @@ export function AiApps({
       setProblem('Could not copy. Select the address instead.');
     }
   };
+
+  if (showChanges) {
+    return (
+      <AiChanges
+        changes={changes}
+        goals={goals}
+        nameOf={(id) => apps?.find((app) => app.id === id)?.name ?? 'An AI app'}
+        onUndo={async (change) => {
+          const message = await onUndo([change]);
+          if (!message) {
+            setChanges((list) => list.filter(({ id }) => id !== change.id));
+          }
+          return message;
+        }}
+        onBack={() => setShowChanges(false)}
+      />
+    );
+  }
 
   return (
     <>
@@ -210,13 +245,23 @@ export function AiApps({
           ) : null}
         </View>
       </View>
-      <ActionButton testID="ai-back" label="Back" onPress={onBack} />
+      <View style={styles.actions}>
+        {changes.length > 0 ? (
+          <ActionButton
+            testID="ai-changes"
+            label="Recent changes"
+            onPress={() => setShowChanges(true)}
+          />
+        ) : null}
+        <ActionButton testID="ai-back" label="Back" onPress={onBack} />
+      </View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
   words: { gap: 6 },
+  actions: { gap: 8 },
   title: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
   about: { fontSize: 15, lineHeight: 21 },
   hint: { fontSize: 13, lineHeight: 18 },

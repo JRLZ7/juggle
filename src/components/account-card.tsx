@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { Goal } from '@/goals/goals';
 import { AI_ADDRESS, supabase } from '@/sync/supabase';
 import type { Account } from '@/sync/use-synced-goals';
 import { useTheme } from '@/theme/tokens';
@@ -40,10 +41,12 @@ export function AccountButton({
 /** Signs in to sync, or shows how syncing is going and signs out. */
 export function AccountCard({
   account,
+  goals,
   open,
   onClose,
 }: {
   account: Account;
+  goals: readonly Goal[];
   open: boolean;
   onClose(): void;
 }) {
@@ -54,12 +57,20 @@ export function AccountCard({
       animationType="fade"
       onRequestClose={onClose}
     >
-      {open ? <Card account={account} onClose={onClose} /> : null}
+      {open ? <Card account={account} goals={goals} onClose={onClose} /> : null}
     </Modal>
   );
 }
 
-function Card({ account, onClose }: { account: Account; onClose(): void }) {
+function Card({
+  account,
+  goals,
+  onClose,
+}: {
+  account: Account;
+  goals: readonly Goal[];
+  onClose(): void;
+}) {
   const theme = useTheme();
   const [deleting, setDeleting] = useState(false);
   const [showAi, setShowAi] = useState(false);
@@ -114,6 +125,8 @@ function Card({ account, onClose }: { account: Account; onClose(): void }) {
           <AiApps
             client={supabase}
             address={AI_ADDRESS}
+            goals={goals}
+            onUndo={account.undo}
             onBack={() => setShowAi(false)}
           />
         ) : (

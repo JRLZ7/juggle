@@ -153,6 +153,7 @@ export default function HomeScreen() {
     missed,
     replace,
     account,
+    aiNews,
   } = useSyncedGoals();
   const [accountOpen, setAccountOpen] = useState(false);
   const [shortcutsView, setShortcutsView] = useState<ShortcutsView | null>(
@@ -189,6 +190,28 @@ export default function HomeScreen() {
   // The goals picked in select mode; null outside it.
   const [selection, setSelection] = useState<string[] | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const undoAi = useRef(account?.undo);
+  undoAi.current = account?.undo;
+  useEffect(() => {
+    const [first] = aiNews;
+    if (!first) return;
+    const names = new Set(aiNews.map(({ after }) => after.id));
+    const what =
+      names.size === 1 ? `"${first.after.text}"` : `${names.size} goals`;
+    const added = aiNews.every(({ before }) => before === null);
+    setToast({
+      id: Date.now(),
+      text: `AI ${added ? 'added' : 'changed'} ${what}`,
+      undo: async () => {
+        if (await undoAi.current?.(aiNews)) {
+          setToast({
+            id: Date.now(),
+            text: 'Could not undo that. Try again in AI apps.',
+          });
+        }
+      },
+    });
+  }, [aiNews]);
 
   // Deadlines that just passed hold the layout as it was a moment before,
   // so their bubbles burst in place and the field reshuffles afterwards.
@@ -685,9 +708,9 @@ export default function HomeScreen() {
                   onFinishTask(goal, step, `Finished "${step.text}"`);
                 }
               : undefined,
-          undo: toast
+          undo: toast?.undo
             ? () => {
-                toast.undo();
+                toast.undo?.();
                 setToast(null);
               }
             : undefined,
@@ -1081,6 +1104,7 @@ export default function HomeScreen() {
       {account ? (
         <AccountCard
           account={account}
+          goals={goals}
           open={accountOpen}
           onClose={() => setAccountOpen(false)}
         />

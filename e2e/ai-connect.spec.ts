@@ -70,6 +70,9 @@ async function account(page: Page, { redirect = 'https://claude.ai/cb' } = {}) {
   await page.route('**/rest/v1/goals*', (route) =>
     route.fulfill({ status: 200, headers: cors, json: [] }),
   );
+  await page.route('**/rest/v1/ai_changes*', (route) =>
+    route.fulfill({ status: 200, headers: cors, json: [] }),
+  );
   await page.route('**/rest/v1/ai_access*', (route) => {
     const request = route.request();
     if (request.method() === 'POST') {

@@ -36,6 +36,9 @@ async function device(
     if (route.request().method() === 'POST') rows.clear();
     return route.fulfill({ status: 204, headers: cors });
   });
+  await context.route('**/rest/v1/ai_changes*', (route) =>
+    route.fulfill({ status: 200, headers: cors, json: [] }),
+  );
   await context.route('**/rest/v1/goals*', async (route) => {
     // A stand-in answers even offline, so it has to look.
     if (!(await page.evaluate(() => navigator.onLine))) return route.abort();

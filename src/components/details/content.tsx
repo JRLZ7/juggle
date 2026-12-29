@@ -444,9 +444,9 @@ export function DetailsContent({
           ArrowLeft: stepTab(-1),
           ArrowRight: stepTab(1),
           finish: big ? () => complete(big.step) : undefined,
-          undo: toast
+          undo: toast?.undo
             ? () => {
-                toast.undo();
+                toast.undo?.();
                 setToast(null);
               }
             : undefined,
