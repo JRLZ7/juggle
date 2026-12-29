@@ -148,7 +148,7 @@ test('an AI cannot give itself more', async () => {
   expect(rows).toEqual([{ client_id: 'claude', can_change: false }]);
 });
 
-test('an AI that may change goals never deletes one, or the account', async () => {
+test('an AI that may only change goals never deletes one, or the account', async () => {
   await allow('claude', true);
   expect(await add(SAM, 'claude', 'piano')).toHaveLength(1);
   await as(
@@ -161,10 +161,10 @@ test('an AI that may change goals never deletes one, or the account', async () =
 
   await expect(
     as(SAM, 'claude', 'update public.goals set deleted = true'),
-  ).rejects.toThrow(/row-level/);
+  ).rejects.toThrow(/Not a goal/);
   await expect(
     as(SAM, 'claude', 'update public.goals set body = null, deleted = true'),
-  ).rejects.toThrow(/Not a goal/);
+  ).rejects.toThrow(/row-level/);
   await expect(as(SAM, 'claude', 'delete from public.goals')).rejects.toThrow(
     /permission denied/,
   );
@@ -406,4 +406,87 @@ test('the app saves an undone goal and clears what was kept', async () => {
   expect(await changes()).toHaveLength(1);
   await as(SAM, null, 'delete from public.ai_changes where id in (1)');
   expect(await changes()).toEqual([]);
+});
+
+const DELETE = `update public.goals set body = null, deleted = true,
+  edited_at = now() where id = 'guitar' returning id`;
+const allowDeleting = (on = true) =>
+  as(SAM, null, `update public.ai_access set can_delete = ${on}`);
+
+test('an AI deletes a goal only if the person allows it', async () => {
+  await allow('claude', true);
+  await expect(as(SAM, 'claude', DELETE)).rejects.toThrow(/row-level/);
+  // It cannot allow itself.
+  await as(SAM, 'claude', 'update public.ai_access set can_delete = true');
+  await expect(as(SAM, 'claude', DELETE)).rejects.toThrow(/row-level/);
+
+  await allowDeleting();
+  // Another AI is not allowed along with it.
+  await allow('chatgpt', true);
+  await expect(as(SAM, 'chatgpt', DELETE)).rejects.toThrow(/row-level/);
+  // Without changes, there is no deleting either.
+  await as(SAM, null, 'update public.ai_access set can_change = false');
+  expect(await as(SAM, 'claude', DELETE)).toEqual([]);
+  await as(SAM, null, 'update public.ai_access set can_change = true');
+
+  await save(null, FULL);
+  expect(await as(SAM, 'claude', DELETE)).toHaveLength(1);
+  expect(await names(SAM, null)).toEqual([null]);
+  expect(await names(KIM, null)).toEqual(['bike']);
+  expect(await changes()).toEqual([
+    { client_id: 'claude', before: FULL, after: null },
+  ]);
+  // It does not bring one back, or clear the copy.
+  expect(
+    await as(
+      SAM,
+      'claude',
+      `update public.goals set deleted = false, body = '${JSON.stringify(FULL)}'
+       returning id`,
+    ),
+  ).toEqual([]);
+  await as(SAM, 'claude', 'delete from public.ai_changes');
+  expect(await changes()).toHaveLength(1);
+});
+
+test('allowing an AI to delete goals gives it nothing else', async () => {
+  await allow('claude', true);
+  await allowDeleting();
+  await save(null, FULL);
+  for (const sql of [
+    // Half deleted, under another id, or made up.
+    "update public.goals set deleted = true where id = 'guitar'",
+    `update public.goals set deleted = true, body = null, id = 'x'
+     where id = 'guitar'`,
+    `insert into public.goals (id, body, edited_at, deleted)
+     values ('x', null, now(), true)`,
+  ]) {
+    await expect(as(SAM, 'claude', sql)).rejects.toThrow(
+      /Not a goal|row-level/,
+    );
+  }
+  await expect(save('claude', { ...FULL, steps: [] })).rejects.toThrow(
+    /cannot remove/,
+  );
+  await expect(as(SAM, 'claude', 'delete from public.goals')).rejects.toThrow(
+    /permission denied/,
+  );
+  await expect(
+    as(SAM, 'claude', 'select public.delete_account()'),
+  ).rejects.toThrow(/Only the person/);
+});
+
+test('an edit and a deletion in one go come back together', async () => {
+  await allow('claude', true);
+  await allowDeleting();
+  const start = goalBody('guitar');
+  await save('claude', goalBody('guitar', { text: 'changed' }));
+  await as(SAM, 'claude', DELETE);
+  expect(await changes()).toEqual([
+    { client_id: 'claude', before: start, after: null },
+  ]);
+  // One that it added itself leaves nothing.
+  await add(SAM, 'claude', 'piano');
+  await as(SAM, 'claude', DELETE.replace('guitar', 'piano'));
+  expect(await changes()).toHaveLength(1);
 });
