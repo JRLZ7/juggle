@@ -157,3 +157,4 @@ Decided and built (2026-12-23):
 - The database keeps a goal as it was before an AI changed it, for 30 days (`ai_changes`). An AI cannot see or clear that. Edits within 10 minutes count as one change, unless the person edited the goal in between.
 - Undo takes back only what the AI did; what the person did since stays. A goal the AI added is only undone while untouched, because undoing it deletes it.
 - A message with Undo shows when changes by an AI come in. Older ones are under Synced > AI apps > Recent changes.
+- Planned with "Refine with AI": an `/ai` command that opens the person's AI with a ready message, like `/ai @ run` or `/ai plan my week`.
