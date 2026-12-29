@@ -254,3 +254,33 @@ it.each([
     [...goals].sort((a, b) => a.id.localeCompare(b.id));
   expect(sorted(takeBack(after, GOALS, after))).toEqual(sorted(GOALS));
 });
+
+describe('asking an AI', () => {
+  const ai = (text: string, more: Partial<CommandContext> = {}) =>
+    readCommand(text, context({ ai: true, ...more }));
+
+  test('leads to the AI app and changes nothing here', () => {
+    for (const kind of ['setup', 'plan', 'check-in']) {
+      const { plan } = ai(`/${kind}`);
+      expect(plan?.ask).toEqual({ kind });
+      expect(plan?.preview).toContain('Open your AI to');
+      expect(plan?.run(GOALS, NOW)).toEqual(GOALS);
+    }
+    expect(ai('/plan my trip')).toMatchObject({ wrong: true });
+  });
+
+  test('refines a goal, with or without an @, or the open one', () => {
+    const guitar = { kind: 'refine', goal: 'Learn guitar' };
+    expect(ai('/refine guitar').plan?.ask).toEqual(guitar);
+    expect(ai('/refine @ guitar').plan?.ask).toEqual(guitar);
+    expect(ai('/refine ', { openId: 'guitar' }).plan?.ask).toEqual(guitar);
+    expect(ai('/refine learn').message).toBe('Which goal?');
+    expect(ai('/refine piano')).toMatchObject({ wrong: true });
+  });
+
+  test('is not offered when no AI app can reach the goals', () => {
+    expect(readCommand('/setup', context())).toMatchObject({ wrong: true });
+    expect(readCommand('/', context()).suggestions).toHaveLength(11);
+    expect(ai('/').suggestions).toHaveLength(15);
+  });
+});

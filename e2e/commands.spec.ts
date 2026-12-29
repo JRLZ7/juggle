@@ -24,7 +24,10 @@ async function run(page: Page, command: string) {
 test('plans and finishes a goal by typing commands', async ({ page }) => {
   await page.keyboard.press('/');
   await expect(input(page)).toBeFocused();
-  await expect(suggestions(page)).toHaveCount(11);
+  // Four more when an AI app could be connected.
+  await expect(suggestions(page)).toHaveCount(
+    (await page.getByTestId('account-open').count()) > 0 ? 15 : 11,
+  );
 
   await page.keyboard.type('add goal Run a marathon by june 3');
   await expect(status(page)).toContainText('New goal "Run a marathon" · by');

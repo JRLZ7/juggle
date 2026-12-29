@@ -1,3 +1,4 @@
+import type { AiAsk } from '@/ai/ask';
 import { dayKey, dayWord, edits } from '@/components/details/model';
 import {
   parseDeadline,
@@ -41,10 +42,24 @@ export const COMMANDS = [
   { name: 'focus', shape: 'step, or @ goal', like: 'buy shoes' },
   { name: 'rename', shape: 'new name @ goal', like: 'Run a marathon @ run' },
   { name: 'delete', shape: 'step, or @ goal', like: 'buy shoes' },
+  { name: 'setup', shape: 'your goals, with AI', like: '' },
+  { name: 'refine', shape: 'goal, with AI', like: 'run' },
+  { name: 'plan', shape: 'your week, with AI', like: '' },
+  { name: 'check-in', shape: 'on your goals, with AI', like: '' },
 ] as const;
 
 type Command = (typeof COMMANDS)[number];
 type CommandName = Command['name'];
+
+/** The ones that lead to the person's AI app. */
+type AiCommand = AiAsk['kind'];
+const AI_COMMANDS: readonly string[] = [
+  'setup',
+  'refine',
+  'plan',
+  'check-in',
+] satisfies AiCommand[];
+const isAi = (name: string): name is AiCommand => AI_COMMANDS.includes(name);
 
 /** What was chosen from the suggestions, to tell two of the same name apart. */
 export interface Picked {
@@ -58,6 +73,8 @@ export interface CommandContext {
   /** The goal whose card is open: the one meant when none is typed. */
   openId: string | null;
   picked: Picked;
+  /** Whether an AI app can reach the goals at all. */
+  ai?: boolean;
 }
 
 export interface Suggestion {
@@ -78,6 +95,8 @@ export interface Plan {
   /** Said once it is done. */
   done: string;
   danger?: boolean;
+  /** Asks the person's AI app instead of changing something here. */
+  ask?: AiAsk;
   run(goals: readonly Goal[], now: Date): Goal[];
 }
 
@@ -127,8 +146,12 @@ function write({ name, what, at }: Parts): string {
 /** Reads a command as it is typed. */
 export function readCommand(input: string, context: CommandContext): Reading {
   const typed = input.trimStart().replace(/^\//, '').trimStart();
-  const command = COMMANDS.find(({ name }) => startOf(name).test(typed));
-  if (!command) return suggestCommands(typed);
+  const commands = COMMANDS.filter(({ name }) => context.ai || !isAi(name));
+  const command = commands.find(({ name }) => startOf(name).test(typed));
+  if (!command) return suggestCommands(typed, commands);
+  if (isAi(command.name) && command.name !== 'refine') {
+    return askPlan(typed.replace(startOf(command.name), ''), command.name);
+  }
 
   const rest = typed.replace(startOf(command.name), '');
   if (!rest.trim()) {
@@ -153,10 +176,31 @@ export function readCommand(input: string, context: CommandContext): Reading {
 }
 
 function startOf(name: string): RegExp {
-  return new RegExp(`^${name.replace(' ', '\\s+')}\\s+`, 'i');
+  // The ones that need nothing more are ready without a space.
+  const end = isAi(name) && name !== 'refine' ? '(?:\\s+|$)' : '\\s+';
+  return new RegExp(`^${name.replace(' ', '\\s+')}${end}`, 'i');
 }
 
-function suggestCommands(typed: string): Reading {
+const ASKS = {
+  setup: 'set up your goals',
+  plan: 'plan your week',
+  'check-in': 'check in on your goals',
+};
+
+const asking = (ask: AiAsk, what: string): Plan => ({
+  preview: `Open your AI to ${what}`,
+  done: 'Opened your AI',
+  ask,
+  run: (goals) => [...goals],
+});
+
+function askPlan(rest: string, kind: keyof typeof ASKS): Reading {
+  return rest.trim()
+    ? refuse(`/${kind} needs nothing after it.`)
+    : { plan: asking({ kind }, ASKS[kind]), suggestions: [] };
+}
+
+function suggestCommands(typed: string, commands: readonly Command[]): Reading {
   const start = tidy(typed).toLowerCase();
   const suggest = (command: Command, rest = ''): Suggestion => {
     const value = `/${command.name} ${rest}`;
@@ -169,7 +213,7 @@ function suggestCommands(typed: string): Reading {
       picked: {},
     };
   };
-  const matches = COMMANDS.filter(({ name }) => name.startsWith(start));
+  const matches = commands.filter(({ name }) => name.startsWith(start));
   if (matches.length > 0) {
     return { suggestions: matches.map((command) => suggest(command)) };
   }
@@ -201,6 +245,18 @@ function read(parts: Parts, context: CommandContext): Reading {
           );
     case 'due':
       return due(parts, context);
+    case 'setup':
+    case 'plan':
+    case 'check-in':
+      return askPlan(what, name);
+    case 'refine':
+      // Only a goal can be refined, so its name needs no @.
+      return withGoal(
+        what && at === null ? { ...parts, what: '', at: what } : parts,
+        context,
+        (goal) =>
+          asking({ kind: 'refine', goal: goal.text }, `refine "${goal.text}"`),
+      );
     default:
       return withGoal(parts, context, (goal) =>
         what ? goalTextPlan(name, goal, what, context.now) : null,
@@ -308,7 +364,7 @@ function stepPlan(
 
 type TextCommand = Exclude<
   CommandName,
-  'add goal' | 'done' | 'focus' | 'delete' | 'due'
+  'add goal' | 'done' | 'focus' | 'delete' | 'due' | AiCommand
 >;
 
 /** The commands that give a goal some words. */

@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import type { AiAsk } from '@/ai/ask';
 import {
   type Picked,
   type Plan,
@@ -38,6 +39,7 @@ export function CommandBar({
   bottom,
   right,
   onRun,
+  onAsk,
   onClose,
 }: {
   goals: readonly Goal[];
@@ -49,6 +51,8 @@ export function CommandBar({
   right: number;
   /** Does what a plan says, and gives the way back. */
   onRun(plan: Plan): () => void;
+  /** Asks the person's AI app; missing when there can be none. */
+  onAsk?(ask: AiAsk): void;
   /** `last` is the last command, if it can still be taken back. */
   onClose(last: Ran | null): void;
 }) {
@@ -60,9 +64,10 @@ export function CommandBar({
   const [chosen, setChosen] = useState<number | null>(null);
   const [ran, setRan] = useState<Ran | null>(null);
 
+  const ai = onAsk !== undefined;
   const reading = useMemo(
-    () => readCommand(text, { goals, now, openId, picked }),
-    [text, goals, now, openId, picked],
+    () => readCommand(text, { goals, now, openId, picked, ai }),
+    [text, goals, now, openId, picked, ai],
   );
   const { plan, message, wrong } = reading;
   const untouched = text.trim() === START || !text.trim();
@@ -105,6 +110,11 @@ export function CommandBar({
       return;
     }
     if (!plan) return;
+    if (plan.ask) {
+      onClose(null);
+      onAsk?.(plan.ask);
+      return;
+    }
     const undo = onRun(plan);
     cursor.current = START.length;
     setText(START);
