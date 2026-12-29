@@ -165,3 +165,5 @@ Decided and built (2026-12-23):
 - Open: offering the set-up on the iPhone's empty screen, and connecting an AI from the phone, which needs the website online.
 - Changed: an AI may delete whole goals, if the person turns on "Let it delete goals" for it. It is off by default, needs "Let it make changes", and can be undone for 30 days like any other change. An AI still cannot take steps, notes or history out of a goal.
 - ChatGPT finds Juggle from the plain words too, without picking it with an @ first (tried by hand on 2026-12-29).
+- Later, together in one update (each new tool means reconnecting the AI app): let an AI reword or delete single steps, which `/refine` misses most, and tune the four playbooks after using them for a while.
+- Still to try by hand: deleting through an AI after reconnecting it, and whether "Refine with AI" fills in the message in Claude on the iPhone.
