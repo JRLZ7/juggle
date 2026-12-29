@@ -188,6 +188,7 @@ test('offers what was agreed, and no way to delete', async () => {
   const { tools } = await client.listTools();
   const names = tools.map(({ name }) => name);
   expect(names).toEqual([
+    'start_playbook',
     'list_goals',
     'get_goal',
     'add_goal',
@@ -200,7 +201,7 @@ test('offers what was agreed, and no way to delete', async () => {
     'finish_goal',
   ]);
   for (const { name, description, annotations } of tools) {
-    const reads = name === 'list_goals' || name === 'get_goal';
+    const reads = ['start_playbook', 'list_goals', 'get_goal'].includes(name);
     expect(annotations?.readOnlyHint).toBe(reads);
     if (!reads) expect(description).toContain('Only when the person asked');
   }
@@ -225,6 +226,61 @@ test('reads goals, and adds a planned one', async () => {
     // The end of June 3 in California.
     deadline: '2027-06-04T06:59:00.000Z',
   });
+});
+
+test('starts a playbook, with what it needs to know', async () => {
+  const client = await connect();
+  const { prompts } = await client.listPrompts();
+  const names = ['setup', 'refine', 'plan', 'check-in'];
+  expect(prompts.map(({ name }) => name)).toEqual(names);
+  const { tools } = await client.listTools();
+  const offered = new Set(tools.map(({ name }) => name));
+  for (const name of names) {
+    expect(client.getInstructions()).toContain(`/${name}: `);
+    const { messages } = await client.getPrompt({ name });
+    expect(messages[0]?.content).toMatchObject({
+      text: expect.stringContaining(`/${name} `),
+    });
+    const { text } = await call(client, 'start_playbook', { playbook: name });
+    const { guide, ...rest } = JSON.parse(text);
+    expect(rest).toMatchObject({
+      can_change: true,
+      today: expect.stringMatching(/^\w+day \d{4}-\d\d-\d\d$/),
+      goals: [{ id: 'guitar' }],
+    });
+    // Every tool a guide names is there.
+    for (const [tool] of guide.matchAll(
+      /\b[a-z]+_(?:goals?|steps?|progress)\b/g,
+    ))
+      expect(offered).toContain(tool);
+    expect(guide).toContain('wait for a clear yes');
+  }
+
+  // Planning a week takes the steps themselves, and what was done lately.
+  const [row] = rows;
+  if (row) {
+    const entry = (id: string, days: number) => ({
+      id,
+      text: id,
+      doneAt: new Date(Date.now() - days * 86_400_000).toISOString(),
+    });
+    row.body = { ...row.body, history: [entry('new', 3), entry('old', 30)] };
+  }
+  const week = await call(client, 'start_playbook', { playbook: 'plan' });
+  const [goal] = JSON.parse(week.text).goals;
+  expect(goal.steps[0]).toMatchObject({ text: 'Tune it', day: null });
+  expect(goal.steps[0].id).toBeTruthy();
+  expect(goal.history.map(({ text }: { text: string }) => text)).toEqual([
+    'new',
+  ]);
+
+  access = [{ can_change: false, time_zone: 'UTC' }];
+  const reading = await call(client, 'start_playbook', { playbook: 'setup' });
+  expect(JSON.parse(reading.text).can_change).toBe(false);
+  access = [];
+  expect(
+    (await call(client, 'start_playbook', { playbook: 'setup' })).text,
+  ).toContain('disconnected');
 });
 
 test('builds on a change made elsewhere at the same moment', async () => {

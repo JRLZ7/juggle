@@ -82,8 +82,8 @@ export function goalStore(client: SupabaseClient) {
 
   return {
     async list() {
-      const { zone } = await access();
-      return { goals: await all(), zone };
+      const [{ canChange, zone }, goals] = await Promise.all([access(), all()]);
+      return { goals, zone, canChange };
     },
     async get(id: string) {
       const { zone } = await access();

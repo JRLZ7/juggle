@@ -39,6 +39,10 @@ export function dayIn(iso: string | null | undefined, zone: string) {
   return `${year}-${two(month)}-${two(day)}`;
 }
 
+/** Which day of the week that is, like "Monday". */
+export const weekdayIn = (date: Date, zone: string) =>
+  date.toLocaleDateString('en', { timeZone: zone, weekday: 'long' });
+
 /** A time of day there, as a moment (ISO). */
 function momentIn(day: string, hour: number, minute: number, zone: string) {
   const wanted = Date.parse(

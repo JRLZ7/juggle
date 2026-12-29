@@ -83,6 +83,16 @@ export function goalView(goal: Goal, zone: string) {
   };
 }
 
+/** A goal's open steps, and what was finished lately. */
+export function recentView(goal: Goal, zone: string, since: Date) {
+  const { notes: _notes, history, ...view } = goalView(goal, zone);
+  const first = dayIn(since.toISOString(), zone) ?? '';
+  return {
+    ...view,
+    history: history.filter(({ day }) => (day ?? '') >= first),
+  };
+}
+
 const alike = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
