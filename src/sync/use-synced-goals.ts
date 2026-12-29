@@ -5,8 +5,10 @@ import { AppState, Platform } from 'react-native';
 
 import type { Goal } from '@/goals/goals';
 import { localGoalStore } from '@/goals/storage';
+import { canUndo, same, undoChange } from '@/goals/undo-change';
 import { useGoals } from '@/goals/use-goals';
 
+import { type AiChange, forgetChanges, listChanges } from './ai-apps';
 import { signInWithGoogle, supabase, supabaseCloud } from './supabase';
 import {
   type Device,
@@ -22,6 +24,8 @@ const STATE_KEY = 'juggle.sync.v1';
 const EDIT_PAUSE_MS = 1500;
 /** How often an open app looks for changes from other devices. */
 const CHECK_MS = 60_000;
+/** An older change by an AI is no news, but can still be taken back. */
+const NEWS_MS = 24 * 60 * 60 * 1000;
 
 export interface Account {
   /** Null while signed out. */
@@ -33,6 +37,8 @@ export interface Account {
   signIn(): Promise<string | null>;
   signOut(): Promise<string | null>;
   deleteAccount(): Promise<string | null>;
+  /** Takes back what AI apps did, and keeps what the person did since. */
+  undo(changes: readonly AiChange[]): Promise<string | null>;
 }
 
 async function loadState(): Promise<SyncState> {
@@ -56,6 +62,7 @@ export function useSyncedGoals() {
   const [status, setStatus] = useState<Account['status']>('syncing');
   // Counts edits, to send them after a pause.
   const [edits, setEdits] = useState(0);
+  const [aiNews, setAiNews] = useState<AiChange[]>([]);
 
   const setState = useCallback((next: SyncState) => {
     state.current = next;
@@ -101,6 +108,26 @@ export function useSyncedGoals() {
     [current, receive, setState],
   );
 
+  /** Notes what AI apps did to goals that just came in. */
+  const lookForAiNews = useCallback(
+    async (before: readonly Goal[]) => {
+      const old = new Set(before);
+      const came = current().filter((goal) => !old.has(goal));
+      if (!supabase || came.length === 0) return;
+      try {
+        const news = (await listChanges(supabase)).filter(
+          ({ after, at }) =>
+            Date.now() - at.getTime() < NEWS_MS &&
+            came.some((goal) => same(goal, after)),
+        );
+        if (news.length > 0) setAiNews(news);
+      } catch (error) {
+        console.warn('Could not look for changes by AI apps', error);
+      }
+    },
+    [current],
+  );
+
   const userId = user?.id ?? null;
   const on = loaded && goals.ready && userId !== null;
   // One sync at a time; a call during one gets the next.
@@ -117,9 +144,11 @@ export function useSyncedGoals() {
       setStatus((now) =>
         now === 'synced' && !hasUnsent(device.read()) ? now : 'syncing',
       );
+      const before = current();
       try {
         await syncGoals(cloud, device);
         setStatus('synced');
+        lookForAiNews(before);
         return !hasUnsent(device.read());
       } catch (error) {
         console.warn('Could not sync goals', error);
@@ -131,7 +160,7 @@ export function useSyncedGoals() {
     })();
     running.current = run;
     return run;
-  }, [on, userId, device, setState]);
+  }, [on, userId, device, setState, current, lookForAiNews]);
 
   // Now, whenever the app is looked at again, and once in a while.
   useEffect(() => {
@@ -200,8 +229,28 @@ export function useSyncedGoals() {
           setState(noSync());
           return null;
         },
+        async undo(changes) {
+          const failed =
+            'Could not undo that. Check your connection and try again.';
+          // The change has to be here first, or it would come in afterwards.
+          if (!supabase || !(await sync())) return failed;
+          // Newest first, as each builds on the one before.
+          const newest = [...changes].sort((a, b) => b.id - a.id);
+          if (!newest.every((change) => canUndo(current(), change))) {
+            return 'You worked on this goal since, so it stays. You can still delete it yourself.';
+          }
+          goals.replace((list) => newest.reduce(undoChange, [...list]));
+          try {
+            if (!(await sync())) return null;
+            await forgetChanges(supabase, changes);
+          } catch (error) {
+            // Undoing it twice does nothing, so it may stay in the list.
+            console.warn('Could not clear the change', error);
+          }
+          return null;
+        },
       }
     : null;
 
-  return { ...goals, account };
+  return { ...goals, account, aiNews };
 }

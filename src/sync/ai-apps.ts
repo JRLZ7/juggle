@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { readGoals } from '@/goals/read';
+import { type Change, same } from '@/goals/undo-change';
+
 /** An AI app the person connected. */
 export interface AiApp {
   id: string;
@@ -17,6 +20,7 @@ export interface AiRequest {
 }
 
 const MAX_NAME = 60;
+const MAX_CHANGES = 30;
 
 /** Apps name themselves, so the name is only ever shown, and kept short. */
 function appName(name: string | undefined): string {
@@ -119,4 +123,49 @@ export async function disconnect(
   await client.from('ai_access').delete().eq('client_id', id).throwOnError();
   const { error } = await client.auth.oauth.revokeGrant({ clientId: id });
   if (error) throw error;
+}
+
+/** What an AI app did to a goal in one go. */
+export interface AiChange extends Change {
+  id: number;
+  clientId: string;
+  at: Date;
+}
+
+/** The newest changes made by AI apps, the last one first. */
+export async function listChanges(client: SupabaseClient): Promise<AiChange[]> {
+  const { data } = await client
+    .from('ai_changes')
+    .select('id, client_id, before, after, at')
+    .order('at', { ascending: false })
+    .limit(MAX_CHANGES)
+    .throwOnError();
+  return data.flatMap(({ id, client_id, before, after, at }) => {
+    const [goal] = readGoals([after]);
+    const [was = null] = readGoals([before]);
+    // Nothing to take back when it ended where it began.
+    if (!goal || (before && !was) || same(was, goal)) return [];
+    return {
+      id,
+      clientId: client_id,
+      before: was,
+      after: goal,
+      at: new Date(at),
+    };
+  });
+}
+
+/** Drops changes that were taken back. */
+export async function forgetChanges(
+  client: SupabaseClient,
+  changes: readonly AiChange[],
+): Promise<void> {
+  await client
+    .from('ai_changes')
+    .delete()
+    .in(
+      'id',
+      changes.map(({ id }) => id),
+    )
+    .throwOnError();
 }
