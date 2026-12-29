@@ -74,6 +74,8 @@ Claude, ChatGPT and other apps that take custom connectors can read your goals a
 
 4. In Juggle, open Synced > AI apps, copy the address and add it to your AI app as a custom connector.
 
+In your AI app, `/setup` plans about 5 goals with you, `/refine` improves one, `/plan` fills your week and `/check-in` looks back at it. Asking in your own words works too. How each one goes is written in `server/playbooks.ts`; put the service online again after changing it.
+
 The page that lets an app in is part of the website, at the Site URL. With `http://localhost:8081`, connecting works on the computer that runs `pnpm web`; once connected, the AI app works anywhere.
 
 Do not run `supabase config push`: it would replace your project's sign-in settings.

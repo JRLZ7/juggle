@@ -158,3 +158,5 @@ Decided and built (2026-12-23):
 - Undo takes back only what the AI did; what the person did since stays. A goal the AI added is only undone while untouched, because undoing it deletes it.
 - A message with Undo shows when changes by an AI come in. Older ones are under Synced > AI apps > Recent changes.
 - Planned with "Refine with AI": an `/ai` command that opens the person's AI with a ready message, like `/ai @ run` or `/ai plan my week`.
+- Decided: standard ways of helping live in the connector as playbooks (`/setup`, `/refine`, `/plan`, `/check-in`), not as skill files, so every AI app gets them and one upload updates them all. They guide the AI; the locks stay in the database.
+- An AI still cannot reword or delete a step, so `/refine` adds better steps and names the old ones for the person to delete.
