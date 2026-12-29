@@ -304,3 +304,85 @@ test('an AI cannot flood the account, or reach another one', async () => {
   ).rejects.toThrow(/row-level/);
   expect(await names(KIM, null)).toEqual(['bike']);
 });
+
+interface Change {
+  client_id: string;
+  before: Goal | null;
+  after: Goal;
+}
+const changes = (client: string | null = null, user = SAM) =>
+  as<Change>(
+    user,
+    client,
+    'select client_id, before, after from public.ai_changes order by id',
+  );
+
+test('what an AI changes is kept for the person to take back', async () => {
+  await allow('claude', true);
+  await allow('chatgpt', true);
+  const start = goalBody('guitar');
+  const named = (text: string) => goalBody('guitar', { text });
+  // The person's own edits are not kept.
+  await save(null, start);
+  expect(await changes()).toEqual([]);
+
+  // Edits in one go are one change, back to before the first.
+  await save('claude', named('one'));
+  await save('claude', named('two'));
+  await save('claude', named('two'));
+  const first = { client_id: 'claude', before: start, after: named('two') };
+  expect(await changes()).toEqual([first]);
+
+  // Another AI, an edit by the person, or a pause starts a new one.
+  await save('chatgpt', named('three'));
+  await save(null, named('mine'));
+  await save('chatgpt', named('four'));
+  await db.exec("update public.ai_changes set at = at - interval '11 minutes'");
+  await save('chatgpt', named('five'));
+  expect((await changes()).slice(1)).toEqual([
+    { client_id: 'chatgpt', before: named('two'), after: named('three') },
+    { client_id: 'chatgpt', before: named('mine'), after: named('four') },
+    { client_id: 'chatgpt', before: named('four'), after: named('five') },
+  ]);
+
+  // Old ones go by themselves.
+  await db.exec("update public.ai_changes set at = at - interval '31 days'");
+  await add(SAM, 'claude', 'piano');
+  expect(await changes()).toEqual([
+    { client_id: 'claude', before: null, after: goalBody('piano') },
+  ]);
+});
+
+test('an AI cannot see, clear or fake what is kept', async () => {
+  await allow('claude', true);
+  await save('claude', goalBody('guitar', { text: 'changed' }));
+  expect(await changes('claude')).toEqual([]);
+  expect(await changes(null, KIM)).toEqual([]);
+  await as(SAM, 'claude', 'delete from public.ai_changes');
+  await as(KIM, null, 'delete from public.ai_changes');
+  for (const sql of [
+    "update public.ai_changes set before = '{}'",
+    `insert into public.ai_changes (user_id, client_id, goal_id, after)
+     values ('${SAM}', 'claude', 'guitar', '{}')`,
+    'truncate public.ai_changes',
+  ]) {
+    await expect(as(SAM, 'claude', sql)).rejects.toThrow(/permission denied/);
+    await expect(as(SAM, null, sql)).rejects.toThrow(/permission denied/);
+  }
+  expect(await changes()).toHaveLength(1);
+});
+
+test('deleting a goal deletes what was kept of it', async () => {
+  await allow('claude', true);
+  await save('claude', goalBody('guitar', { text: 'changed' }));
+  await add(SAM, 'claude', 'piano');
+  await as(
+    SAM,
+    null,
+    `update public.goals set body = null, deleted = true, edited_at = now()
+     where id = 'guitar'`,
+  );
+  expect(await changes()).toMatchObject([{ after: { id: 'piano' } }]);
+  await as(SAM, null, 'select public.delete_account()');
+  expect((await db.query('select * from public.ai_changes')).rows).toEqual([]);
+});
