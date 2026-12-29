@@ -38,8 +38,9 @@ export function AiChanges({
   const [undoing, setUndoing] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const now = new Date();
-  const nameNow = ({ after }: AiChange) =>
-    goals.find((goal) => goal.id === after.id)?.text ?? after.text;
+  const here = (change: AiChange) =>
+    goals.find((goal) => goal.id === change.goal.id);
+  const nameNow = (change: AiChange) => here(change)?.text ?? change.goal.text;
 
   const undo = async (change: AiChange) => {
     if (undoing !== null) return;
@@ -119,9 +120,10 @@ export function AiChanges({
                   </Text>
                 </Pressable>
               ) : (
-                // Undoing would delete a goal the person worked on.
+                // Undoing would delete a goal the person worked on, or there
+                // is no goal to change back.
                 <Text style={[styles.hint, { color: theme.textSecondary }]}>
-                  Edited since
+                  {here(change) ? 'Edited since' : 'Deleted since'}
                 </Text>
               )}
             </View>

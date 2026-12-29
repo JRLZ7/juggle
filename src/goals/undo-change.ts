@@ -4,7 +4,8 @@ import { type Goal, openSteps } from './goals';
 export interface Change {
   /** Null when the change added the goal. */
   before: Goal | null;
-  after: Goal;
+  /** Null when the change deleted the goal. */
+  after: Goal | null;
 }
 
 type Fields = Record<string, unknown>;
@@ -95,28 +96,38 @@ function withoutChange(now: Goal, before: Goal, after: Goal): Goal {
 
 /** Whether a change can be taken back without losing the person's own work. */
 export function canUndo(goals: readonly Goal[], { before, after }: Change) {
+  if (!after) return true;
   const now = goals.find((goal) => goal.id === after.id);
   // Taking back a goal the change added deletes it.
-  return before !== null || !now || same(now, after);
+  return now !== undefined && (before !== null || same(now, after));
+}
+
+/** There is one focus step, so one picked in another goal since keeps it. */
+function withOneFocus(goal: Goal, goals: readonly Goal[]): Goal {
+  const taken = goals.some(
+    ({ id, steps }) => id !== goal.id && steps?.some((step) => step.focus),
+  );
+  if (!taken || !goal.steps) return goal;
+  return {
+    ...goal,
+    steps: goal.steps.map(({ focus: _focus, ...step }) => step),
+  };
 }
 
 /** Takes a change back. What the person did since stays. */
 export function undoChange(goals: readonly Goal[], change: Change): Goal[] {
   const { before, after } = change;
   if (!canUndo(goals, change)) return [...goals];
+  if (!after) {
+    const back = before && !goals.some((goal) => goal.id === before.id);
+    return back ? [...goals, withOneFocus(before, goals)] : [...goals];
+  }
   if (!before) return goals.filter((goal) => goal.id !== after.id);
-  // There is one focus step, so one picked since keeps it.
-  const taken = goals.some((goal) => goal.steps?.some((step) => step.focus));
-  return goals.map((goal) => {
-    if (goal.id !== after.id) return goal;
-    const next = withoutChange(goal, before, after);
-    const focused = goal.steps?.some((step) => step.focus);
-    if (!taken || focused) return next;
-    return {
-      ...next,
-      steps: next.steps?.map(({ focus: _focus, ...step }) => step),
-    };
-  });
+  return goals.map((goal) =>
+    goal.id === after.id
+      ? withOneFocus(withoutChange(goal, before, after), goals)
+      : goal,
+  );
 }
 
 const count = (many: number, one: string) =>
@@ -124,6 +135,7 @@ const count = (many: number, one: string) =>
 
 /** What a change did, in a few words: "Added 2 steps, new deadline". */
 export function changeWords({ before, after }: Change): string {
+  if (!after) return 'Deleted';
   const steps = openSteps(after);
   if (!before) {
     return steps.length > 0

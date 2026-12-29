@@ -162,3 +162,20 @@ test('a goal it added goes, unless the person worked on it', () => {
   // One that is gone already is fine.
   expect(undoChange([OTHER], change)).toEqual([OTHER]);
 });
+
+test('a deleted goal comes back whole', () => {
+  const change = { before: START, after: null };
+  expect(changeWords(change)).toBe('Deleted');
+  expect(undoChange([OTHER], change)).toEqual([OTHER, START]);
+  // Made again already, it is left alone.
+  expect(undoChange([START], change)).toEqual([START]);
+  // Another focus picked since stays the only one.
+  const other = { ...OTHER, steps: [step('b1', { focus: true })] };
+  const [, back] = undoChange([other], change);
+  expect(back?.steps?.some((s) => s.focus)).toBe(false);
+});
+
+test('an edit cannot be taken back once its goal is gone', () => {
+  const after = addNote(START, 'Hi');
+  expect(canUndo([OTHER], { before: START, after })).toBe(false);
+});

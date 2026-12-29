@@ -113,12 +113,16 @@ export function useSyncedGoals() {
     async (before: readonly Goal[]) => {
       const old = new Set(before);
       const came = current().filter((goal) => !old.has(goal));
-      if (!supabase || came.length === 0) return;
+      const here = new Set(current().map(({ id }) => id));
+      const gone = before.filter(({ id }) => !here.has(id));
+      if (!supabase || came.length + gone.length === 0) return;
       try {
         const news = (await listChanges(supabase)).filter(
-          ({ after, at }) =>
+          ({ goal, after, at }) =>
             Date.now() - at.getTime() < NEWS_MS &&
-            came.some((goal) => same(goal, after)),
+            (after
+              ? came.some((now) => same(now, after))
+              : gone.some(({ id }) => id === goal.id)),
         );
         if (news.length > 0) setAiNews(news);
       } catch (error) {
@@ -236,8 +240,12 @@ export function useSyncedGoals() {
           if (!supabase || !(await sync())) return failed;
           // Newest first, as each builds on the one before.
           const newest = [...changes].sort((a, b) => b.id - a.id);
-          if (!newest.every((change) => canUndo(current(), change))) {
-            return 'You worked on this goal since, so it stays. You can still delete it yourself.';
+          let left: readonly Goal[] = current();
+          for (const change of newest) {
+            if (!canUndo(left, change)) {
+              return 'This goal changed since, so it stays as it is.';
+            }
+            left = undoChange(left, change);
           }
           goals.replace((list) => newest.reduce(undoChange, [...list]));
           try {

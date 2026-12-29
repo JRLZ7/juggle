@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import type { Goal } from '@/goals/goals';
 import { readGoals } from '@/goals/read';
 import { type Change, same } from '@/goals/undo-change';
 
@@ -9,6 +10,8 @@ export interface AiApp {
   name: string;
   /** Whether it may add and change goals when asked, or only read them. */
   canChange: boolean;
+  /** Whether it may also delete whole goals. */
+  canDelete: boolean;
 }
 
 /** An AI app asking to be let in. */
@@ -89,16 +92,19 @@ export function isNotSetUp(error: unknown): boolean {
 export async function listApps(client: SupabaseClient): Promise<AiApp[]> {
   const [grants, access] = await Promise.all([
     client.auth.oauth.listGrants(),
-    client.from('ai_access').select('client_id, can_change').throwOnError(),
+    client.from('ai_access').select('*').throwOnError(),
   ]);
   if (grants.error) throw grants.error;
-  return grants.data.map(({ client: app }) => ({
-    id: app.id,
-    name: appName(app.name),
-    canChange: access.data.some(
-      (row) => row.client_id === app.id && row.can_change,
-    ),
-  }));
+  return grants.data.map(({ client: app }) => {
+    const row = access.data.find(({ client_id }) => client_id === app.id);
+    const canChange = Boolean(row?.can_change);
+    return {
+      id: app.id,
+      name: appName(app.name),
+      canChange,
+      canDelete: canChange && Boolean(row?.can_delete),
+    };
+  });
 }
 
 export async function setCanChange(
@@ -115,6 +121,19 @@ export async function setCanChange(
     .throwOnError();
 }
 
+/** Only counts while the app may make changes. */
+export async function setCanDelete(
+  client: SupabaseClient,
+  id: string,
+  canDelete: boolean,
+): Promise<void> {
+  await client
+    .from('ai_access')
+    .update({ can_delete: canDelete })
+    .eq('client_id', id)
+    .throwOnError();
+}
+
 /** Cuts an app off at once, and signs it out. */
 export async function disconnect(
   client: SupabaseClient,
@@ -128,6 +147,8 @@ export async function disconnect(
 /** What an AI app did to a goal in one go. */
 export interface AiChange extends Change {
   id: number;
+  /** The goal it was about, as last known. */
+  goal: Goal;
   clientId: string;
   at: Date;
 }
@@ -141,15 +162,18 @@ export async function listChanges(client: SupabaseClient): Promise<AiChange[]> {
     .limit(MAX_CHANGES)
     .throwOnError();
   return data.flatMap(({ id, client_id, before, after, at }) => {
-    const [goal] = readGoals([after]);
+    const [became = null] = readGoals([after]);
     const [was = null] = readGoals([before]);
+    const goal = became ?? was;
+    const unreadable = (before && !was) || (after && !became);
     // Nothing to take back when it ended where it began.
-    if (!goal || (before && !was) || same(was, goal)) return [];
+    if (!goal || unreadable || same(was, became)) return [];
     return {
       id,
       clientId: client_id,
+      goal,
       before: was,
-      after: goal,
+      after: became,
       at: new Date(at),
     };
   });

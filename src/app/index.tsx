@@ -219,13 +219,17 @@ export default function HomeScreen() {
   useEffect(() => {
     const [first] = aiNews;
     if (!first) return;
-    const names = new Set(aiNews.map(({ after }) => after.id));
+    const names = new Set(aiNews.map(({ goal }) => goal.id));
     const what =
-      names.size === 1 ? `"${first.after.text}"` : `${names.size} goals`;
-    const added = aiNews.every(({ before }) => before === null);
+      names.size === 1 ? `"${first.goal.text}"` : `${names.size} goals`;
+    const did = aiNews.every(({ before }) => !before)
+      ? 'added'
+      : aiNews.every(({ after }) => !after)
+        ? 'deleted'
+        : 'changed';
     setToast({
       id: Date.now(),
-      text: `AI ${added ? 'added' : 'changed'} ${what}`,
+      text: `AI ${did} ${what}`,
       undo: async () => {
         if (await undoAi.current?.(aiNews)) {
           setToast({

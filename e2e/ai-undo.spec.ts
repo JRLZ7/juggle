@@ -16,7 +16,7 @@ interface Change {
   id: number;
   client_id: string;
   before: Goal | null;
-  after: Goal;
+  after: Goal | null;
   at: string;
 }
 
@@ -183,6 +183,50 @@ test('takes back a change that comes in while the app is open', async ({
   await expect.poll(() => cloud.changes).toEqual([]);
   await page.reload();
   await expect(bubble(page, 'Learn guitar')).toBeVisible();
+});
+
+test('brings back a goal an AI deleted', async ({ page }) => {
+  const cloud = await signedIn(page, [
+    goal('g1', 'Learn guitar', { notes: 'Strings: light' }),
+    goal('g2', 'Run 5k'),
+  ]);
+  const delete1 = async () => {
+    cloud.changes.push({
+      id: 1,
+      client_id: 'c1',
+      before: cloud.rows.get('g1')?.body ?? null,
+      after: null,
+      at: new Date().toISOString(),
+    });
+    cloud.rows.set('g1', {
+      id: 'g1',
+      body: null,
+      edited_at: new Date().toISOString(),
+      deleted: true,
+    });
+    await page.reload();
+    await expect(page.getByTestId('home-toast')).toContainText(
+      'AI deleted "Learn guitar"',
+    );
+    await expect(bubble(page, 'Learn guitar')).toHaveCount(0);
+  };
+  const back = async () => {
+    await expect(bubble(page, 'Learn guitar')).toHaveCount(1);
+    await expect
+      .poll(() => cloud.rows.get('g1'))
+      .toMatchObject({ deleted: false, body: { notes: 'Strings: light' } });
+    await expect.poll(() => cloud.changes).toEqual([]);
+  };
+  await delete1();
+  await page.getByTestId('home-undo').click();
+  await back();
+
+  // Later, from the list.
+  await delete1();
+  await openChanges(page);
+  await expect(page.getByTestId('ai-change-row-1')).toContainText('Deleted');
+  await page.getByTestId('ai-undo-1').click();
+  await back();
 });
 
 test('goals an AI added go together', async ({ page }) => {
