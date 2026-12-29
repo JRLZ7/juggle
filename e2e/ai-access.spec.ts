@@ -386,3 +386,24 @@ test('deleting a goal deletes what was kept of it', async () => {
   await as(SAM, null, 'select public.delete_account()');
   expect((await db.query('select * from public.ai_changes')).rows).toEqual([]);
 });
+
+test('the app saves an undone goal and clears what was kept', async () => {
+  await allow('claude', true);
+  const start = goalBody('guitar');
+  await save('claude', goalBody('guitar', { text: 'changed' }));
+  // The way the app sends goals.
+  const sent = await as(
+    SAM,
+    null,
+    `insert into public.goals (id, body, edited_at, deleted)
+     values ('guitar', '${JSON.stringify(start)}', now(), false)
+     on conflict (user_id, id) do update set body = excluded.body,
+       edited_at = excluded.edited_at, deleted = excluded.deleted
+     returning id, edited_at`,
+  );
+  expect(sent).toHaveLength(1);
+  expect(await names(SAM, null)).toEqual(['guitar']);
+  expect(await changes()).toHaveLength(1);
+  await as(SAM, null, 'delete from public.ai_changes where id in (1)');
+  expect(await changes()).toEqual([]);
+});

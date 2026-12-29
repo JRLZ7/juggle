@@ -119,6 +119,11 @@ async function signedIn(page: Page, start: Goal[]) {
     changes,
     /** An AI saves a goal, and the app looks for changes again. */
     async ai(...bodies: Goal[]) {
+      this.save(...bodies);
+      await page.reload();
+    },
+    /** The same, while the app stays open. */
+    save(...bodies: Goal[]) {
       for (const after of bodies) {
         changes.push({
           id: changes.length + 1,
@@ -129,7 +134,6 @@ async function signedIn(page: Page, start: Goal[]) {
         });
         save(after);
       }
-      await page.reload();
     },
   };
 }
@@ -156,6 +160,29 @@ test('says what an AI did, and takes it back', async ({ page }) => {
     .poll(() => cloud.rows.get('g1')?.body?.text)
     .toBe('Learn guitar');
   await expect.poll(() => cloud.changes).toEqual([]);
+});
+
+test('takes back a change that comes in while the app is open', async ({
+  page,
+}) => {
+  const cloud = await signedIn(page, [goal('g1', 'Learn guitar')]);
+  await expect(bubble(page, 'Learn guitar')).toBeVisible();
+  cloud.save(goal('g1', 'Play guitar'));
+  // Coming back to the app looks for changes.
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange')),
+  );
+  await expect(page.getByTestId('home-toast')).toContainText(
+    'AI changed "Play guitar"',
+  );
+  await page.getByTestId('home-undo').click();
+  await expect(bubble(page, 'Learn guitar')).toBeVisible();
+  await expect
+    .poll(() => cloud.rows.get('g1')?.body?.text)
+    .toBe('Learn guitar');
+  await expect.poll(() => cloud.changes).toEqual([]);
+  await page.reload();
+  await expect(bubble(page, 'Learn guitar')).toBeVisible();
 });
 
 test('goals an AI added go together', async ({ page }) => {
