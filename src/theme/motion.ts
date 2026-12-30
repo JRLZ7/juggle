@@ -5,6 +5,8 @@ import { Easing } from 'react-native-reanimated';
  * start, quicker through the middle, and a slow landing.
  */
 export const GLIDE = Easing.bezier(0.65, 0, 0.35, 1);
+/** The same curve, as a plain function to read its speed from. */
+export const glideAt = Easing.bezierFn(0.65, 0, 0.35, 1);
 
 export const DURATION = {
   /** Small things: a tab, a menu, a row making room. */
@@ -14,3 +16,20 @@ export const DURATION = {
   /** Large surfaces: a goal's card, Today, turning the page. */
   long: 560,
 } as const;
+
+/** How firmly something already moving is brought to its target. */
+const PULL = 10;
+
+/**
+ * For something that is already moving, as GLIDE would stop it first: goes
+ * on at its present speed and lands softly, without passing its target.
+ * `speed` is in whole trips per duration, below 0 when moving away.
+ */
+export function carryOn(speed: number): (t: number) => number {
+  'worklet';
+  const pull = Math.max(PULL, speed);
+  return (t) => {
+    'worklet';
+    return 1 - (1 + (pull - speed) * t) * Math.exp(-pull * t);
+  };
+}

@@ -2,7 +2,6 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
-  Easing,
   type SharedValue,
   useAnimatedStyle,
   useReducedMotion,
@@ -11,6 +10,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { useGlide } from '@/hooks/use-glide';
+import { carryOn, DURATION } from '@/theme/motion';
 import { type Theme, useTheme } from '@/theme/tokens';
 
 export type Page = 'goals' | 'today';
@@ -19,8 +20,6 @@ export type Page = 'goals' | 'today';
 const TURN_SHARE = 0.25;
 /** Speed (points per second) that turns the page whatever the distance. */
 const TURN_VELOCITY = 500;
-const TURN_MS = 420;
-const EASE = Easing.bezier(0.32, 0.72, 0, 1);
 /** Folded corner size at rest, and how much it grows while peeled. */
 const CORNER = 34;
 const CORNER_GROW = 46;
@@ -55,16 +54,22 @@ export function PageFlip({
   const reducedMotion = useReducedMotion();
   const [height, setHeight] = useState(0);
   // 0 shows goals, 1 shows today.
-  const progress = useSharedValue(page === 'today' ? 1 : 0);
+  const { value: progress, glideTo } = useGlide(page === 'today' ? 1 : 0);
   const heightValue = useSharedValue(0);
 
-  // Turn to the page asked for (a tap, the indicator, a finished drag).
+  // Turn to the page asked for (a tap, the indicator). A drag that turned
+  // the page already carries it there.
+  const dragTo = useRef<Page | null>(null);
   useEffect(() => {
-    const target = page === 'today' ? 1 : 0;
-    progress.value = reducedMotion
-      ? target
-      : withTiming(target, { duration: TURN_MS, easing: EASE });
-  }, [page, progress, reducedMotion]);
+    const there = dragTo.current === page;
+    dragTo.current = null;
+    if (!there) glideTo(page === 'today' ? 1 : 0);
+  }, [page, glideTo]);
+  const turned = (next: Page) => {
+    if (next === page) return;
+    dragTo.current = next;
+    onPageChange(next);
+  };
 
   // A drag that turned the page should not also count as a tap.
   const dragged = useRef(0);
@@ -76,12 +81,18 @@ export function PageFlip({
     onPageChange(next);
   };
 
-  const settle = (target: number) => {
+  /** Lets go of the page at the finger's speed, in points per second. */
+  const settle = (target: number, velocity: number) => {
     'worklet';
+    const distance = (target - progress.value) * (heightValue.value || 1);
+    const speed = distance ? (velocity * DURATION.long) / 1000 / distance : 0;
     progress.value = reducedMotion
       ? target
-      : withTiming(target, { duration: TURN_MS * 0.8, easing: EASE });
-    scheduleOnRN(onPageChange, target === 1 ? 'today' : 'goals');
+      : withTiming(target, {
+          duration: DURATION.long,
+          easing: carryOn(speed),
+        });
+    scheduleOnRN(turned, target === 1 ? 'today' : 'goals');
   };
 
   const peel = usePanGesture({
@@ -100,7 +111,7 @@ export function PageFlip({
       'worklet';
       const turn =
         progress.value > TURN_SHARE || event.velocityY > TURN_VELOCITY;
-      settle(turn ? 1 : 0);
+      settle(turn ? 1 : 0, event.velocityY);
     },
   });
 
@@ -120,7 +131,7 @@ export function PageFlip({
       'worklet';
       const turn =
         progress.value < 1 - TURN_SHARE || event.velocityY < -TURN_VELOCITY;
-      settle(turn ? 0 : 1);
+      settle(turn ? 0 : 1, event.velocityY);
     },
   });
 
