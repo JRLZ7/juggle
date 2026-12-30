@@ -1,5 +1,11 @@
 import Feather from '@expo/vector-icons/Feather';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentRef,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Keyboard,
   Platform,
@@ -15,6 +21,8 @@ import { GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, SlideInRight } from 'react-native-reanimated';
 
 import { BigStepCard } from '@/components/big-step';
+import { CheckPop } from '@/components/check-pop';
+import { confettiFrom, confettiIfSeen } from '@/components/confetti';
 import { menuTriggerProps, PANEL_PRESS_MS } from '@/components/goal-menu';
 import { Toast, type ToastState } from '@/components/toast';
 import { shortDate } from '@/goals/deadline-parse';
@@ -29,6 +37,7 @@ import {
   newGoalId,
   openSteps,
   type Step,
+  type TintName,
 } from '@/goals/goals';
 import { goalBigStep, goalPlan } from '@/goals/plan';
 import { planChips } from '@/goals/plan-chips';
@@ -428,6 +437,7 @@ export function DetailsContent({
     onToggleFocus();
   };
 
+  const bigDone = useRef<ComponentRef<typeof View>>(null);
   const addInput = useRef<TextInputInstance>(null);
   const showTab = (next: DetailsTab) => {
     if (page !== 'main') onPage('main');
@@ -447,7 +457,12 @@ export function DetailsContent({
           notes: () => showTab('notes'),
           ArrowLeft: stepTab(-1),
           ArrowRight: stepTab(1),
-          finish: big ? () => complete(big.step) : undefined,
+          finish: big
+            ? () => {
+                confettiIfSeen(bigDone.current, goal.tint);
+                complete(big.step);
+              }
+            : undefined,
           undo: toast?.undo
             ? () => {
                 toast.undo?.();
@@ -567,6 +582,7 @@ export function DetailsContent({
         theme={theme}
         tintText={tint.text}
         tintFill={tint.fill}
+        tint={goal.tint}
         done={finishing.includes(step.id)}
         editing={editingId === step.id}
         // The plan is grouped by day, so rows name their milestone there.
@@ -760,6 +776,7 @@ export function DetailsContent({
               onFinish={() => complete(big.step)}
               onOpen={() => openPanel({ kind: 'step', id: big.step.id })}
               onClearFocus={onFocusStep ? () => onFocusStep(null) : undefined}
+              doneRef={bigDone}
             />
           )}
         </View>
@@ -1204,6 +1221,7 @@ function StepRow({
   theme,
   tintText,
   tintFill,
+  tint,
   done,
   editing,
   milestone,
@@ -1219,6 +1237,7 @@ function StepRow({
   theme: Theme;
   tintText: string;
   tintFill: string;
+  tint: TintName;
   done: boolean;
   editing: boolean;
   /** A small label under the text. */
@@ -1232,6 +1251,7 @@ function StepRow({
   onFocus(): void;
   onSave(text: string): void;
 }) {
+  const check = useRef<ComponentRef<typeof View>>(null);
   const [draft, setDraft] = useState(step.text);
   const saved = useRef(false);
   return (
@@ -1241,10 +1261,17 @@ function StepRow({
         accessibilityRole="checkbox"
         aria-checked={done}
         accessibilityLabel={`Finish ${step.text}`}
-        onPress={onFinish}
+        ref={check}
+        onPress={() => {
+          // A second press takes the tick back, which is no reason to party.
+          if (!done) confettiFrom(check.current, tint);
+          onFinish();
+        }}
         hitSlop={10}
       >
-        <Circle done={done} tintText={tintText} checkColor={theme.surface} />
+        <CheckPop done={done}>
+          <Circle done={done} tintText={tintText} checkColor={theme.surface} />
+        </CheckPop>
       </Pressable>
       {editing ? (
         <DetailInput

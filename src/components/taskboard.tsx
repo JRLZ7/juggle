@@ -1,5 +1,12 @@
 import Feather from '@expo/vector-icons/Feather';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   type GestureResponderEvent,
   Pressable,
@@ -27,6 +34,8 @@ import {
 import { useTheme } from '@/theme/tokens';
 
 import { BigStepCard } from './big-step';
+import { CheckPop } from './check-pop';
+import { confettiFrom } from './confetti';
 import { Tumbleweed } from './tumbleweed';
 
 /** How long a ticked circle shows its check before the step moves on. */
@@ -61,6 +70,7 @@ export function Taskboard({
   onFinish,
   onFocus,
   onOpen,
+  bigDoneRef,
   footer,
   style,
   insetTop = 0,
@@ -74,6 +84,8 @@ export function Taskboard({
   /** Makes a step the focus; null clears it. */
   onFocus(stepId: string | null): void;
   onOpen(goalId: string, origin: RowOrigin | null): void;
+  /** The big step's Done button. */
+  bigDoneRef?: Ref<ComponentRef<typeof View>>;
   /** Rests under everything else. */
   footer?: ReactNode;
   style?: ViewStyle;
@@ -152,6 +164,7 @@ export function Taskboard({
                   onOpen(big.goal.id, event ? touchOrigin(event) : null)
                 }
                 onClearFocus={() => onFocus(null)}
+                doneRef={bigDoneRef}
               />
             </Animated.View>
           ) : null}
@@ -259,6 +272,7 @@ function StepRow({
   const reducedMotion = useReducedMotion();
   const tint = theme.tints[goal.tint];
   const [done, setDone] = useState(false);
+  const circle = useRef<ComponentRef<typeof View>>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const label = dueLabel(step, now);
@@ -271,6 +285,7 @@ function StepRow({
       onFinish(goal, step);
       return;
     }
+    confettiFrom(circle.current, goal.tint);
     setDone(true);
     timer.current = setTimeout(() => {
       setDone(false);
@@ -295,29 +310,32 @@ function StepRow({
           },
         ]}
       >
-        <Pressable
-          testID={`task-finish-${step.id}`}
-          accessibilityRole="checkbox"
-          accessibilityLabel={`Finish ${step.text}`}
-          aria-checked={done}
-          hitSlop={10}
-          onPress={finish}
-          style={[
-            styles.circle,
-            {
-              borderColor: done
-                ? tint.text
-                : quiet
-                  ? theme.border
-                  : theme.textMuted,
-              backgroundColor: done ? tint.text : 'transparent',
-            },
-          ]}
-        >
-          {done ? (
-            <Feather name="check" size={15} color={theme.surface} />
-          ) : null}
-        </Pressable>
+        <CheckPop done={done}>
+          <Pressable
+            ref={circle}
+            testID={`task-finish-${step.id}`}
+            accessibilityRole="checkbox"
+            accessibilityLabel={`Finish ${step.text}`}
+            aria-checked={done}
+            hitSlop={10}
+            onPress={finish}
+            style={[
+              styles.circle,
+              {
+                borderColor: done
+                  ? tint.text
+                  : quiet
+                    ? theme.border
+                    : theme.textMuted,
+                backgroundColor: done ? tint.text : 'transparent',
+              },
+            ]}
+          >
+            {done ? (
+              <Feather name="check" size={15} color={theme.surface} />
+            ) : null}
+          </Pressable>
+        </CheckPop>
         <View style={styles.text}>
           <Text
             numberOfLines={2}

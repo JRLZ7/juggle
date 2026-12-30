@@ -1,5 +1,12 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ComponentRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Keyboard,
   Platform,
@@ -29,6 +36,7 @@ import { AccountButton, AccountCard } from '@/components/account-card';
 import { AskAiCard } from '@/components/ask-ai-card';
 import { bubbleFontSize } from '@/components/bubble';
 import { CommandBar } from '@/components/command-bar';
+import { confettiIfSeen } from '@/components/confetti';
 import { CreateHost } from '@/components/create-host';
 import type { FlyTarget } from '@/components/create-host-props';
 import { edits } from '@/components/details/model';
@@ -168,6 +176,7 @@ export default function HomeScreen() {
   const [commandsOpen, setCommandsOpen] = useState(false);
   const createInput = useRef<TextInputInstance>(null);
   const searchInput = useRef<TextInputInstance>(null);
+  const bigDone = useRef<ComponentRef<typeof View>>(null);
   // Done goals leave the field and the plan, and wait at the end of Today.
   const active = useMemo(() => openGoals(goals), [goals]);
   const finished = useMemo(() => doneGoals(goals), [goals]);
@@ -732,6 +741,7 @@ export default function HomeScreen() {
               ? () => {
                   if (!board.big) return;
                   const { goal, step } = board.big;
+                  confettiIfSeen(bigDone.current, goal.tint);
                   // Today may be hidden, so it says which step it was.
                   onFinishTask(goal, step, `Finished "${step.text}"`);
                 }
@@ -973,6 +983,7 @@ export default function HomeScreen() {
       onFinish={onFinishTask}
       onFocus={onFocusStep}
       onOpen={openDetails}
+      bigDoneRef={bigDone}
       footer={
         account || Platform.OS === 'web' ? (
           <View style={styles.footer}>
