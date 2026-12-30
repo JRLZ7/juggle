@@ -998,7 +998,9 @@ test('the big step on Today takes on the next one without a gap', async ({
   await seedToday(page);
   const text = page.getByTestId('today-big');
   const before = await text.textContent();
-  // Once it has faded in with the page.
+  // Once it has faded in with the page. Until that starts it is hidden, but
+  // already at full opacity.
+  await expect(text).toBeVisible();
   await expect(text.locator('..')).toHaveCSS('opacity', '1');
   // The lowest it is ever seen at, while the step moves on.
   const lowest = page.evaluate(async () => {
