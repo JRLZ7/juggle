@@ -80,6 +80,25 @@ The page that lets an app in is part of the website, at the Site URL. With `http
 
 Do not run `supabase config push`: it would replace your project's sign-in settings.
 
+## Put it online (optional)
+
+`vercel.ts` has everything Vercel needs to know. AI apps then connect to the website's own address, which is also the name they show.
+
+1. With the Vercel CLI signed in, run `vercel project create <name>`, then `vercel link`.
+2. Give the project the three settings in `.env.example` with `vercel env add <setting> production`. `EXPO_PUBLIC_SITE_URL` is the website's address, such as `https://your-name.vercel.app`.
+3. Put it online, now and after every change:
+
+   ```bash
+   vercel deploy --prod
+   ```
+
+4. In Supabase, set the Site URL to that address and add `https://your-name.vercel.app/**` to the redirect URLs.
+5. Tell the AI service its new address, then put it online again as above:
+
+   ```bash
+   pnpm dlx supabase secrets set JUGGLE_SITE_URL=https://your-name.vercel.app --remote=<your-project-ref>
+   ```
+
 ## Checks
 
 ```bash
