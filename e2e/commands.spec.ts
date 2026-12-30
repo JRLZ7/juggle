@@ -88,6 +88,7 @@ test('suggests goals after an @, and waits when two could be meant', async ({
   await page.keyboard.press('Escape');
 
   await page.keyboard.press('/');
+  await expect(input(page)).toBeFocused();
   await page.keyboard.type('add step practice @ drums');
   await expect(status(page)).toHaveText('No goal matches "drums".');
   await page.keyboard.press('Enter');

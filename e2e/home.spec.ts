@@ -943,6 +943,8 @@ test('a goal marked as done leaves without a pop', async ({ page }) => {
   await seedToday(page);
   const pops = await countShown(page, 'pop-g2');
   await page.keyboard.press('/');
+  // Before it opens, letters are shortcuts.
+  await expect(page.getByTestId('command-input')).toBeFocused();
   await page.keyboard.type('done @ read more');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('done-goals')).toBeVisible();
