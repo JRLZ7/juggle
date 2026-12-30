@@ -21,7 +21,10 @@ export const DURATION = {
   short: 260,
   /** A bubble gliding to a new spot. */
   medium: 440,
-  /** Large surfaces: a goal's card, Today, turning the page. */
+  /** Opening a goal, which happens all day, so a little quicker. */
+  toMiddle: 370,
+  card: 480,
+  /** Large surfaces: Today, turning the page. */
   long: 560,
 } as const;
 

@@ -113,7 +113,7 @@ const RESHUFFLE_MS = 560;
  * middle, so the two moves run together. What is left by then is too small to
  * see.
  */
-const GROW_AFTER_MS = DURATION.medium * 0.93;
+const GROW_AFTER_MS = DURATION.toMiddle * 0.93;
 /** After this long, the field has settled on the bubble it was sent to. */
 const SETTLE_MS = 700;
 const SPRING = { damping: 24, stiffness: 170, mass: 1 } as const;
@@ -581,7 +581,7 @@ export default function HomeScreen() {
         return;
       }
       headingTo.current = { id, at: Date.now() };
-      const glide = { duration: DURATION.medium, easing: GLIDE_ON };
+      const glide = { duration: DURATION.toMiddle, easing: GLIDE_ON };
       offsetX.value = withTiming(pan.x, glide);
       offsetY.value = withTiming(pan.y, glide);
       opening.current = {

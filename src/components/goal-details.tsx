@@ -183,7 +183,7 @@ export function GoalDetailsCard({
     }
     focus.value = 0;
     focus.value = withTiming(1, {
-      duration: DURATION.long,
+      duration: DURATION.card,
       easing: glided ? GLIDE_FROM : GLIDE,
     });
   }, []);
@@ -211,7 +211,7 @@ export function GoalDetailsCard({
       fade.value = withTiming(0, { duration: FADE_MS }, done);
       return;
     }
-    const glide = { duration: DURATION.long, easing: GLIDE };
+    const glide = { duration: DURATION.card, easing: GLIDE };
     dragY.value = withTiming(0, glide);
     focus.value = withTiming(0, glide, done);
   };
