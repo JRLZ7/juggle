@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
+import { leaveForGoogle } from './google-web';
 import type { Cloud, CloudGoal, CloudVersion } from './sync';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -86,8 +87,22 @@ export function supabaseCloud(client: SupabaseClient): Cloud {
   };
 }
 
-/** Where AI apps connect to, in the same project. */
-export const AI_ADDRESS = url ? `${url}/functions/v1/mcp` : null;
+/**
+ * Where AI apps connect to: the website, which passes it on (`vercel.ts`), or
+ * the project itself. AI apps name the connection after this address.
+ */
+const site = process.env.EXPO_PUBLIC_SITE_URL?.replace(/\/$/, '');
+export const AI_ADDRESS = url
+  ? site
+    ? `${site}/mcp`
+    : `${url}/functions/v1/mcp`
+  : null;
+
+/**
+ * With Google's public name for this app, the website asks Google itself.
+ * Without it, Supabase asks, and Google shows people the project's address.
+ */
+const googleClient = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
 
 /**
  * Opens Google's sign-in. The website leaves for it and comes back, to
@@ -99,6 +114,11 @@ export async function signInWithGoogle(
   returnTo?: string,
 ): Promise<boolean> {
   const web = Platform.OS === 'web';
+  if (web && googleClient) {
+    const next = new URL(returnTo ?? '/', window.location.origin);
+    await leaveForGoogle(googleClient, `${next.pathname}${next.search}`);
+    return true;
+  }
   const redirectTo = web ? (returnTo ?? window.location.origin) : PHONE_RETURN;
   const { data, error } = await client.auth.signInWithOAuth({
     provider: 'google',

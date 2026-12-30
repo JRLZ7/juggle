@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { copyFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
@@ -184,6 +185,30 @@ test('sends an app that is not signed in to sign in', async () => {
     }),
   );
   expect(forged.status).toBe(401);
+});
+
+test('goes by the website, when that passes AI apps on', async () => {
+  const before = handler;
+  process.env.JUGGLE_SITE_URL = 'https://juggle.example/';
+  // A copy, or the one that is running already would answer.
+  const copy = test.info().outputPath('service.mjs');
+  copyFileSync('supabase/functions/mcp/index.js', copy);
+  await import(pathToFileURL(copy).href);
+  const service = handler;
+  handler = before;
+  delete process.env.JUGGLE_SITE_URL;
+
+  // Named by the website, even though the project is what answers.
+  const site = 'https://juggle.example/mcp';
+  const refused = await service(new Request(MCP, { method: 'POST' }));
+  expect(refused.headers.get('www-authenticate')).toContain(
+    `"${site}/oauth-protected-resource"`,
+  );
+  const about = await service(new Request(`${MCP}/oauth-protected-resource`));
+  expect(await about.json()).toMatchObject({
+    resource: site,
+    authorization_servers: [`${process.env.SUPABASE_URL}/auth/v1`],
+  });
 });
 
 test('offers what was agreed', async () => {

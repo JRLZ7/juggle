@@ -9,6 +9,7 @@ import { useTheme } from '@/theme/tokens';
 import { AiApps } from './ai-apps';
 import { ActionButton } from './goal-menu';
 import { GoogleButton } from './google-button';
+import { PrivacyLink } from './privacy-link';
 import { QuietButton } from './quiet-button';
 
 const STATUS = {
@@ -209,6 +210,7 @@ function Card({
                     Signing out takes your goals off this device. They stay in
                     your account.
                   </Text>
+                  <PrivacyLink onPress={onClose} />
                   <Pressable
                     testID="account-delete"
                     accessibilityRole="button"
@@ -234,6 +236,7 @@ function Card({
                     label="Not now"
                     onPress={onClose}
                   />
+                  <PrivacyLink onPress={onClose} />
                 </>
               )}
             </View>

@@ -490,3 +490,40 @@ test('an edit and a deletion in one go come back together', async () => {
   await as(SAM, 'claude', DELETE.replace('guitar', 'piano'));
   expect(await changes()).toHaveLength(1);
 });
+
+test('one account cannot fill the database for everyone', async () => {
+  const many = (user: string, from: number, count: number, size: number) =>
+    as(
+      user,
+      null,
+      `insert into public.goals (id, body, edited_at)
+       select 'g' || n, jsonb_build_object('text', (
+         select string_agg(md5(n || ':' || part), '')
+         from generate_series(1, ${size}) as part
+       )), now() from generate_series(${from}, ${from + count - 1}) as n`,
+    );
+  // About 200 kB each.
+  await many(SAM, 1, 40, 6000);
+  await expect(many(SAM, 100, 30, 6000)).rejects.toThrow(/full/);
+  // Deleting makes room, and others notice nothing.
+  await as(
+    SAM,
+    null,
+    "update public.goals set body = null, deleted = true where id like 'g_'",
+  );
+  await many(SAM, 200, 5, 6000);
+  await many(KIM, 1, 5, 6000);
+  await expect(many(KIM, 1000, 5000, 1)).rejects.toThrow(/full/);
+});
+
+test('only the newest changes by an AI are kept', async () => {
+  await allow('claude', true);
+  for (let n = 0; n < 105; n++) await add(SAM, 'claude', `ai${n}`);
+  const kept = await as<{ goal_id: string }>(
+    SAM,
+    null,
+    'select goal_id from public.ai_changes order by id',
+  );
+  expect(kept).toHaveLength(100);
+  expect(kept[0]?.goal_id).toBe('ai5');
+});

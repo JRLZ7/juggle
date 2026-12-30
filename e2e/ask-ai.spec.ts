@@ -119,7 +119,9 @@ test('goes there from a command', async ({ page }) => {
   );
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('command-bar')).toHaveCount(0);
-  await page.getByTestId('ask-ai-claude').click();
+  expect(
+    await sent(page, () => page.getByTestId('ask-ai-claude').click()),
+  ).toBe('claude.ai: Refine my goal "Learn guitar" with Juggle.');
   await page.getByTestId('commands-open').click();
   await page.keyboard.type('check-in');
   expect(await sent(page, () => page.keyboard.press('Enter'))).toBe(

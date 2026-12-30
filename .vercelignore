@@ -1,0 +1,11 @@
+# Only what the website is built from goes to Vercel.
+/*
+!/app.json
+!/assets
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+!/public
+!/src
+!/tsconfig.json
+!/vercel.ts

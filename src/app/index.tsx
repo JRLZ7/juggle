@@ -81,7 +81,12 @@ import {
   SHOW_TODAY_WIDTH,
   useTodaySlide,
 } from '@/hooks/use-today-slide';
-import { isTyping, leaveField, useShortcuts } from '@/shortcuts/use-shortcuts';
+import {
+  hasKeyboard,
+  isTyping,
+  leaveField,
+  useShortcuts,
+} from '@/shortcuts/use-shortcuts';
 import { useSyncedGoals } from '@/sync/use-synced-goals';
 import { DURATION, GLIDE_ON } from '@/theme/motion';
 import { layout, useTheme } from '@/theme/tokens';
@@ -1048,7 +1053,7 @@ export default function HomeScreen() {
               />
             ) : null}
             {/* Commands and shortcuts, which need a keyboard. */}
-            {Platform.OS === 'web' ? (
+            {hasKeyboard() ? (
               <>
                 <QuietButton
                   testID="commands-open"

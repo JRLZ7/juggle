@@ -1,10 +1,12 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { ChangeSwitch } from '@/components/ai-apps';
+import { CardPage } from '@/components/card-page';
 import { ActionButton } from '@/components/goal-menu';
 import { GoogleButton } from '@/components/google-button';
+import { PrivacyLink } from '@/components/privacy-link';
 import {
   type AiRequest,
   allowRequest,
@@ -112,10 +114,14 @@ export default function ConsentScreen() {
       );
     }, 'That did not work. Try again, or start again from your AI app.');
 
+  // Nothing to answer here anymore.
+  const over = !usable || problem === EXPIRED;
   let title = 'Connect an AI app';
   let about: string | null = null;
   if (!usable) about = EXPIRED;
-  else if (person === null) about = 'Sign in to Juggle first.';
+  else if (person === null)
+    about =
+      'Sign in to Juggle first, so your AI app reaches your goals and nobody else’s.';
   else if (request) {
     title = `Connect ${request.name} to Juggle?`;
     about =
@@ -123,95 +129,60 @@ export default function ConsentScreen() {
   } else if (!problem) about = 'One moment...';
 
   return (
-    <View style={[styles.page, { backgroundColor: theme.background }]}>
-      <View
-        testID="consent-card"
-        style={[
-          styles.card,
-          { backgroundColor: theme.surface, borderColor: theme.border },
-        ]}
-      >
-        <View style={styles.words}>
-          <Text
-            accessibilityRole="header"
-            style={[styles.title, { color: theme.textPrimary }]}
-          >
-            {title}
-          </Text>
-          {about ? (
-            <Text style={[styles.about, { color: theme.textSecondary }]}>
-              {about}
-            </Text>
-          ) : null}
-          {problem ? (
-            <Text
-              testID="consent-problem"
-              accessibilityRole="alert"
-              style={[styles.about, { color: theme.danger }]}
-            >
-              {problem}
-            </Text>
-          ) : null}
-        </View>
+    <CardPage
+      testID="consent-card"
+      title={title}
+      about={about}
+      problem={problem}
+    >
+      {usable && person === null ? (
+        <GoogleButton testID="consent-google" onPress={signIn} />
+      ) : null}
 
-        {usable && person === null ? (
-          <GoogleButton testID="consent-google" onPress={signIn} />
-        ) : null}
-
-        {person && request ? (
-          <>
-            <ChangeSwitch
-              testID="consent-change"
-              value={canChange}
-              onChange={setCanChange}
+      {person && request ? (
+        <>
+          <ChangeSwitch
+            testID="consent-change"
+            value={canChange}
+            onChange={setCanChange}
+          />
+          <View style={[styles.actions, busy && styles.busy]}>
+            <ActionButton
+              testID="consent-allow"
+              label="Connect"
+              filled
+              onPress={() => answer(true)}
             />
-            <View style={[styles.actions, busy && styles.busy]}>
-              <ActionButton
-                testID="consent-allow"
-                label="Connect"
-                filled
-                onPress={() => answer(true)}
-              />
-              <ActionButton
-                testID="consent-refuse"
-                label="Cancel"
-                onPress={() => answer(false)}
-              />
-            </View>
-            {/* Apps choose their own name, so this is how to tell a fake. */}
-            <Text style={[styles.hint, { color: theme.textSecondary }]}>
-              {`${
-                request.site
-                  ? `You go back to ${request.site}.`
-                  : 'You go back to an app on this device.'
-              } Only connect if you just started this yourself.\nSigned in as ${person.email}`}
-            </Text>
-          </>
-        ) : null}
-      </View>
-    </View>
+            <ActionButton
+              testID="consent-refuse"
+              label="Cancel"
+              onPress={() => answer(false)}
+            />
+          </View>
+          {/* Apps choose their own name, so this is how to tell a fake. */}
+          <Text style={[styles.hint, { color: theme.textSecondary }]}>
+            {`${
+              request.site
+                ? `You go back to ${request.site}.`
+                : 'You go back to an app on this device.'
+            } Only connect if you just started this yourself.\nSigned in as ${person.email}`}
+          </Text>
+        </>
+      ) : null}
+
+      {over ? (
+        <ActionButton
+          testID="consent-home"
+          label="Open Juggle"
+          onPress={() => router.replace('/')}
+        />
+      ) : null}
+      {usable && !over ? <PrivacyLink /> : null}
+    </CardPage>
   );
 }
 
 const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 360,
-    borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 20,
-    gap: 18,
-    boxShadow: '0 12px 40px rgba(0, 0, 0, 0.08)',
-  },
-  words: { gap: 6 },
-  title: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  about: { fontSize: 15, lineHeight: 21 },
   actions: { gap: 8 },
   busy: { opacity: 0.5 },
   hint: { fontSize: 13, lineHeight: 18, textAlign: 'center' },

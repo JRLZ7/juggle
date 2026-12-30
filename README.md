@@ -13,7 +13,7 @@ Juggle keeps the goals you are pursuing in view as floating bubbles, so none of 
 - Offers undo after finishing or deleting, and selects several goals at once.
 - Saves everything on the device, and works offline. Signing in with Google is optional: it keeps your goals the same on every device.
 
-v2 is still being built, so expect changes.
+Juggle is still being built, so expect changes.
 
 ## Requirements
 
@@ -62,7 +62,7 @@ Without this, goals simply stay on the device.
 
 Claude, ChatGPT and other apps that take custom connectors can read your goals and, if you allow it, change them when you ask. They can delete whole goals only if you turn that on too, and never take steps, notes or history out of one: the database refuses it. What they change or delete can be undone for 30 days, under Synced > AI apps > Recent changes. This builds on Sync.
 
-1. Run `supabase/migrations/20261227000000_ai_access.sql`, then `20261227010000_ai_keeps_goals.sql`, then `20261228000000_ai_changes.sql`, then `20261229000000_ai_deletes.sql` in the SQL Editor.
+1. Run `supabase/migrations/20261227000000_ai_access.sql`, then `20261227010000_ai_keeps_goals.sql`, then `20261228000000_ai_changes.sql`, then `20261229000000_ai_deletes.sql`, then `20261230000000_limits.sql` in the SQL Editor.
 2. Under Authentication > OAuth Server, turn on the OAuth server and dynamic client registration, with `/oauth/consent` as the authorization path.
 3. Build the service and put it online:
 
@@ -72,13 +72,33 @@ Claude, ChatGPT and other apps that take custom connectors can read your goals a
    pnpm dlx supabase functions deploy mcp --use-api --remote=<your-project-ref>
    ```
 
-4. In Juggle, open Synced > AI apps, copy the address and add it to your AI app as a custom connector.
+4. In Juggle, open Synced > AI apps, copy the address and add it to your AI app as a custom connector named Juggle.
 
 In your AI app, `/setup` plans about 5 goals with you, `/refine` improves one, `/plan` fills your week and `/check-in` looks back at it. Many apps keep `/` for themselves, so asking in your own words is the surest way. Juggle does that for you: "Plan with AI" at the end of Today, "Refine with AI" in a goal, and the same names as commands all open your AI app with the message ready to send. How each one goes is written in `server/playbooks.ts`; put the service online again after changing it.
 
 The page that lets an app in is part of the website, at the Site URL. With `http://localhost:8081`, connecting works on the computer that runs `pnpm web`; once connected, the AI app works anywhere.
 
 Do not run `supabase config push`: it would replace your project's sign-in settings.
+
+## Put it online (optional)
+
+`vercel.ts` has everything Vercel needs to know. AI apps then connect to the website's own address, which is also the name they show.
+
+1. With the Vercel CLI signed in, run `vercel project create <name>`, then `vercel link`.
+2. Give the project the settings in `.env.example` with `vercel env add <setting> production`. `EXPO_PUBLIC_SITE_URL` is the website's address, such as `https://your-name.vercel.app`.
+3. Put it online, now and after every change:
+
+   ```bash
+   vercel deploy --prod
+   ```
+
+4. In Supabase, set the Site URL to that address and add `https://your-name.vercel.app/**` to the redirect URLs.
+5. In Google Cloud, add `https://your-name.vercel.app/oauth/google` to the redirect addresses of your sign-in client, keep the Supabase one, and publish the app under Audience so that anyone can sign in.
+6. Tell the AI service its new address, then put it online again as above:
+
+   ```bash
+   pnpm dlx supabase secrets set JUGGLE_SITE_URL=https://your-name.vercel.app --remote=<your-project-ref>
+   ```
 
 ## Checks
 
