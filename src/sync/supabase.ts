@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
+import { leaveForGoogle } from './google-web';
 import type { Cloud, CloudGoal, CloudVersion } from './sync';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -98,6 +99,12 @@ export const AI_ADDRESS = url
   : null;
 
 /**
+ * With Google's public name for this app, the website asks Google itself.
+ * Without it, Supabase asks, and Google shows people the project's address.
+ */
+const googleClient = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
+
+/**
  * Opens Google's sign-in. The website leaves for it and comes back, to
  * `returnTo` if given; the phone shows it on top. False when the person
  * closed it.
@@ -107,6 +114,11 @@ export async function signInWithGoogle(
   returnTo?: string,
 ): Promise<boolean> {
   const web = Platform.OS === 'web';
+  if (web && googleClient) {
+    const next = new URL(returnTo ?? '/', window.location.origin);
+    await leaveForGoogle(googleClient, `${next.pathname}${next.search}`);
+    return true;
+  }
   const redirectTo = web ? (returnTo ?? window.location.origin) : PHONE_RETURN;
   const { data, error } = await client.auth.signInWithOAuth({
     provider: 'google',

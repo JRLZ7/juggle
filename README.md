@@ -85,7 +85,7 @@ Do not run `supabase config push`: it would replace your project's sign-in setti
 `vercel.ts` has everything Vercel needs to know. AI apps then connect to the website's own address, which is also the name they show.
 
 1. With the Vercel CLI signed in, run `vercel project create <name>`, then `vercel link`.
-2. Give the project the three settings in `.env.example` with `vercel env add <setting> production`. `EXPO_PUBLIC_SITE_URL` is the website's address, such as `https://your-name.vercel.app`.
+2. Give the project the settings in `.env.example` with `vercel env add <setting> production`. `EXPO_PUBLIC_SITE_URL` is the website's address, such as `https://your-name.vercel.app`.
 3. Put it online, now and after every change:
 
    ```bash
@@ -93,7 +93,8 @@ Do not run `supabase config push`: it would replace your project's sign-in setti
    ```
 
 4. In Supabase, set the Site URL to that address and add `https://your-name.vercel.app/**` to the redirect URLs.
-5. Tell the AI service its new address, then put it online again as above:
+5. In Google Cloud, add `https://your-name.vercel.app/oauth/google` to the redirect addresses of your sign-in client, keep the Supabase one, and publish the app under Audience so that anyone can sign in.
+6. Tell the AI service its new address, then put it online again as above:
 
    ```bash
    pnpm dlx supabase secrets set JUGGLE_SITE_URL=https://your-name.vercel.app --remote=<your-project-ref>
