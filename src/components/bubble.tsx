@@ -99,8 +99,11 @@ export function Bubble({
   burstDelay?: number;
   /** 0 to 1 while a goal's details card opens; 1 is fully open. */
   focus?: SharedValue<number>;
-  /** Grid position of the opened bubble, or null if none. */
-  focusCenter?: { x: number; y: number; id: string } | null;
+  /**
+   * Grid position of the opened bubble, or null if none. It is `lifted` when
+   * the card grew from the bubble itself, which then leaves the field.
+   */
+  focusCenter?: { x: number; y: number; id: string; lifted: boolean } | null;
   /** While choosing several goals, any press toggles this one. */
   selecting?: boolean;
   selected?: boolean;
@@ -174,6 +177,7 @@ export function Bubble({
 
   const radius = box / 2;
   const isFocused = focusCenter?.id === goal.id;
+  const isLifted = isFocused && focusCenter.lifted;
   const focusX = focusCenter?.x ?? 0;
   const focusY = focusCenter?.y ?? 0;
   const hasFocus = focusCenter != null;
@@ -199,12 +203,15 @@ export function Bubble({
     const popped = calm ? 1 : 1 + 0.28 * b;
     const back = calm ? 1 : 0.6 + 0.4 * appear.value;
     return {
-      opacity: isFocused
-        ? 0
-        : opacity.value *
-          (1 - (1 - FOCUS_OPACITY) * f) *
-          (1 - b) *
-          appear.value,
+      // The lifted bubble stays until its card starts to move, and is back
+      // before the card is gone, so there is never a frame without either.
+      opacity:
+        isLifted && f > 0
+          ? 0
+          : opacity.value *
+            (1 - (1 - FOCUS_OPACITY) * f) *
+            (1 - b) *
+            appear.value,
       transform: [
         { translateX: halfWidth + px - radius },
         { translateY: halfHeight + py - radius },
@@ -224,6 +231,7 @@ export function Bubble({
     halfWidth,
     halfHeight,
     isFocused,
+    isLifted,
     hasFocus,
     focusX,
     focusY,

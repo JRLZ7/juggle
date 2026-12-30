@@ -320,3 +320,76 @@ test('finishing the last step asks what is next, and the goal can be done', asyn
   await expect(bubble).toBeVisible();
   await expect(page.getByTestId('done-goals')).toHaveCount(0);
 });
+
+test('a bubble keeps its caption as it opens into a card and closes again', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const now = new Date().toISOString();
+    const step = { createdAt: now, order: 0, due: now };
+    localStorage.setItem(
+      'juggle.goals.v1',
+      JSON.stringify([
+        {
+          id: 'g1',
+          text: 'Learn guitar',
+          createdAt: now,
+          deadline: null,
+          tint: 'purple',
+          pinned: true,
+          steps: [
+            { ...step, id: 's1', text: 'Tune it' },
+            { ...step, id: 's2', text: 'Learn a chord', order: 1 },
+          ],
+        },
+      ]),
+    );
+  });
+  await page.reload();
+  const bubble = page.getByTestId('bubble-g1');
+  await expect(bubble).toHaveText('Learn guitarFocus · 0/2');
+
+  /** Watches every frame of what `act` starts, while the card is small. */
+  const watch = async (act: () => Promise<void>) => {
+    const frames = page.evaluate(async () => {
+      const find = (id: string) =>
+        document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      const shown = (node?: HTMLElement | null) =>
+        node ? Number(getComputedStyle(node).opacity) : 0;
+      const texts = new Set<string>();
+      const end = performance.now() + 1500;
+      while (performance.now() < end) {
+        const circle = find('bubble-g1');
+        const card = find('details-card');
+        const face = find('details-face');
+        const small =
+          !card ||
+          card.offsetWidth < 1.02 * (circle?.parentElement?.offsetWidth ?? 0);
+        if (small) {
+          // Either of the two is fully there at any time.
+          if (shown(circle?.parentElement) === 1)
+            texts.add(circle?.textContent ?? '');
+          else if (shown(face) === 1) texts.add(face?.textContent ?? '');
+          else texts.add('nothing');
+        }
+        await new Promise(requestAnimationFrame);
+      }
+      return [...texts];
+    });
+    await act();
+    return frames;
+  };
+
+  expect(await watch(() => bubble.click())).toEqual([
+    'Learn guitarFocus · 0/2',
+  ]);
+  // The card shrinks back into the bubble as it is by then.
+  await card(page).getByTestId('big-step-done').click();
+  await expect(page.getByTestId('details-face')).toHaveText(
+    'Learn guitarFocus · 1/2',
+  );
+  expect(await watch(() => page.getByTestId('details-close').click())).toEqual([
+    'Learn guitarFocus · 1/2',
+  ]);
+  await expect(card(page)).toHaveCount(0);
+});

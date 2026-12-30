@@ -11,7 +11,6 @@ import {
   View,
 } from 'react-native';
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -71,6 +70,7 @@ import { useNow } from '@/hooks/use-now';
 import { useTodayPanel } from '@/hooks/use-today-panel';
 import { isTyping, leaveField, useShortcuts } from '@/shortcuts/use-shortcuts';
 import { useSyncedGoals } from '@/sync/use-synced-goals';
+import { DURATION, GLIDE } from '@/theme/motion';
 import { layout, useTheme } from '@/theme/tokens';
 
 // Loaded only in development, so sample data stays out of release builds.
@@ -105,8 +105,12 @@ const VISIBLE_SCALE = 0.85;
 const PAN_FIRST_MS = 380;
 const BURST_MS = 820;
 const RESHUFFLE_MS = 560;
-/** An opened goal's bubble gliding to the middle, before its card grows. */
-const CENTER_MS = 300;
+/**
+ * An opened goal's card starts to grow just before its bubble reaches the
+ * middle, so the two moves run together. What is left by then is too small to
+ * see.
+ */
+const GROW_AFTER_MS = DURATION.medium * 0.93;
 /** After this long, the field has settled on the bubble it was sent to. */
 const SETTLE_MS = 700;
 const SPRING = { damping: 24, stiffness: 170, mass: 1 } as const;
@@ -514,22 +518,22 @@ export default function HomeScreen() {
         x,
         y,
         diameter: 24,
-        fontSize: 11,
       });
       if (from) {
         const origin = small(from.x, from.y);
         setDetails({ id, origin, fromBubble: false, deadline });
         return;
       }
-      const open = () => {
-        opening.current = null;
-        const { width, height } = windowRef.current;
-        const origin = originRef.current(id) ?? small(width / 2, height / 2);
-        setDetails({ id, origin, fromBubble: true, deadline });
-      };
       const current = layoutRef.current;
       const bubble = current.bubbles.find((b) => b.id === id);
       const pan = bubble && offsetToCenter(current, bubble);
+      const open = () => {
+        opening.current = null;
+        const { width, height } = windowRef.current;
+        const origin =
+          (pan && originRef.current(id, pan)) ?? small(width / 2, height / 2);
+        setDetails({ id, origin, fromBubble: true, deadline });
+      };
       const waits =
         pan &&
         !reducedMotion &&
@@ -541,14 +545,10 @@ export default function HomeScreen() {
         return;
       }
       headingTo.current = { id, at: Date.now() };
-      const glide = {
-        duration: CENTER_MS,
-        easing: Easing.inOut(Easing.cubic),
-      };
+      const glide = { duration: DURATION.medium, easing: GLIDE };
       offsetX.value = withTiming(pan.x, glide);
       offsetY.value = withTiming(pan.y, glide);
-      // A frame more, as the glide starts on the next one.
-      opening.current = { id, timer: setTimeout(open, CENTER_MS + 16) };
+      opening.current = { id, timer: setTimeout(open, GROW_AFTER_MS) };
     },
     [cancelOpening, centerOn, offsetX, offsetY, reducedMotion],
   );
@@ -915,6 +915,7 @@ export default function HomeScreen() {
           onRecenter={recenter}
           focus={cardFocus}
           focusedId={detailsGoal ? detailsGoal.id : null}
+          focusLifted={details?.fromBubble}
           bursting={burst?.ids}
           burstDelay={burst?.delay}
           selecting={selecting}
