@@ -83,7 +83,7 @@ import {
 } from '@/hooks/use-today-slide';
 import { isTyping, leaveField, useShortcuts } from '@/shortcuts/use-shortcuts';
 import { useSyncedGoals } from '@/sync/use-synced-goals';
-import { DURATION, GLIDE } from '@/theme/motion';
+import { DURATION, GLIDE_ON } from '@/theme/motion';
 import { layout, useTheme } from '@/theme/tokens';
 
 // Loaded only in development, so sample data stays out of release builds.
@@ -199,6 +199,8 @@ export default function HomeScreen() {
     origin: BubbleOrigin;
     /** Opened from its bubble, not from a row of Today. */
     fromBubble: boolean;
+    /** Its bubble was moving to the middle just before. */
+    glided?: boolean;
     deadline: boolean;
   } | null>(null);
   const cardFocus = useSharedValue(0);
@@ -561,12 +563,12 @@ export default function HomeScreen() {
       const current = layoutRef.current;
       const bubble = current.bubbles.find((b) => b.id === id);
       const pan = bubble && offsetToCenter(current, bubble);
-      const open = () => {
+      const open = (glided = false) => {
         opening.current = null;
         const { width, height } = windowRef.current;
         const origin =
           (pan && originRef.current(id, pan)) ?? small(width / 2, height / 2);
-        setDetails({ id, origin, fromBubble: true, deadline });
+        setDetails({ id, origin, fromBubble: true, glided, deadline });
       };
       const waits =
         pan &&
@@ -579,10 +581,13 @@ export default function HomeScreen() {
         return;
       }
       headingTo.current = { id, at: Date.now() };
-      const glide = { duration: DURATION.medium, easing: GLIDE };
+      const glide = { duration: DURATION.medium, easing: GLIDE_ON };
       offsetX.value = withTiming(pan.x, glide);
       offsetY.value = withTiming(pan.y, glide);
-      opening.current = { id, timer: setTimeout(open, GROW_AFTER_MS) };
+      opening.current = {
+        id,
+        timer: setTimeout(() => open(true), GROW_AFTER_MS),
+      };
     },
     [cancelOpening, centerOn, offsetX, offsetY, reducedMotion],
   );
@@ -1147,6 +1152,7 @@ export default function HomeScreen() {
           key={details.id}
           goal={detailsGoal}
           origin={details.origin}
+          glided={details.glided}
           reservedRight={panelOpen ? PANEL_WIDTH : 0}
           focus={cardFocus}
           now={now}

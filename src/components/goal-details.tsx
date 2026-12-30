@@ -27,7 +27,7 @@ import { type Goal, type GoalDetails, isOverdue } from '@/goals/goals';
 import { todayCount } from '@/goals/plan';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { hasTyped, leaveField, useShortcuts } from '@/shortcuts/use-shortcuts';
-import { DURATION, GLIDE } from '@/theme/motion';
+import { DURATION, GLIDE, GLIDE_FROM } from '@/theme/motion';
 import { useTheme } from '@/theme/tokens';
 
 /** Where the card grows from, on screen: a bubble, or a dot for a row. */
@@ -70,6 +70,7 @@ export function GoalDetailsCard({
   reservedRight = 0,
   focus,
   now,
+  glided = false,
   openDeadline = false,
   onUpdate,
   onFocusStep,
@@ -86,6 +87,8 @@ export function GoalDetailsCard({
   reservedRight?: number;
   focus: SharedValue<number>;
   now: Date;
+  /** The bubble was already moving, so the card carries on from there. */
+  glided?: boolean;
   /** Opens with the deadline editor showing. */
   openDeadline?: boolean;
   onUpdate(id: string, patch: GoalDetails): void;
@@ -179,7 +182,10 @@ export function GoalDetailsCard({
       return;
     }
     focus.value = 0;
-    focus.value = withTiming(1, { duration: DURATION.long, easing: GLIDE });
+    focus.value = withTiming(1, {
+      duration: DURATION.long,
+      easing: glided ? GLIDE_FROM : GLIDE,
+    });
   }, []);
 
   const close = () => {

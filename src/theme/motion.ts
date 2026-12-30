@@ -5,6 +5,14 @@ import { Easing } from 'react-native-reanimated';
  * start, quicker through the middle, and a slow landing.
  */
 export const GLIDE = Easing.bezier(0.65, 0, 0.35, 1);
+
+/**
+ * Two moves that read as one, like a bubble gliding to the middle and then
+ * growing: only the first starts slowly and only the last lands slowly, so
+ * nothing stops where they meet.
+ */
+export const GLIDE_ON = Easing.bezier(0.6, 0, 0.7, 1);
+export const GLIDE_FROM = Easing.bezier(0.25, 0.1, 0.3, 1);
 /** The same curve, as a plain function to read its speed from. */
 export const glideAt = Easing.bezierFn(0.65, 0, 0.35, 1);
 
