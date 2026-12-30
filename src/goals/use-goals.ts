@@ -31,6 +31,8 @@ export function useGoals(
   receive(goals: Goal[]): void;
   /** The latest goals, even before the screen shows them. */
   current(): readonly Goal[];
+  /** Done once everything so far is saved on the device. */
+  saved(): Promise<void>;
 } {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [ready, setReady] = useState(false);
@@ -74,6 +76,7 @@ export function useGoals(
     [store],
   );
   const current = useCallback(() => latest.current, []);
+  const saved = useCallback(() => saving.current, []);
 
   const commit = useCallback(
     (next: Goal[]) => {
@@ -154,5 +157,6 @@ export function useGoals(
     replace,
     receive,
     current,
+    saved,
   };
 }

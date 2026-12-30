@@ -150,7 +150,7 @@ function calendarDate(
   return pick(now.getFullYear() + 1);
 }
 
-function startOfDay(date: Date): Date {
+export function startOfDay(date: Date): Date {
   const result = new Date(date.getTime());
   result.setHours(0, 0, 0, 0);
   return result;
