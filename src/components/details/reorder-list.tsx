@@ -12,6 +12,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { Milestone, Step } from '@/goals/goals';
+import { DURATION, GLIDE } from '@/theme/motion';
 import type { Theme } from '@/theme/tokens';
 
 import type { LayoutGroup, StepGroup } from './model';
@@ -19,7 +20,6 @@ import { DetailInput } from './parts';
 
 const ROW = 52;
 const HOLD_MS = 250;
-const SHIFT_MS = 160;
 
 /** One line of the list: a milestone heading or a step. */
 interface Row {
@@ -293,7 +293,9 @@ function ReorderRow({
     (next, previous) => {
       if (next === previous) return;
       shift.value =
-        active.value >= 0 ? withTiming(next, { duration: SHIFT_MS }) : next;
+        active.value >= 0
+          ? withTiming(next, { duration: DURATION.short, easing: GLIDE })
+          : next;
     },
     [index, block, blockLens.join(',')],
   );

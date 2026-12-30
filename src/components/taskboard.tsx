@@ -1,5 +1,12 @@
 import Feather from '@expo/vector-icons/Feather';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   type GestureResponderEvent,
   Pressable,
@@ -24,15 +31,19 @@ import {
   spareSections,
   type TodayBoard,
 } from '@/goals/plan';
+import { DURATION, GLIDE } from '@/theme/motion';
 import { useTheme } from '@/theme/tokens';
 
 import { BigStepCard } from './big-step';
+import { CheckPop } from './check-pop';
+import { confettiFrom } from './confetti';
 import { Tumbleweed } from './tumbleweed';
 
 /** How long a ticked circle shows its check before the step moves on. */
 const FINISH_MS = 420;
-/** Rows gliding to their new places. */
-const MOVE_MS = 240;
+/** Rows gliding to their new places, and new ones fading in. */
+const MOVE = LinearTransition.duration(DURATION.short).easing(GLIDE);
+const APPEAR = FadeIn.duration(DURATION.short).easing(GLIDE);
 const CIRCLE = 26;
 const DOT = 8;
 
@@ -61,6 +72,7 @@ export function Taskboard({
   onFinish,
   onFocus,
   onOpen,
+  bigDoneRef,
   footer,
   style,
   insetTop = 0,
@@ -74,6 +86,8 @@ export function Taskboard({
   /** Makes a step the focus; null clears it. */
   onFocus(stepId: string | null): void;
   onOpen(goalId: string, origin: RowOrigin | null): void;
+  /** The big step's Done button. */
+  bigDoneRef?: Ref<ComponentRef<typeof View>>;
   /** Rests under everything else. */
   footer?: ReactNode;
   style?: ViewStyle;
@@ -90,7 +104,7 @@ export function Taskboard({
   const allDone =
     free && finishedToday([...ifTime.map(({ goal }) => goal), ...done], now);
   const empty = free && !allDone && ifTime.length === 0;
-  const move = reducedMotion ? undefined : LinearTransition.duration(MOVE_MS);
+  const move = reducedMotion ? undefined : MOVE;
 
   const row = ({ goal, step }: BoardRow, quiet = false) => (
     <Animated.View key={step?.id ?? `add-${goal.id}`} layout={move}>
@@ -137,7 +151,7 @@ export function Taskboard({
           {big ? (
             <Animated.View
               key={`big-${big.step.id}`}
-              entering={reducedMotion ? undefined : FadeIn.duration(MOVE_MS)}
+              entering={reducedMotion ? undefined : APPEAR}
               style={styles.big}
             >
               <BigStepCard
@@ -152,6 +166,7 @@ export function Taskboard({
                   onOpen(big.goal.id, event ? touchOrigin(event) : null)
                 }
                 onClearFocus={() => onFocus(null)}
+                doneRef={bigDoneRef}
               />
             </Animated.View>
           ) : null}
@@ -259,6 +274,7 @@ function StepRow({
   const reducedMotion = useReducedMotion();
   const tint = theme.tints[goal.tint];
   const [done, setDone] = useState(false);
+  const circle = useRef<ComponentRef<typeof View>>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const label = dueLabel(step, now);
@@ -271,6 +287,7 @@ function StepRow({
       onFinish(goal, step);
       return;
     }
+    confettiFrom(circle.current, goal.tint);
     setDone(true);
     timer.current = setTimeout(() => {
       setDone(false);
@@ -295,29 +312,32 @@ function StepRow({
           },
         ]}
       >
-        <Pressable
-          testID={`task-finish-${step.id}`}
-          accessibilityRole="checkbox"
-          accessibilityLabel={`Finish ${step.text}`}
-          aria-checked={done}
-          hitSlop={10}
-          onPress={finish}
-          style={[
-            styles.circle,
-            {
-              borderColor: done
-                ? tint.text
-                : quiet
-                  ? theme.border
-                  : theme.textMuted,
-              backgroundColor: done ? tint.text : 'transparent',
-            },
-          ]}
-        >
-          {done ? (
-            <Feather name="check" size={15} color={theme.surface} />
-          ) : null}
-        </Pressable>
+        <CheckPop done={done}>
+          <Pressable
+            ref={circle}
+            testID={`task-finish-${step.id}`}
+            accessibilityRole="checkbox"
+            accessibilityLabel={`Finish ${step.text}`}
+            aria-checked={done}
+            hitSlop={10}
+            onPress={finish}
+            style={[
+              styles.circle,
+              {
+                borderColor: done
+                  ? tint.text
+                  : quiet
+                    ? theme.border
+                    : theme.textMuted,
+                backgroundColor: done ? tint.text : 'transparent',
+              },
+            ]}
+          >
+            {done ? (
+              <Feather name="check" size={15} color={theme.surface} />
+            ) : null}
+          </Pressable>
+        </CheckPop>
         <View style={styles.text}>
           <Text
             numberOfLines={2}
@@ -424,7 +444,7 @@ function Fold({
     <View testID={testID}>
       {/* Only the title glides: on web a moving section would stretch. */}
       <Animated.View
-        layout={reducedMotion ? undefined : LinearTransition.duration(MOVE_MS)}
+        layout={reducedMotion ? undefined : MOVE}
         style={styles.foldTitleRow}
       >
         <Pressable
@@ -452,9 +472,7 @@ function Fold({
         </Pressable>
       </Animated.View>
       {open ? (
-        <Animated.View
-          entering={reducedMotion ? undefined : FadeIn.duration(MOVE_MS)}
-        >
+        <Animated.View entering={reducedMotion ? undefined : APPEAR}>
           {children}
         </Animated.View>
       ) : null}

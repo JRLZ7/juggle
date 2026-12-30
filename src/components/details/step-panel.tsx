@@ -34,6 +34,7 @@ import {
   resourceTitle,
   suggestedPlaceholders,
 } from '@/goals/resources';
+import { DURATION, GLIDE } from '@/theme/motion';
 import type { Theme } from '@/theme/tokens';
 
 import { dayWord, milestonesInOrder } from './model';
@@ -167,7 +168,7 @@ export function StepPanel({
   return (
     <View style={StyleSheet.absoluteFill}>
       <Animated.View
-        entering={FadeIn.duration(160)}
+        entering={FadeIn.duration(DURATION.short).easing(GLIDE)}
         style={StyleSheet.absoluteFill}
       >
         <Pressable
@@ -188,7 +189,7 @@ export function StepPanel({
       <View pointerEvents="box-none" style={styles.sheetSpace}>
         <Animated.View
           testID="step-panel"
-          entering={SlideInDown.duration(240)}
+          entering={SlideInDown.duration(DURATION.short).easing(GLIDE)}
           style={[
             styles.sheet,
             { backgroundColor: theme.surface, borderColor: theme.border },

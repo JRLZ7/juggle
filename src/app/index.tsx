@@ -1,5 +1,12 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ComponentRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Keyboard,
   Platform,
@@ -20,12 +27,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AI_PLACES, type AiAsk, type AiPlace, messageFor } from '@/ai/ask';
 import { openAi } from '@/ai/open-ai';
 import { useAiPlace } from '@/ai/use-ai-place';
+import { useLeaving } from '@/bubbles/use-leaving';
 import { nearestRest, nextCell } from '@/bubbles/watch';
 import { type Plan, takeBack } from '@/commands/commands';
 import { AccountButton, AccountCard } from '@/components/account-card';
 import { AskAiCard } from '@/components/ask-ai-card';
 import { bubbleFontSize } from '@/components/bubble';
 import { CommandBar } from '@/components/command-bar';
+import { confettiIfSeen } from '@/components/confetti';
 import { CreateHost } from '@/components/create-host';
 import type { FlyTarget } from '@/components/create-host-props';
 import { edits } from '@/components/details/model';
@@ -159,6 +168,7 @@ export default function HomeScreen() {
     replace,
     account,
     aiNews,
+    swaps,
   } = useSyncedGoals();
   const [accountOpen, setAccountOpen] = useState<'account' | 'ai' | null>(null);
   const [asking, setAsking] = useState<AiAsk | 'menu' | null>(null);
@@ -169,6 +179,7 @@ export default function HomeScreen() {
   const [commandsOpen, setCommandsOpen] = useState(false);
   const createInput = useRef<TextInputInstance>(null);
   const searchInput = useRef<TextInputInstance>(null);
+  const bigDone = useRef<ComponentRef<typeof View>>(null);
   // Done goals leave the field and the plan, and wait at the end of Today.
   const active = useMemo(() => openGoals(goals), [goals]);
   const finished = useMemo(() => doneGoals(goals), [goals]);
@@ -178,6 +189,7 @@ export default function HomeScreen() {
     insets,
     active.length > 0,
   );
+  const { field, leaving, returned } = useLeaving(goals, swaps, reducedMotion);
   const [query, setQuery] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
   const [page, setPage] = useState<Page>('goals');
@@ -277,14 +289,19 @@ export default function HomeScreen() {
     [frozenTime, now],
   );
 
+  // A bubble that is popping keeps its place a moment longer, but nothing
+  // else counts it anymore.
   const ranked = useMemo(
-    () => rankByPriority(active, layoutNow),
-    [active, layoutNow],
+    () => rankByPriority(field, layoutNow),
+    [field, layoutNow],
   );
-  const fieldLayout = useMemo(
-    () => layoutWatch(ranked, fieldSize, layoutNow),
-    [ranked, fieldSize, layoutNow],
-  );
+  const fieldLayout = useMemo(() => {
+    const all = layoutWatch(ranked, fieldSize, layoutNow);
+    return {
+      ...all,
+      bubbles: all.bubbles.filter(({ goal }) => active.includes(goal)),
+    };
+  }, [ranked, active, fieldSize, layoutNow]);
   const board = useMemo(
     () => todayBoard(active, layoutNow),
     [active, layoutNow],
@@ -755,6 +772,7 @@ export default function HomeScreen() {
               ? () => {
                   if (!board.big) return;
                   const { goal, step } = board.big;
+                  confettiIfSeen(bigDone.current, goal.tint);
                   // Today may be hidden, so it says which step it was.
                   onFinishTask(goal, step, `Finished "${step.text}"`);
                 }
@@ -945,6 +963,8 @@ export default function HomeScreen() {
           focus={cardFocus}
           focusedId={detailsGoal ? detailsGoal.id : null}
           focusLifted={details?.fromBubble}
+          leaving={leaving}
+          returned={returned}
           bursting={burst?.ids}
           burstDelay={burst?.delay}
           selecting={selecting}
@@ -972,7 +992,8 @@ export default function HomeScreen() {
         >
           <CreateHost
             onCreate={onCreate}
-            emptyState={active.length === 0}
+            // Taller, so it waits until the last goal has popped in place.
+            emptyState={active.length === 0 && leaving.length === 0}
             onSetUp={askAi && (() => askAi({ kind: 'setup' }))}
             flyTarget={flyTarget}
             inputRef={createInput}
@@ -1003,6 +1024,7 @@ export default function HomeScreen() {
       onFinish={onFinishTask}
       onFocus={onFocusStep}
       onOpen={openDetails}
+      bigDoneRef={bigDone}
       footer={
         account || Platform.OS === 'web' ? (
           <View style={styles.footer}>
