@@ -4,17 +4,15 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
-  Easing,
   interpolate,
-  interpolateColor,
   type SharedValue,
   useAnimatedStyle,
+  useDerivedValue,
   useReducedMotion,
   useSharedValue,
   withDelay,
@@ -23,36 +21,37 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
+import { BubbleFace } from '@/components/bubble-face';
 import { DetailsContent, type DetailsPage } from '@/components/details/content';
-import { RING_SHARE, TRACK_OPACITY } from '@/components/progress-ring';
-import type { Goal, GoalDetails } from '@/goals/goals';
-import { dayProgress, todayCount } from '@/goals/plan';
+import { type Goal, type GoalDetails, isOverdue } from '@/goals/goals';
+import { todayCount } from '@/goals/plan';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { hasTyped, leaveField, useShortcuts } from '@/shortcuts/use-shortcuts';
-import { useTheme, withOpacity } from '@/theme/tokens';
+import { DURATION, GLIDE } from '@/theme/motion';
+import { useTheme } from '@/theme/tokens';
 
-/** Where the card grows from: the bubble's center and size on screen. */
+/** Where the card grows from, on screen: a bubble, or a dot for a row. */
 export interface BubbleOrigin {
   x: number;
   y: number;
   diameter: number;
-  /** The bubble's label size, so the label fades out from where it was. */
-  fontSize: number;
+  /** The bubble's label size. Missing for a dot, which shows no face. */
+  fontSize?: number;
 }
 
-const MORPH_MS = 420;
-const CLOSE_MS = 360;
-const CONTENT_DELAY_MS = 200;
-const CONTENT_FADE_MS = 220;
-const CONTENT_OUT_MS = 120;
 const FADE_MS = 200;
-const KEYBOARD_MS = 250;
-/** Close to iOS sheet motion: quick start, long soft landing. */
-const EASE = Easing.bezier(0.32, 0.72, 0, 1);
+/**
+ * How far along the way each part shows, from bubble (0) to card (1). The
+ * bubble's face hands over to the content partway, and the other way around on
+ * close, so neither lingers and the card is never blank.
+ */
+const SHELL_IN = [0, 0.15];
+const FACE_OUT = [0.05, 0.45];
+const CONTENT_IN = [0.35, 0.9];
 const SPRING = { damping: 26, stiffness: 260, mass: 1 } as const;
 
 const CARD_RADIUS = 28;
-const PHONE_WIDTH_SHARE = 0.92;
+const WIDTH_SHARE = 0.92;
 const MAX_CARD_WIDTH = 560;
 const PHONE_CARD_HEIGHT = 680;
 const WEB_CARD_HEIGHT = 700;
@@ -68,6 +67,7 @@ const SWIPE_VELOCITY = 800;
 export function GoalDetailsCard({
   goal,
   origin,
+  reservedRight = 0,
   focus,
   now,
   openDeadline = false,
@@ -82,6 +82,8 @@ export function GoalDetailsCard({
 }: {
   goal: Goal;
   origin: BubbleOrigin;
+  /** Width taken by Today; the card is centered in what is left. */
+  reservedRight?: number;
   focus: SharedValue<number>;
   now: Date;
   /** Opens with the deadline editor showing. */
@@ -102,7 +104,6 @@ export function GoalDetailsCard({
   onClosed(): void;
 }) {
   const theme = useTheme();
-  const tint = theme.tints[goal.tint];
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const reducedMotion = useReducedMotion();
@@ -110,8 +111,16 @@ export function GoalDetailsCard({
   const web = Platform.OS === 'web';
 
   // Target card rect, in window coordinates.
-  const width = Math.min(window.width * PHONE_WIDTH_SHARE, MAX_CARD_WIDTH);
-  const left = (window.width - width) / 2;
+  const reserved = useSharedValue(reservedRight);
+  const sides = useDerivedValue(() => {
+    const room =
+      window.width - insets.left - Math.max(reserved.value, insets.right);
+    const width = Math.min(room * WIDTH_SHARE, MAX_CARD_WIDTH);
+    const left = insets.left + (room - width) / 2;
+    // On whole pixels at rest, for sharp text; in between it would stutter.
+    const resting = reserved.value === reservedRight;
+    return { width, left: resting ? Math.round(left) : left };
+  }, [window.width, insets.left, insets.right, reservedRight]);
   const available = window.height - insets.top - insets.bottom - CARD_GAP * 4;
   // The card hugs its content, up to a phone or web cap.
   const [natural, setNatural] = useState<number | null>(null);
@@ -126,7 +135,8 @@ export function GoalDetailsCard({
     available,
   );
   const restTop =
-    insets.top + (window.height - insets.top - insets.bottom - restHeight) / 2;
+    insets.top +
+    Math.round((window.height - insets.top - insets.bottom - restHeight) / 2);
   const keyboardUp = keyboardTop !== null && keyboardTop < window.height;
   const top = keyboardUp ? Math.min(restTop, insets.top + CARD_GAP) : restTop;
   const height = keyboardUp
@@ -135,7 +145,6 @@ export function GoalDetailsCard({
 
   const toTop = useSharedValue(top);
   const toHeight = useSharedValue(height);
-  const content = useSharedValue(reducedMotion ? 1 : 0);
   const fade = useSharedValue(reducedMotion ? 0 : 1);
   const dragY = useSharedValue(0);
   const closing = useRef(false);
@@ -149,12 +158,19 @@ export function GoalDetailsCard({
       toHeight.value = height;
       return;
     }
-    const timing = { duration: KEYBOARD_MS, easing: Easing.out(Easing.cubic) };
+    const timing = { duration: DURATION.short, easing: GLIDE };
     toTop.value = withTiming(top, timing);
     toHeight.value = withTiming(height, timing);
   }, [top, height, toTop, toHeight, natural]);
 
-  // Open: grow from the bubble, then bring the content in.
+  // Today opening or closing beside the card moves it to its new center.
+  useEffect(() => {
+    reserved.value = reducedMotion
+      ? reservedRight
+      : withTiming(reservedRight, { duration: DURATION.long, easing: GLIDE });
+  }, [reserved, reservedRight, reducedMotion]);
+
+  // Open: grow from the bubble. Every part follows `focus`.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once on open
   useEffect(() => {
     if (reducedMotion) {
@@ -163,11 +179,7 @@ export function GoalDetailsCard({
       return;
     }
     focus.value = 0;
-    focus.value = withTiming(1, { duration: MORPH_MS, easing: EASE });
-    content.value = withDelay(
-      CONTENT_DELAY_MS,
-      withTiming(1, { duration: CONTENT_FADE_MS }),
-    );
+    focus.value = withTiming(1, { duration: DURATION.long, easing: GLIDE });
   }, []);
 
   const close = () => {
@@ -193,12 +205,9 @@ export function GoalDetailsCard({
       fade.value = withTiming(0, { duration: FADE_MS }, done);
       return;
     }
-    content.value = withTiming(0, { duration: CONTENT_OUT_MS });
-    dragY.value = withTiming(0, { duration: CLOSE_MS, easing: EASE });
-    focus.value = withDelay(
-      CONTENT_OUT_MS / 2,
-      withTiming(0, { duration: CLOSE_MS, easing: EASE }, done),
-    );
+    const glide = { duration: DURATION.long, easing: GLIDE };
+    dragY.value = withTiming(0, glide);
+    focus.value = withTiming(0, glide, done);
   };
 
   const closeRef = useRef(close);
@@ -241,52 +250,59 @@ export function GoalDetailsCard({
     top: origin.y - origin.diameter / 2,
     size: origin.diameter,
   };
-  const line =
-    dayProgress(todayCount(goal, now)) < 1
-      ? withOpacity(tint.line, TRACK_OPACITY)
-      : tint.line;
-  const lineWidth = origin.diameter * RING_SHARE;
-  const border = theme.border;
-  const surface = theme.surface;
 
   const dimStyle = useAnimatedStyle(() => ({
     opacity: Math.min(1, focus.value) * fade.value,
   }));
+  const size = useDerivedValue(() => {
+    const p = focus.value;
+    return {
+      width: interpolate(p, [0, 1], [from.size, sides.value.width]),
+      height: interpolate(p, [0, 1], [from.size, toHeight.value]),
+    };
+  }, [from.size]);
+  // Placed by a transform, like the bubble, so both land on the same pixels.
   const cardStyle = useAnimatedStyle(() => {
     const p = focus.value;
     return {
-      left: interpolate(p, [0, 1], [from.left, left]),
-      top: interpolate(p, [0, 1], [from.top, toTop.value]),
-      width: interpolate(p, [0, 1], [from.size, width]),
-      height: interpolate(p, [0, 1], [from.size, toHeight.value]),
-      borderRadius: interpolate(p, [0, 1], [from.size / 2, CARD_RADIUS]),
-      backgroundColor: surface,
-      borderColor: interpolateColor(p, [0, 0.7], [line, border]),
-      borderWidth: interpolate(
-        p,
-        [0, 0.7],
-        [lineWidth, StyleSheet.hairlineWidth],
-        'clamp',
-      ),
+      width: size.value.width,
+      height: size.value.height,
       opacity: fade.value,
-      transform: [{ translateY: dragY.value }],
+      transform: [
+        { translateX: interpolate(p, [0, 1], [from.left, sides.value.left]) },
+        {
+          translateY:
+            interpolate(p, [0, 1], [from.top, toTop.value]) + dragY.value,
+        },
+      ],
     };
-  }, [
-    from.left,
-    from.top,
-    from.size,
-    left,
-    width,
-    line,
-    lineWidth,
-    border,
-    surface,
-  ]);
-  const labelStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(focus.value, [0, 0.3], [1, 0], 'clamp'),
+  }, [from.left, from.top]);
+  // Rounded for the size it has by then, so its corners stay close to the
+  // bubble's ring until that has faded.
+  const radiusStyle = useAnimatedStyle(() => {
+    const round = Math.min(size.value.width, size.value.height) / 2;
+    return {
+      borderRadius: interpolate(focus.value, [0, 1], [round, CARD_RADIUS]),
+    };
+  });
+  const shellStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(focus.value, SHELL_IN, [0, 1], 'clamp'),
   }));
+  // The face grows with the card, from the size and place of the bubble.
+  const faceStyle = useAnimatedStyle(() => {
+    const { width, height } = size.value;
+    return {
+      opacity: interpolate(focus.value, FACE_OUT, [1, 0], 'clamp'),
+      transform: [
+        { translateX: (width - from.size) / 2 },
+        { translateY: (height - from.size) / 2 },
+        { scale: Math.min(width, height) / from.size },
+      ],
+    };
+  }, [from.size]);
   const contentStyle = useAnimatedStyle(() => ({
-    opacity: content.value,
+    opacity: interpolate(focus.value, CONTENT_IN, [0, 1], 'clamp'),
+    width: sides.value.width,
     height: toHeight.value,
   }));
 
@@ -314,43 +330,52 @@ export function GoalDetailsCard({
       <Animated.View testID="details-card" style={[styles.card, cardStyle]}>
         <Animated.View
           pointerEvents="none"
-          style={[styles.ghostLabel, labelStyle]}
-        >
-          <Text
-            numberOfLines={3}
-            style={[
-              styles.ghostText,
-              {
-                color: theme.textPrimary,
-                maxWidth: origin.diameter * 0.84,
-                fontSize: origin.fontSize,
-                lineHeight: Math.round(origin.fontSize * 1.3),
-              },
-            ]}
-          >
-            {goal.text}
-          </Text>
-        </Animated.View>
-        <Animated.View style={[{ width }, contentStyle]}>
-          <DetailsContent
-            goal={goal}
-            theme={theme}
-            now={now}
-            initialDeadlineOpen={openDeadline}
-            page={page}
-            onPage={setPage}
-            keyboardTop={keyboardUp ? keyboardTop : null}
-            headerGesture={pan}
-            escapeRef={escapeRef}
-            onNaturalHeight={onNaturalHeight}
-            onUpdate={(patch) => onUpdate(goal.id, patch)}
-            onFocusStep={onFocusStep}
-            onToggleFocus={onToggleFocus}
-            onDone={onDone}
-            onReopen={onReopen}
-            onRefine={onRefine}
-            onClose={close}
-          />
+          style={[
+            styles.shell,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+            radiusStyle,
+            shellStyle,
+          ]}
+        />
+        <Animated.View style={[styles.clip, radiusStyle]}>
+          {origin.fontSize ? (
+            <Animated.View
+              testID="details-face"
+              // Only a picture of the bubble, so nothing reads it out.
+              aria-hidden
+              pointerEvents="none"
+              style={[styles.face, faceStyle]}
+            >
+              <BubbleFace
+                goal={goal}
+                size={origin.diameter}
+                fontSize={origin.fontSize}
+                overdue={isOverdue(goal, now)}
+                today={todayCount(goal, now)}
+              />
+            </Animated.View>
+          ) : null}
+          <Animated.View style={contentStyle}>
+            <DetailsContent
+              goal={goal}
+              theme={theme}
+              now={now}
+              initialDeadlineOpen={openDeadline}
+              page={page}
+              onPage={setPage}
+              keyboardTop={keyboardUp ? keyboardTop : null}
+              headerGesture={pan}
+              escapeRef={escapeRef}
+              onNaturalHeight={onNaturalHeight}
+              onUpdate={(patch) => onUpdate(goal.id, patch)}
+              onFocusStep={onFocusStep}
+              onToggleFocus={onToggleFocus}
+              onDone={onDone}
+              onReopen={onReopen}
+              onRefine={onRefine}
+              onClose={close}
+            />
+          </Animated.View>
         </Animated.View>
       </Animated.View>
     </View>
@@ -363,22 +388,23 @@ const styles = StyleSheet.create({
   },
   card: {
     position: 'absolute',
-    overflow: 'hidden',
+    left: 0,
+    top: 0,
+  },
+  shell: {
+    ...StyleSheet.absoluteFill,
+    borderWidth: StyleSheet.hairlineWidth,
     boxShadow: '0 12px 40px rgba(0, 0, 0, 0.18)',
   },
-  ghostLabel: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+  // Centers the content, which is wider than the card until it has grown.
+  clip: {
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
-    justifyContent: 'center',
+    overflow: 'hidden',
   },
-  ghostText: {
-    fontSize: 13,
-    lineHeight: 17,
-    fontWeight: '500',
-    textAlign: 'center',
+  face: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
   },
 });

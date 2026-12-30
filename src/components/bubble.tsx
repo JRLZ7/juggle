@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -14,11 +14,11 @@ import Animated, {
 
 import { CENTER_SCALE, placeBubble } from '@/bubbles/watch';
 import type { Goal } from '@/goals/goals';
-import { type DayCount, dayProgress } from '@/goals/plan';
+import type { DayCount } from '@/goals/plan';
 import { useTheme } from '@/theme/tokens';
 
+import { BubbleFace } from './bubble-face';
 import { menuTriggerProps, type PressLike } from './goal-menu';
-import { ProgressRing } from './progress-ring';
 
 const FADE_MS = 350;
 /** How long a bubble takes to glide to a new spot in the layout. */
@@ -29,10 +29,6 @@ const MIN_FONT_SIZE = 11;
 const MAX_FONT_SIZE = 15;
 /** Label size as a share of the bubble. */
 const FONT_SHARE = 0.125;
-/** Size of the line under the label, as a share of the label's. */
-const CAPTION_SHARE = 0.85;
-/** Share of the diameter the label may use, so short words stay whole. */
-const TEXT_WIDTH_RATIO = 0.82;
 
 /** How far other bubbles move away from an opened one. */
 const FOCUS_PUSH = 60;
@@ -103,8 +99,11 @@ export function Bubble({
   burstDelay?: number;
   /** 0 to 1 while a goal's details card opens; 1 is fully open. */
   focus?: SharedValue<number>;
-  /** Grid position of the opened bubble, or null if none. */
-  focusCenter?: { x: number; y: number; id: string } | null;
+  /**
+   * Grid position of the opened bubble, or null if none. It is `lifted` when
+   * the card grew from the bubble itself, which then leaves the field.
+   */
+  focusCenter?: { x: number; y: number; id: string; lifted: boolean } | null;
   /** While choosing several goals, any press toggles this one. */
   selecting?: boolean;
   selected?: boolean;
@@ -119,11 +118,6 @@ export function Bubble({
   // big one stays sharp.
   const box = diameter * CENTER_SCALE;
   const fontSize = bubbleFontSize(diameter) * CENTER_SCALE;
-  const captionSize = fontSize * CAPTION_SHARE;
-  // A caption takes the room of the third line.
-  const status = overdue ? 'Overdue' : goal.pinned ? 'Focus' : null;
-  const count = today.total > 0 ? `${today.done}/${today.total}` : null;
-  const labelLines = status || count ? 2 : 3;
   const opacity = useSharedValue(matches ? 1 : FADED_OPACITY);
   // The grid position glides when the layout changes; a new bubble starts in
   // place.
@@ -183,6 +177,7 @@ export function Bubble({
 
   const radius = box / 2;
   const isFocused = focusCenter?.id === goal.id;
+  const isLifted = isFocused && focusCenter.lifted;
   const focusX = focusCenter?.x ?? 0;
   const focusY = focusCenter?.y ?? 0;
   const hasFocus = focusCenter != null;
@@ -208,12 +203,15 @@ export function Bubble({
     const popped = calm ? 1 : 1 + 0.28 * b;
     const back = calm ? 1 : 0.6 + 0.4 * appear.value;
     return {
-      opacity: isFocused
-        ? 0
-        : opacity.value *
-          (1 - (1 - FOCUS_OPACITY) * f) *
-          (1 - b) *
-          appear.value,
+      // The lifted bubble stays until its card starts to move, and is back
+      // before the card is gone, so there is never a frame without either.
+      opacity:
+        isLifted && f > 0
+          ? 0
+          : opacity.value *
+            (1 - (1 - FOCUS_OPACITY) * f) *
+            (1 - b) *
+            appear.value,
       transform: [
         { translateX: halfWidth + px - radius },
         { translateY: halfHeight + py - radius },
@@ -233,6 +231,7 @@ export function Bubble({
     halfWidth,
     halfHeight,
     isFocused,
+    isLifted,
     hasFocus,
     focusX,
     focusY,
@@ -327,51 +326,15 @@ export function Bubble({
             },
           ]}
         >
-          <ProgressRing
+          <BubbleFace
+            goal={goal}
             size={box}
-            color={tint.line}
-            fill={selected ? tint.fill : theme.surface}
-            progress={dayProgress(today)}
+            fontSize={fontSize}
+            overdue={overdue}
+            today={today}
+            selected={selected}
+            countTestID={`today-count-${goal.id}`}
           />
-          <Text
-            numberOfLines={labelLines}
-            style={[
-              styles.label,
-              {
-                color: selected ? tint.text : theme.textPrimary,
-                maxWidth: box * TEXT_WIDTH_RATIO,
-                fontSize,
-                lineHeight: Math.round(fontSize * 1.3),
-              },
-            ]}
-          >
-            {goal.text}
-          </Text>
-          {status || count ? (
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.caption,
-                {
-                  color: selected ? tint.text : theme.textSecondary,
-                  fontSize: captionSize,
-                  lineHeight: Math.round(captionSize * 1.3),
-                },
-              ]}
-            >
-              {status ? (
-                <Text
-                  style={overdue && !selected ? { color: theme.danger } : null}
-                >
-                  {status}
-                </Text>
-              ) : null}
-              {status && count ? ' · ' : null}
-              {count ? (
-                <Text testID={`today-count-${goal.id}`}>{count}</Text>
-              ) : null}
-            </Text>
-          ) : null}
         </Pressable>
         {selected ? (
           <View
@@ -450,10 +413,6 @@ const styles = StyleSheet.create({
   },
   circle: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 6,
     overflow: 'hidden',
     userSelect: 'none',
   },
@@ -462,14 +421,6 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  label: {
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  caption: {
-    marginTop: 4,
-    fontWeight: '500',
   },
   particle: {
     position: 'absolute',

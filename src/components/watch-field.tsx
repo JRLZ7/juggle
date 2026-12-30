@@ -185,6 +185,7 @@ export function WatchField({
   onRecenter,
   focus,
   focusedId = null,
+  focusLifted = false,
   bursting = [],
   burstDelay = 0,
   selecting = false,
@@ -199,9 +200,11 @@ export function WatchField({
   onOpenMenu(id: string): void;
   onFrame(frame: Frame): void;
   onRecenter(): void;
-  /** 0 to 1 while a details card opens from the bubble with focusedId. */
+  /** 0 to 1 while the details card of the goal with focusedId opens. */
   focus?: SharedValue<number>;
   focusedId?: string | null;
+  /** The card grew from that bubble, not from a row of Today. */
+  focusLifted?: boolean;
   /** Goals whose missed-deadline burst is playing. */
   bursting?: readonly string[];
   burstDelay?: number;
@@ -400,7 +403,7 @@ export function WatchField({
 
   const focused = layout.bubbles.find((b) => b.id === focusedId);
   const focusCenter = focused
-    ? { x: focused.x, y: focused.y, id: focused.id }
+    ? { x: focused.x, y: focused.y, id: focused.id, lifted: focusLifted }
     : null;
   const viewport = { halfWidth, halfHeight };
 
