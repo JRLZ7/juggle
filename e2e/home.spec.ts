@@ -396,6 +396,8 @@ async function seedToday(page: Page) {
     );
   });
   await page.reload();
+  // Keys pressed before the page is ready are lost.
+  await expect(page.getByTestId('bubble-g1')).toBeVisible();
 }
 
 test('finishing a task on the taskboard moves the step to history', async ({
