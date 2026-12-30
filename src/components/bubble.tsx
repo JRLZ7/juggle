@@ -12,17 +12,24 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import {
+  FADE_OUT_MS,
+  type Leaving,
+  POP_MS,
+  RING_DELAY_MS,
+  RING_MS,
+} from '@/bubbles/use-leaving';
 import { CENTER_SCALE, placeBubble } from '@/bubbles/watch';
 import type { Goal } from '@/goals/goals';
 import { type DayCount, dayProgress } from '@/goals/plan';
+import { DURATION, GLIDE } from '@/theme/motion';
 import { useTheme } from '@/theme/tokens';
 
 import { menuTriggerProps, type PressLike } from './goal-menu';
 import { ProgressRing } from './progress-ring';
 
+/** The quick fades of reduced motion. */
 const FADE_MS = 350;
-/** How long a bubble takes to glide to a new spot in the layout. */
-const MOVE_MS = 520;
 const FADED_OPACITY = 0.08;
 
 const MIN_FONT_SIZE = 11;
@@ -47,6 +54,12 @@ const HOLD_ECHO_MS = 700;
 const BURST_MS = 700;
 const APPEAR_MS = 420;
 const PARTICLES = 10;
+
+/** A deleted goal: it swells, then swells more while it fades. */
+const SWELL_SHARE = 0.6;
+const POP_EASE = [0.42, 0, 0.58, 1] as const;
+const RING_EASE = [0.2, 0.6, 0.3, 1] as const;
+const RING_SPREAD = 0.7;
 
 /** Label size for a bubble of this diameter. */
 export function bubbleFontSize(diameter: number): number {
@@ -73,6 +86,8 @@ export function Bubble({
   matches,
   overdue,
   today,
+  leaving,
+  returned = false,
   bursting = false,
   burstDelay = 0,
   focus,
@@ -98,6 +113,10 @@ export function Bubble({
   overdue: boolean;
   /** Its steps for today, counted under its name. */
   today: DayCount;
+  /** Set once the goal is gone: the bubble pops, or fades out if done. */
+  leaving?: Leaving;
+  /** Its goal came back, so it appears softly. */
+  returned?: boolean;
   /** Plays the missed-deadline burst; the bubble reappears when it ends. */
   bursting?: boolean;
   burstDelay?: number;
@@ -131,10 +150,45 @@ export function Bubble({
   const gridY = useSharedValue(y);
   // 0 to 1 through the burst; `appear` brings the bubble back after it.
   const burst = useSharedValue(0);
-  const appear = useSharedValue(1);
+  const appear = useSharedValue(returned && !reducedMotion ? 0 : 1);
   const burstSeen = useRef(false);
+  // Milliseconds into the pop, for the bubble and its ring.
+  const pop = useSharedValue(0);
+  const fadeOut = useSharedValue(0);
+  const popping = leaving?.why === 'deleted';
+
+  const left = leaving !== undefined;
+  const leaveDelay = leaving?.delay ?? 0;
+  const wasLeft = useRef(returned && !reducedMotion);
+  useEffect(() => {
+    if (left) {
+      wasLeft.current = true;
+      const [value, end] = popping
+        ? [pop, RING_DELAY_MS + RING_MS]
+        : [fadeOut, 1];
+      value.value = withDelay(
+        leaveDelay,
+        withTiming(end, {
+          duration: popping ? end : FADE_OUT_MS,
+          easing: popping ? Easing.linear : GLIDE,
+        }),
+      );
+      return;
+    }
+    if (!wasLeft.current) return;
+    // Undone, perhaps halfway: it appears again from nothing.
+    wasLeft.current = false;
+    pop.value = 0;
+    fadeOut.value = 0;
+    appear.value = 0;
+    appear.value = withTiming(1, {
+      duration: APPEAR_MS,
+      easing: Easing.out(Easing.back(1.4)),
+    });
+  }, [left, popping, leaveDelay, pop, fadeOut, appear]);
 
   useEffect(() => {
+    if (left) return;
     if (reducedMotion) {
       cancelAnimation(gridX);
       cancelAnimation(gridY);
@@ -142,19 +196,16 @@ export function Bubble({
       gridY.value = y;
       return;
     }
-    const move = { duration: MOVE_MS, easing: Easing.inOut(Easing.cubic) };
+    const move = { duration: DURATION.medium, easing: GLIDE };
     gridX.value = withTiming(x, move);
     gridY.value = withTiming(y, move);
-  }, [gridX, gridY, x, y, reducedMotion]);
+  }, [gridX, gridY, x, y, reducedMotion, left]);
 
   useEffect(() => {
     const target = matches ? 1 : FADED_OPACITY;
     opacity.value = reducedMotion
       ? target
-      : withTiming(target, {
-          duration: FADE_MS,
-          easing: Easing.out(Easing.quad),
-        });
+      : withTiming(target, { duration: DURATION.short, easing: GLIDE });
   }, [matches, opacity, reducedMotion]);
 
   useEffect(() => {
@@ -207,12 +258,22 @@ export function Bubble({
     const b = burst.value;
     const popped = calm ? 1 : 1 + 0.28 * b;
     const back = calm ? 1 : 0.6 + 0.4 * appear.value;
+    let swell = 0;
+    let vanish = 0;
+    if (pop.value > 0) {
+      const ease = Easing.bezierFn(...POP_EASE);
+      const through = Math.min(1, pop.value / POP_MS);
+      swell = ease(Math.min(1, through / SWELL_SHARE));
+      vanish = ease(Math.max(0, through - SWELL_SHARE) / (1 - SWELL_SHARE));
+    }
     return {
       opacity: isFocused
         ? 0
         : opacity.value *
           (1 - (1 - FOCUS_OPACITY) * f) *
           (1 - b) *
+          (1 - vanish) *
+          (1 - fadeOut.value) *
           appear.value,
       transform: [
         { translateX: halfWidth + px - radius },
@@ -222,6 +283,7 @@ export function Bubble({
             (spot.scale / CENTER_SCALE) *
             (1 - (1 - FOCUS_SCALE) * f) *
             popped *
+            (1 + 0.06 * swell + 0.06 * vanish) *
             back,
         },
       ],
@@ -239,18 +301,21 @@ export function Bubble({
     calm,
   ]);
 
-  // The ring and particles of the burst follow the bubble but are not faded
-  // with it.
+  // The rings and particles follow the bubble but are not faded with it.
   const burstFrameStyle = useAnimatedStyle(() => {
     const sx = gridX.value + offsetX.value;
     const sy = gridY.value + offsetY.value;
     const spot = placeBubble(sx, sy, halfWidth, halfHeight, pitch, diameter);
     return {
-      opacity: burst.value > 0 && burst.value < 1 ? 1 : 0,
+      opacity: pop.value > 0 || (burst.value > 0 && burst.value < 1) ? 1 : 0,
       transform: [
         { translateX: halfWidth + spot.x - radius },
         { translateY: halfHeight + spot.y - radius },
-        { scale: Math.max(spot.scale, 0.6) / CENTER_SCALE },
+        {
+          scale:
+            (pop.value > 0 ? spot.scale : Math.max(spot.scale, 0.6)) /
+            CENTER_SCALE,
+        },
       ],
     };
   }, [radius, diameter, pitch, halfWidth, halfHeight]);
@@ -308,7 +373,18 @@ export function Bubble({
           ))}
         </Animated.View>
       ) : null}
+      {popping ? (
+        <Animated.View
+          testID={`pop-${goal.id}`}
+          pointerEvents="none"
+          style={[styles.root, { width: box, height: box }, burstFrameStyle]}
+        >
+          <PopRing color={tint.line} radius={radius} pop={pop} />
+        </Animated.View>
+      ) : null}
       <Animated.View
+        aria-hidden={left}
+        pointerEvents={left ? 'none' : 'auto'}
         style={[styles.root, { width: box, height: box }, animatedStyle]}
       >
         <Pressable
@@ -395,6 +471,36 @@ export function Bubble({
         ) : null}
       </Animated.View>
     </>
+  );
+}
+
+/** The thin ring that spreads from a deleted goal as its bubble vanishes. */
+function PopRing({
+  color,
+  radius,
+  pop,
+}: {
+  color: string;
+  radius: number;
+  pop: SharedValue<number>;
+}) {
+  const style = useAnimatedStyle(() => {
+    const at = Math.min(1, (pop.value - RING_DELAY_MS) / RING_MS);
+    if (at <= 0) return { opacity: 0, transform: [{ scale: 1 }] };
+    const spread = Easing.bezierFn(...RING_EASE)(at);
+    return {
+      opacity: 0.8 * (1 - spread),
+      transform: [{ scale: 1 + RING_SPREAD * spread }],
+    };
+  });
+  return (
+    <Animated.View
+      style={[
+        StyleSheet.absoluteFill,
+        { borderRadius: radius, borderWidth: 3, borderColor: color },
+        style,
+      ]}
+    />
   );
 }
 

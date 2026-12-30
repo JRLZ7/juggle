@@ -25,6 +25,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import type { Leaving } from '@/bubbles/use-leaving';
 import {
   FIRST_RING,
   nearestRest,
@@ -185,6 +186,8 @@ export function WatchField({
   onRecenter,
   focus,
   focusedId = null,
+  leaving = [],
+  returned,
   bursting = [],
   burstDelay = 0,
   selecting = false,
@@ -202,6 +205,10 @@ export function WatchField({
   /** 0 to 1 while a details card opens from the bubble with focusedId. */
   focus?: SharedValue<number>;
   focusedId?: string | null;
+  /** Goals no longer in the layout, whose bubbles pop or fade in place. */
+  leaving?: readonly Leaving[];
+  /** Goals that just came back, whose bubbles appear softly. */
+  returned?: ReadonlySet<string>;
   /** Goals whose missed-deadline burst is playing. */
   bursting?: readonly string[];
   burstDelay?: number;
@@ -398,10 +405,25 @@ export function WatchField({
     lastTap.current = now;
   };
 
-  const focused = layout.bubbles.find((b) => b.id === focusedId);
-  const focusCenter = focused
-    ? { x: focused.x, y: focused.y, id: focused.id }
-    : null;
+  // Leaving bubbles stay where they were last drawn, whatever moves next.
+  const drawn = useRef<(WatchBubble & { leaving?: Leaving })[]>([]);
+  drawn.current = [
+    ...layout.bubbles,
+    ...leaving.flatMap((entry) => {
+      const last = drawn.current.find(({ id }) => id === entry.goal.id);
+      return last ? [{ ...last, leaving: entry }] : [];
+    }),
+  ];
+
+  const focused = drawn.current.find((b) => b.id === focusedId);
+  // Once a goal is marked as done in its card, the others stay stepped back
+  // from where it was until the card closes.
+  const lastFocused = useRef<{ x: number; y: number; id: string } | null>(null);
+  if (focused) {
+    lastFocused.current = { x: focused.x, y: focused.y, id: focused.id };
+  }
+  const focusCenter =
+    lastFocused.current?.id === focusedId ? lastFocused.current : null;
   const viewport = { halfWidth, halfHeight };
 
   return (
@@ -423,7 +445,7 @@ export function WatchField({
             style={[StyleSheet.absoluteFill, styles.background]}
           />
           {width > 0 && height > 0
-            ? layout.bubbles.map((bubble) => (
+            ? drawn.current.map((bubble) => (
                 <Bubble
                   key={bubble.id}
                   goal={bubble.goal}
@@ -437,6 +459,8 @@ export function WatchField({
                   matches={matchesQuery(bubble.goal, query)}
                   overdue={bubble.overdue}
                   today={bubble.today}
+                  leaving={bubble.leaving}
+                  returned={returned?.has(bubble.id)}
                   bursting={bursting.includes(bubble.id)}
                   burstDelay={burstDelay}
                   focus={focus}

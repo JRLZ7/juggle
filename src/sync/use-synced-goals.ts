@@ -62,6 +62,8 @@ export function useSyncedGoals() {
   const [status, setStatus] = useState<Account['status']>('syncing');
   // Counts edits, to send them after a pause.
   const [edits, setEdits] = useState(0);
+  // Counts the times the goals were swapped rather than edited.
+  const [swaps, setSwaps] = useState(0);
   const [aiNews, setAiNews] = useState<AiChange[]>([]);
 
   const setState = useCallback((next: SyncState) => {
@@ -217,6 +219,7 @@ export function useSyncedGoals() {
             return 'Some changes are only on this device. Connect to the internet first, so nothing is lost.';
           }
           await supabase.auth.signOut({ scope: 'local' });
+          setSwaps((count) => count + 1);
           device.write([], noSync());
           return null;
         },
@@ -260,5 +263,5 @@ export function useSyncedGoals() {
       }
     : null;
 
-  return { ...goals, account, aiNews };
+  return { ...goals, account, aiNews, swaps };
 }

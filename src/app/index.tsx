@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AI_PLACES, type AiAsk, type AiPlace, messageFor } from '@/ai/ask';
 import { openAi } from '@/ai/open-ai';
 import { useAiPlace } from '@/ai/use-ai-place';
+import { useLeaving } from '@/bubbles/use-leaving';
 import { nearestRest, nextCell } from '@/bubbles/watch';
 import { type Plan, takeBack } from '@/commands/commands';
 import { AccountButton, AccountCard } from '@/components/account-card';
@@ -166,6 +167,7 @@ export default function HomeScreen() {
     replace,
     account,
     aiNews,
+    swaps,
   } = useSyncedGoals();
   const [accountOpen, setAccountOpen] = useState<'account' | 'ai' | null>(null);
   const [asking, setAsking] = useState<AiAsk | 'menu' | null>(null);
@@ -180,6 +182,7 @@ export default function HomeScreen() {
   // Done goals leave the field and the plan, and wait at the end of Today.
   const active = useMemo(() => openGoals(goals), [goals]);
   const finished = useMemo(() => doneGoals(goals), [goals]);
+  const { field, leaving, returned } = useLeaving(goals, swaps, reducedMotion);
   const [query, setQuery] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
   const [page, setPage] = useState<Page>('goals');
@@ -265,14 +268,19 @@ export default function HomeScreen() {
     [frozenTime, now],
   );
 
+  // A bubble that is popping keeps its place a moment longer, but nothing
+  // else counts it anymore.
   const ranked = useMemo(
-    () => rankByPriority(active, layoutNow),
-    [active, layoutNow],
+    () => rankByPriority(field, layoutNow),
+    [field, layoutNow],
   );
-  const fieldLayout = useMemo(
-    () => layoutWatch(ranked, fieldFrame, layoutNow),
-    [ranked, fieldFrame, layoutNow],
-  );
+  const fieldLayout = useMemo(() => {
+    const all = layoutWatch(ranked, fieldFrame, layoutNow);
+    return {
+      ...all,
+      bubbles: all.bubbles.filter(({ goal }) => active.includes(goal)),
+    };
+  }, [ranked, active, fieldFrame, layoutNow]);
   const board = useMemo(
     () => todayBoard(active, layoutNow),
     [active, layoutNow],
@@ -925,6 +933,8 @@ export default function HomeScreen() {
           onRecenter={recenter}
           focus={cardFocus}
           focusedId={detailsGoal ? detailsGoal.id : null}
+          leaving={leaving}
+          returned={returned}
           bursting={burst?.ids}
           burstDelay={burst?.delay}
           selecting={selecting}
@@ -952,7 +962,8 @@ export default function HomeScreen() {
         >
           <CreateHost
             onCreate={onCreate}
-            emptyState={active.length === 0}
+            // Taller, so it waits until the last goal has popped in place.
+            emptyState={active.length === 0 && leaving.length === 0}
             onSetUp={askAi && (() => askAi({ kind: 'setup' }))}
             flyTarget={flyTarget}
             inputRef={createInput}

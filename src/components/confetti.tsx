@@ -4,6 +4,7 @@ import Animated, {
   Easing,
   type SharedValue,
   useAnimatedStyle,
+  useDerivedValue,
   useReducedMotion,
   useSharedValue,
   withTiming,
@@ -131,6 +132,10 @@ function ConfettiBurst({
   const [pieces] = useState(newPieces);
   // 0 to 1 over the whole burst, shared by every piece.
   const time = useSharedValue(0);
+  // How far out the pieces are, 0 to 1: fast at first, then slowing down.
+  const flown = useDerivedValue(() =>
+    Easing.bezierFn(0.1, 0.7, 0.4, 1)(Math.min(1, time.value / FLY_SHARE)),
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: plays once
   useEffect(() => {
     time.value = withTiming(
@@ -153,6 +158,7 @@ function ConfettiBurst({
           look={piece}
           color={colors[piece.color % colors.length] ?? theme.textPrimary}
           time={time}
+          flown={flown}
         />
       ))}
     </View>
@@ -163,16 +169,17 @@ function Piece({
   look,
   color,
   time,
+  flown,
 }: {
   look: PieceLook;
   color: string;
   time: SharedValue<number>;
+  flown: SharedValue<number>;
 }) {
   const { angle, distance, turn, width, height, round } = look;
   const style = useAnimatedStyle(() => {
-    const flying = Math.min(1, time.value / FLY_SHARE);
     const falling = Math.max(0, (time.value - FLY_SHARE) / (1 - FLY_SHARE));
-    const out = distance * Easing.bezierFn(0.1, 0.7, 0.4, 1)(flying);
+    const out = distance * flown.value;
     return {
       opacity: 1 - falling * falling,
       transform: [
