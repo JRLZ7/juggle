@@ -34,6 +34,21 @@ If the phone says it can't connect to the server (common on school, work or publ
 
 For the browser, run `pnpm web`.
 
+## Widget and morning nudge (iPhone)
+
+The home screen widget needs Juggle as its own app, not Expo Go. On a Mac with Xcode, connect the iPhone with a cable and run:
+
+```bash
+pnpm exec expo run:ios --configuration Release --device
+```
+
+A free Apple account works, but the app has to be installed again every 7 days. Someone else's copy also needs its own `ios.bundleIdentifier` in `app.json`.
+
+- The widget shows the next step for today. The arrow goes to the one after, the circle finishes it, and a tap anywhere else opens its goal.
+- The morning nudge is off until you turn it on at the end of Today. It comes at the time you pick, on days with something planned.
+
+Both know what Juggle knew when it was last open on the phone, so open it now and then to pick up changes from elsewhere. After a week without opening it, the nudges stop.
+
 ## Keyboard shortcuts
 
 On the web, press `?` to see them all, or `,` to change them. They are off while you type; `Esc` leaves the field.

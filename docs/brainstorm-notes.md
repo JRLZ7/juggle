@@ -167,3 +167,10 @@ Decided and built (2026-12-23):
 - ChatGPT finds Juggle from the plain words too, without picking it with an @ first (tried by hand on 2026-12-29).
 - Later, together in one update (each new tool means reconnecting the AI app): let an AI reword or delete single steps, which `/refine` misses most, and tune the four playbooks after using them for a while.
 - Still to try by hand: deleting through an AI after reconnecting it, and whether "Refine with AI" fills in the message in Claude on the iPhone.
+
+## v9: widget and morning nudge (started 2026-12-30)
+
+- iPhone only. The widget shows one step at a time; adding from it was tried and dropped, because widgets cannot take typing.
+- Widgets cannot be swiped either, only tapped, so an arrow goes through today's steps. An alternative is a wide widget that lists a few of them.
+- A tick is kept in the widget until Juggle opens, which then finishes the step at the time it was ticked. Until then, other devices do not see it.
+- One notification a day, in the morning, planned on the phone itself up to 7 days ahead. No evening one and no deadline warnings.
