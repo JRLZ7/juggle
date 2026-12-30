@@ -321,6 +321,66 @@ test('finishing the last step asks what is next, and the goal can be done', asyn
   await expect(page.getByTestId('done-goals')).toHaveCount(0);
 });
 
+/** The middle of an element, and its width, once it has stopped moving. */
+async function settled(page: Page, testID: string) {
+  const place = async () => {
+    const box = await page.getByTestId(testID).boundingBox();
+    return box && { x: box.x + box.width / 2, width: box.width };
+  };
+  let last = await place();
+  let before: typeof last;
+  do {
+    before = last;
+    // Longer than the slow start of a move.
+    await page.waitForTimeout(300);
+    last = await place();
+  } while (last?.x !== before?.x || last?.width !== before?.width);
+  if (!last) throw new Error(`No ${testID}`);
+  return last;
+}
+
+test('an open goal is centered beside Today, and glides when Today goes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openNewGoal(page, 'Learn guitar');
+  const field = await settled(page, 'bubble-field');
+  expect((await settled(page, 'details-card')).x).toBeCloseTo(field.x, 0);
+
+  // At the narrowest width with Today there is still room around it.
+  await page.setViewportSize({ width: 900, height: 800 });
+  const narrow = await settled(page, 'details-card');
+  const panel = await page.getByTestId('taskboard-panel').boundingBox();
+  const right = narrow.x + narrow.width / 2;
+  expect(narrow.x - narrow.width / 2).toBeGreaterThan(16);
+  expect(right).toBeLessThan((panel?.x ?? 0) - 16);
+
+  // Any narrower and Today is a page of its own.
+  const seen = page.evaluate(async () => {
+    const lefts = new Set<number>();
+    const end = performance.now() + 1500;
+    while (performance.now() < end) {
+      const node = document.querySelector('[data-testid="details-card"]');
+      const box = node?.getBoundingClientRect();
+      if (box) lefts.add(Math.round(box.x + box.width / 2));
+      await new Promise(requestAnimationFrame);
+    }
+    return lefts.size;
+  });
+  await page.setViewportSize({ width: 898, height: 800 });
+  expect(await seen).toBeGreaterThan(5);
+  expect((await settled(page, 'details-card')).x).toBeCloseTo(449, 0);
+});
+
+test('with Today hidden an open goal is centered in the window', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByTestId('today-collapse').click();
+  await openNewGoal(page, 'Learn guitar');
+  expect((await settled(page, 'details-card')).x).toBeCloseTo(640, 0);
+});
+
 test('a bubble keeps its caption as it opens into a card and closes again', async ({
   page,
 }) => {

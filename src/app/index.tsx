@@ -1097,6 +1097,7 @@ export default function HomeScreen() {
           key={details.id}
           goal={detailsGoal}
           origin={details.origin}
+          reservedRight={panelOpen ? PANEL_WIDTH : 0}
           focus={cardFocus}
           now={now}
           openDeadline={details.deadline}
@@ -1132,8 +1133,8 @@ export default function HomeScreen() {
           openId={detailsGoal && !detailsGoal.doneAt ? detailsGoal.id : null}
           now={now}
           bottom={insets.bottom + 24}
-          // In line with the card of an open goal, or else with the bubbles.
-          right={panelOpen && !details ? PANEL_WIDTH : 0}
+          // In line with the bubbles, and with the card of an open goal.
+          right={panelOpen ? PANEL_WIDTH : 0}
           onRun={onCommand}
           onAsk={askAi}
           onClose={(last) => {

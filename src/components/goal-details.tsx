@@ -67,6 +67,7 @@ const SWIPE_VELOCITY = 800;
 export function GoalDetailsCard({
   goal,
   origin,
+  reservedRight = 0,
   focus,
   now,
   openDeadline = false,
@@ -81,6 +82,8 @@ export function GoalDetailsCard({
 }: {
   goal: Goal;
   origin: BubbleOrigin;
+  /** Width taken by Today; the card is centered in what is left. */
+  reservedRight?: number;
   focus: SharedValue<number>;
   now: Date;
   /** Opens with the deadline editor showing. */
@@ -108,10 +111,16 @@ export function GoalDetailsCard({
   const web = Platform.OS === 'web';
 
   // Target card rect, in window coordinates.
+  const reserved = useSharedValue(reservedRight);
   const sides = useDerivedValue(() => {
-    const width = Math.min(window.width * WIDTH_SHARE, MAX_CARD_WIDTH);
-    return { width, left: Math.round((window.width - width) / 2) };
-  }, [window.width]);
+    const room =
+      window.width - insets.left - Math.max(reserved.value, insets.right);
+    const width = Math.min(room * WIDTH_SHARE, MAX_CARD_WIDTH);
+    const left = insets.left + (room - width) / 2;
+    // On whole pixels at rest, for sharp text; in between it would stutter.
+    const resting = reserved.value === reservedRight;
+    return { width, left: resting ? Math.round(left) : left };
+  }, [window.width, insets.left, insets.right, reservedRight]);
   const available = window.height - insets.top - insets.bottom - CARD_GAP * 4;
   // The card hugs its content, up to a phone or web cap.
   const [natural, setNatural] = useState<number | null>(null);
@@ -153,6 +162,13 @@ export function GoalDetailsCard({
     toTop.value = withTiming(top, timing);
     toHeight.value = withTiming(height, timing);
   }, [top, height, toTop, toHeight, natural]);
+
+  // Today opening or closing beside the card moves it to its new center.
+  useEffect(() => {
+    reserved.value = reducedMotion
+      ? reservedRight
+      : withTiming(reservedRight, { duration: DURATION.long, easing: GLIDE });
+  }, [reserved, reservedRight, reducedMotion]);
 
   // Open: grow from the bubble. Every part follows `focus`.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once on open
