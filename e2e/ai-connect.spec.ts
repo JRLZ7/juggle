@@ -199,11 +199,11 @@ test('changes can be allowed right away, or the app refused', async ({
   expect(cloud.answers).toEqual(['deny', 'approve']);
 });
 
-test('signing in comes back to the same request', async ({ page }) => {
+test('signing in comes back to the same request', async ({ page, baseURL }) => {
   const cloud = await account(page);
   await page.goto(ASK);
   await page.getByTestId('consent-google').click();
-  await expect.poll(() => cloud.signIn).toBe(`http://localhost:8081${ASK}`);
+  await expect.poll(() => cloud.signIn).toBe(`${baseURL}${ASK}`);
 });
 
 test('says so when a request is over or broken', async ({ page }) => {
