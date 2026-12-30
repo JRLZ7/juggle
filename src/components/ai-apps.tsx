@@ -43,7 +43,8 @@ export function ChangeSwitch(props: SwitchProps) {
   );
 }
 
-function Choice({
+/** Something to turn on or off, and what that means. */
+export function Choice({
   testID,
   label,
   hint,

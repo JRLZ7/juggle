@@ -42,6 +42,7 @@ import { type BubbleOrigin, GoalDetailsCard } from '@/components/goal-details';
 import { GoalMenu } from '@/components/goal-menu';
 import { MatchStepper } from '@/components/match-stepper';
 import { MissedCard } from '@/components/missed-card';
+import { NudgeCard } from '@/components/nudge-card';
 import { INDICATOR_HEIGHT, type Page, PageFlip } from '@/components/page-flip';
 import { PanelToggle } from '@/components/panel-toggle';
 import { QuietButton } from '@/components/quiet-button';
@@ -81,6 +82,7 @@ import {
   SHOW_TODAY_WIDTH,
   useTodaySlide,
 } from '@/hooks/use-today-slide';
+import { useNudge } from '@/nudge/use-nudge';
 import {
   hasKeyboard,
   isTyping,
@@ -178,6 +180,8 @@ export default function HomeScreen() {
     swaps,
   } = useSyncedGoals();
   useWidget({ goals, ready, replace, saved });
+  const nudge = useNudge(goals, ready);
+  const [nudgeOpen, setNudgeOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState<'account' | 'ai' | null>(null);
   const [asking, setAsking] = useState<AiAsk | 'menu' | null>(null);
   const [aiPlace, setAiPlace] = useAiPlace();
@@ -1039,7 +1043,7 @@ export default function HomeScreen() {
       onOpen={openDetails}
       bigDoneRef={bigDone}
       footer={
-        account || Platform.OS === 'web' ? (
+        account || nudge || Platform.OS === 'web' ? (
           <View style={styles.footer}>
             {account ? (
               <AccountButton
@@ -1053,6 +1057,14 @@ export default function HomeScreen() {
                 icon="message-circle"
                 text="Plan with AI"
                 onPress={() => askAi('menu')}
+              />
+            ) : null}
+            {nudge ? (
+              <QuietButton
+                testID="nudge-open"
+                icon="bell"
+                text="Morning nudge"
+                onPress={() => setNudgeOpen(true)}
               />
             ) : null}
             {/* Commands and shortcuts, which need a keyboard. */}
@@ -1215,6 +1227,13 @@ export default function HomeScreen() {
           open={accountOpen !== null}
           startAtAi={accountOpen === 'ai'}
           onClose={() => setAccountOpen(null)}
+        />
+      ) : null}
+      {nudge ? (
+        <NudgeCard
+          nudge={nudge}
+          open={nudgeOpen}
+          onClose={() => setNudgeOpen(false)}
         />
       ) : null}
       <AskAiCard
