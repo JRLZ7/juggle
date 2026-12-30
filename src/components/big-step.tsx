@@ -1,6 +1,13 @@
 import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, useState } from 'react';
+import {
+  type ComponentRef,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import {
   type GestureResponderEvent,
   Linking,
@@ -11,6 +18,8 @@ import {
 } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { CheckPop } from '@/components/check-pop';
+import { confettiFrom } from '@/components/confetti';
 import { resourceIcon } from '@/components/details/step-panel';
 import { menuTriggerProps, PANEL_PRESS_MS } from '@/components/goal-menu';
 import { dueLabel } from '@/goals/due';
@@ -34,6 +43,7 @@ export function BigStepCard({
   onFinish,
   onOpen,
   onClearFocus,
+  doneRef,
   testID = 'big-step',
 }: {
   goal: Goal;
@@ -45,6 +55,8 @@ export function BigStepCard({
   onFinish(): void;
   onOpen?(event?: GestureResponderEvent): void;
   onClearFocus?(): void;
+  /** The Done button, for confetti when a key finishes the step. */
+  doneRef?: Ref<ComponentRef<typeof View>>;
   testID?: string;
 }) {
   const theme = useTheme();
@@ -53,6 +65,11 @@ export function BigStepCard({
   // The id of the step just ticked, so a new step never shows it.
   const [ticked, setTicked] = useState<string | null>(null);
   const done = ticked === step.id;
+  const button = useRef<ComponentRef<typeof View>>(null);
+  useImperativeHandle(
+    doneRef,
+    () => button.current as ComponentRef<typeof View>,
+  );
   const waiting = useRef<{
     timer: ReturnType<typeof setTimeout>;
     run(): void;
@@ -73,6 +90,7 @@ export function BigStepCard({
       onFinish();
       return;
     }
+    confettiFrom(button.current, goal.tint);
     setTicked(step.id);
     const run = () => {
       waiting.current = null;
@@ -162,6 +180,7 @@ export function BigStepCard({
         </Pressable>
       ) : null}
       <Pressable
+        ref={button}
         testID={`${testID}-done`}
         accessibilityRole="button"
         accessibilityLabel={`Finish ${step.text}`}
@@ -173,7 +192,9 @@ export function BigStepCard({
         ]}
       >
         {done ? (
-          <Feather name="check" size={19} color={tint.fill} />
+          <CheckPop done>
+            <Feather name="check" size={19} color={tint.fill} />
+          </CheckPop>
         ) : (
           <Text style={[styles.doneText, { color: tint.fill }]}>Done</Text>
         )}

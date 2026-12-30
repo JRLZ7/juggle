@@ -1,5 +1,12 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ComponentRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Keyboard,
   Platform,
@@ -11,11 +18,8 @@ import {
   View,
 } from 'react-native';
 import Animated, {
-  Easing,
-  useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -23,12 +27,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AI_PLACES, type AiAsk, type AiPlace, messageFor } from '@/ai/ask';
 import { openAi } from '@/ai/open-ai';
 import { useAiPlace } from '@/ai/use-ai-place';
+import { useLeaving } from '@/bubbles/use-leaving';
 import { nearestRest, nextCell } from '@/bubbles/watch';
 import { type Plan, takeBack } from '@/commands/commands';
 import { AccountButton, AccountCard } from '@/components/account-card';
 import { AskAiCard } from '@/components/ask-ai-card';
 import { bubbleFontSize } from '@/components/bubble';
 import { CommandBar } from '@/components/command-bar';
+import { confettiIfSeen } from '@/components/confetti';
 import { CreateHost } from '@/components/create-host';
 import type { FlyTarget } from '@/components/create-host-props';
 import { edits } from '@/components/details/model';
@@ -37,7 +43,7 @@ import { GoalMenu } from '@/components/goal-menu';
 import { MatchStepper } from '@/components/match-stepper';
 import { MissedCard } from '@/components/missed-card';
 import { INDICATOR_HEIGHT, type Page, PageFlip } from '@/components/page-flip';
-import { PANEL_TOGGLE, PanelToggle } from '@/components/panel-toggle';
+import { PanelToggle } from '@/components/panel-toggle';
 import { QuietButton } from '@/components/quiet-button';
 import { SearchBar } from '@/components/search-bar';
 import { SelectionBar } from '@/components/selection-bar';
@@ -69,8 +75,15 @@ import { newlyMissed, rankByPriority, setFocus } from '@/goals/priority';
 import { useKeyboardTop } from '@/hooks/use-keyboard-top';
 import { useNow } from '@/hooks/use-now';
 import { useTodayPanel } from '@/hooks/use-today-panel';
+import {
+  PANEL_WIDTH,
+  SELECT_WIDTH,
+  SHOW_TODAY_WIDTH,
+  useTodaySlide,
+} from '@/hooks/use-today-slide';
 import { isTyping, leaveField, useShortcuts } from '@/shortcuts/use-shortcuts';
 import { useSyncedGoals } from '@/sync/use-synced-goals';
+import { DURATION, GLIDE_ON } from '@/theme/motion';
 import { layout, useTheme } from '@/theme/tokens';
 
 // Loaded only in development, so sample data stays out of release builds.
@@ -85,18 +98,8 @@ const KEYBOARD_GAP = 12;
 const PREVIEW_ID = 'preview';
 /** Windows at least this wide show the taskboard beside the field. */
 export const WIDE_LAYOUT = 900;
-const PANEL_WIDTH = 340;
-/** Today coming back. */
-const PANEL_FADE_MS = 200;
 /** Room kept clear of the folded page corner beside the search bar. */
 const CORNER_ROOM = 44;
-/** Room the Select button needs beside a centered search bar. */
-const SELECT_ROOM = 96;
-/** The button that brings Today back, and the room it needs. */
-const SHOW_TODAY_WIDTH = 104;
-const SHOW_TODAY_ROOM = SHOW_TODAY_WIDTH + 10;
-/** Between the window's side and the arrow that brings Today back. */
-const TOGGLE_INSET = 8;
 /** How far the toast's top sits above the bottom of the field. */
 const TOAST_LIFT = 48;
 /** A bubble shrunk below this by the fisheye is brought to the center. */
@@ -105,8 +108,12 @@ const VISIBLE_SCALE = 0.85;
 const PAN_FIRST_MS = 380;
 const BURST_MS = 820;
 const RESHUFFLE_MS = 560;
-/** An opened goal's bubble gliding to the middle, before its card grows. */
-const CENTER_MS = 300;
+/**
+ * An opened goal's card starts to grow just before its bubble reaches the
+ * middle, so the two moves run together. What is left by then is too small to
+ * see.
+ */
+const GROW_AFTER_MS = DURATION.toMiddle * 0.93;
 /** After this long, the field has settled on the bubble it was sent to. */
 const SETTLE_MS = 700;
 const SPRING = { damping: 24, stiffness: 170, mass: 1 } as const;
@@ -117,6 +124,19 @@ function sameFrame(a: Frame, b: Frame): boolean {
   return (
     a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
   );
+}
+
+/** Still drawn while it leaves, but out of reach of presses, keys and readers. */
+function unreachable(leaving: boolean) {
+  return {
+    pointerEvents: leaving ? ('none' as const) : ('auto' as const),
+    accessibilityElementsHidden: leaving,
+    importantForAccessibility: leaving
+      ? ('no-hide-descendants' as const)
+      : ('auto' as const),
+    // Only the web knows this one.
+    ...Platform.select({ web: { inert: leaving } as object }),
+  };
 }
 
 interface Burst {
@@ -134,19 +154,9 @@ export default function HomeScreen() {
   const reducedMotion = useReducedMotion();
   const now = useNow();
   // Read before the goals, so a hidden Today does not flash as they appear.
-  const { open: todayOpen, setOpen: setTodayOpen } = useTodayPanel();
-  const panelOpen = wide && todayOpen;
-  const panelFade = useSharedValue(1);
-  const panelFadeStyle = useAnimatedStyle(() => ({ opacity: panelFade.value }));
-  const showToday = () => {
-    if (!reducedMotion) {
-      panelFade.value = withSequence(
-        withTiming(0, { duration: 0 }),
-        withTiming(1, { duration: PANEL_FADE_MS }),
-      );
-    }
-    setTodayOpen(true);
-  };
+  const today = useTodayPanel();
+  const panelOpen = wide && today.open;
+  const showToday = () => today.setOpen(true);
   const {
     goals,
     ready,
@@ -158,6 +168,7 @@ export default function HomeScreen() {
     replace,
     account,
     aiNews,
+    swaps,
   } = useSyncedGoals();
   const [accountOpen, setAccountOpen] = useState<'account' | 'ai' | null>(null);
   const [asking, setAsking] = useState<AiAsk | 'menu' | null>(null);
@@ -168,9 +179,17 @@ export default function HomeScreen() {
   const [commandsOpen, setCommandsOpen] = useState(false);
   const createInput = useRef<TextInputInstance>(null);
   const searchInput = useRef<TextInputInstance>(null);
+  const bigDone = useRef<ComponentRef<typeof View>>(null);
   // Done goals leave the field and the plan, and wait at the end of Today.
   const active = useMemo(() => openGoals(goals), [goals]);
   const finished = useMemo(() => doneGoals(goals), [goals]);
+  const side = useTodaySlide(
+    today.slide,
+    window.width,
+    insets,
+    active.length > 0,
+  );
+  const { field, leaving, returned } = useLeaving(goals, swaps, reducedMotion);
   const [query, setQuery] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
   const [page, setPage] = useState<Page>('goals');
@@ -180,6 +199,8 @@ export default function HomeScreen() {
     origin: BubbleOrigin;
     /** Opened from its bubble, not from a row of Today. */
     fromBubble: boolean;
+    /** Its bubble was moving to the middle just before. */
+    glided?: boolean;
     deadline: boolean;
   } | null>(null);
   const cardFocus = useSharedValue(0);
@@ -188,8 +209,22 @@ export default function HomeScreen() {
   const [searchFocused, setSearchFocused] = useState(false);
   const keyboardTop = useKeyboardTop();
   const [middleFrame, setMiddleFrame] = useState<Frame>(NO_FRAME);
-  // The bubble field in window coordinates.
-  const [fieldFrame, setFieldFrame] = useState<Frame>(NO_FRAME);
+  // The bubble field in window coordinates. Beside Today its width is known,
+  // and where the slide will end counts, not each step on the way there.
+  const [measured, setMeasured] = useState<Frame>(NO_FRAME);
+  const measuredRef = useRef(measured);
+  const goalsAt = panelOpen ? side.into : side.out;
+  const fieldFrame = useMemo(
+    () =>
+      wide ? { ...measured, x: goalsAt.left, width: goalsAt.width } : measured,
+    [wide, measured, goalsAt],
+  );
+  // The bubbles keep their arrangement whether Today is in or out.
+  const gridWidth = wide ? side.into.width : fieldFrame.width;
+  const fieldSize = useMemo(
+    () => ({ ...fieldFrame, gridWidth }),
+    [fieldFrame, gridWidth],
+  );
   const [restingBottom, setRestingBottom] = useState<number | null>(null);
   const [burst, setBurst] = useState<Burst | null>(null);
   const [notices, setNotices] = useState<string[]>([]);
@@ -256,14 +291,19 @@ export default function HomeScreen() {
     [frozenTime, now],
   );
 
+  // A bubble that is popping keeps its place a moment longer, but nothing
+  // else counts it anymore.
   const ranked = useMemo(
-    () => rankByPriority(active, layoutNow),
-    [active, layoutNow],
+    () => rankByPriority(field, layoutNow),
+    [field, layoutNow],
   );
-  const fieldLayout = useMemo(
-    () => layoutWatch(ranked, fieldFrame, layoutNow),
-    [ranked, fieldFrame, layoutNow],
-  );
+  const fieldLayout = useMemo(() => {
+    const all = layoutWatch(ranked, fieldSize, layoutNow);
+    return {
+      ...all,
+      bubbles: all.bubbles.filter(({ goal }) => active.includes(goal)),
+    };
+  }, [ranked, active, fieldSize, layoutNow]);
   const board = useMemo(
     () => todayBoard(active, layoutNow),
     [active, layoutNow],
@@ -411,13 +451,13 @@ export default function HomeScreen() {
         ? offsetToCenter(current, match)
         : nearestRest(current.bubbles, offsetX.value, offsetY.value),
     );
-  }, [fieldFrame.width, fieldFrame.height]);
+  }, [gridWidth, fieldFrame.height]);
 
   /** Where a new goal will sit, and the pan that brings it into view. */
   const placeNew = (goal: Goal, list: readonly Goal[]) => {
     const next = layoutWatch(
       rankByPriority([...list, goal], layoutNow),
-      fieldFrame,
+      fieldSize,
       layoutNow,
     );
     const bubble = next.bubbles.find((b) => b.id === goal.id);
@@ -514,22 +554,22 @@ export default function HomeScreen() {
         x,
         y,
         diameter: 24,
-        fontSize: 11,
       });
       if (from) {
         const origin = small(from.x, from.y);
         setDetails({ id, origin, fromBubble: false, deadline });
         return;
       }
-      const open = () => {
-        opening.current = null;
-        const { width, height } = windowRef.current;
-        const origin = originRef.current(id) ?? small(width / 2, height / 2);
-        setDetails({ id, origin, fromBubble: true, deadline });
-      };
       const current = layoutRef.current;
       const bubble = current.bubbles.find((b) => b.id === id);
       const pan = bubble && offsetToCenter(current, bubble);
+      const open = (glided = false) => {
+        opening.current = null;
+        const { width, height } = windowRef.current;
+        const origin =
+          (pan && originRef.current(id, pan)) ?? small(width / 2, height / 2);
+        setDetails({ id, origin, fromBubble: true, glided, deadline });
+      };
       const waits =
         pan &&
         !reducedMotion &&
@@ -541,14 +581,13 @@ export default function HomeScreen() {
         return;
       }
       headingTo.current = { id, at: Date.now() };
-      const glide = {
-        duration: CENTER_MS,
-        easing: Easing.inOut(Easing.cubic),
-      };
+      const glide = { duration: DURATION.toMiddle, easing: GLIDE_ON };
       offsetX.value = withTiming(pan.x, glide);
       offsetY.value = withTiming(pan.y, glide);
-      // A frame more, as the glide starts on the next one.
-      opening.current = { id, timer: setTimeout(open, CENTER_MS + 16) };
+      opening.current = {
+        id,
+        timer: setTimeout(() => open(true), GROW_AFTER_MS),
+      };
     },
     [cancelOpening, centerOn, offsetX, offsetY, reducedMotion],
   );
@@ -629,9 +668,15 @@ export default function HomeScreen() {
       undo: () => replace((list) => [...list, ...selected]),
     });
   };
-  const onFieldFrame = useCallback((frame: Frame) => {
-    setFieldFrame((current) => (sameFrame(current, frame) ? current : frame));
-  }, []);
+  const onFieldFrame = useCallback(
+    (frame: Frame) => {
+      const next = wide ? { ...frame, x: 0, width: 0 } : frame;
+      if (sameFrame(measuredRef.current, next)) return;
+      measuredRef.current = next;
+      setMeasured(next);
+    },
+    [wide],
+  );
 
   const menuGoal = goals.find((goal) => goal.id === menuId) ?? null;
   const onDelete = (id: string) => {
@@ -724,7 +769,7 @@ export default function HomeScreen() {
           search: () => typeIn(searchInput),
           today: wide
             ? panelOpen
-              ? () => setTodayOpen(false)
+              ? () => today.setOpen(false)
               : showToday
             : () => setPage(onGoals ? 'today' : 'goals'),
           finish:
@@ -732,6 +777,7 @@ export default function HomeScreen() {
               ? () => {
                   if (!board.big) return;
                   const { goal, step } = board.big;
+                  confettiIfSeen(bigDone.current, goal.tint);
                   // Today may be hidden, so it says which step it was.
                   onFinishTask(goal, step, `Finished "${step.text}"`);
                 }
@@ -776,20 +822,6 @@ export default function HomeScreen() {
   const rootStyle = [styles.root, { backgroundColor: theme.background }];
   if (!ready) return <View style={rootStyle} />;
 
-  // With Today hidden, both sides leave room for the arrow that brings it
-  // back, so it never covers a bubble.
-  const sidePadding =
-    wide && !panelOpen ? PANEL_TOGGLE + TOGGLE_INSET * 2 : layout.screenPadding;
-  // The search bar stays centered when there is room for the buttons beside
-  // it. With Today hidden there always is, if it narrows a little.
-  const columnWidth =
-    window.width -
-    insets.left -
-    (panelOpen ? PANEL_WIDTH : insets.right) -
-    sidePadding * 2;
-  const showTodayRoom = wide && !panelOpen ? SHOW_TODAY_ROOM : 0;
-  const searchRoom = columnWidth - (SELECT_ROOM + showTodayRoom) * 2;
-  const roomy = wide && (!panelOpen || searchRoom >= layout.maxContentWidth);
   const selectButton =
     active.length > 0 ? (
       <Pressable
@@ -800,7 +832,6 @@ export default function HomeScreen() {
         style={({ pressed }) => [
           styles.select,
           wide ? styles.selectWide : styles.selectNarrow,
-          roomy && [styles.selectRoomy, { right: showTodayRoom }],
           {
             backgroundColor: selecting ? theme.primaryFill : theme.surface,
             borderColor: selecting ? theme.primaryFill : theme.border,
@@ -828,7 +859,7 @@ export default function HomeScreen() {
     ) : null;
 
   const goalsColumn = (
-    <View
+    <Animated.View
       style={[
         styles.column,
         {
@@ -836,20 +867,16 @@ export default function HomeScreen() {
           paddingBottom: wide
             ? insets.bottom + 24
             : insets.bottom + INDICATOR_HEIGHT + 16,
-          paddingLeft: insets.left + sidePadding,
-          paddingRight: (panelOpen ? 0 : insets.right) + sidePadding,
+          paddingLeft: insets.left + layout.screenPadding,
+          paddingRight: insets.right + layout.screenPadding,
         },
+        wide && side.goalsStyle,
       ]}
     >
-      <View style={[styles.search, !wide && { paddingRight: CORNER_ROOM }]}>
-        <View
-          style={[
-            styles.searchBar,
-            roomy && {
-              maxWidth: Math.min(layout.maxContentWidth, searchRoom),
-            },
-          ]}
-        >
+      <View
+        style={[styles.search, wide ? styles.searchWide : styles.searchNarrow]}
+      >
+        <Animated.View style={wide ? side.searchStyle : styles.searchBar}>
           <SearchBar
             inputRef={searchInput}
             value={query}
@@ -858,28 +885,39 @@ export default function HomeScreen() {
             onStep={matches.length > 1 ? stepMatch : undefined}
             onOpen={matches.length > 0 ? openMatch : undefined}
           />
-        </View>
-        {selectButton}
-        {wide && !panelOpen ? (
-          <Pressable
-            testID="today-show"
-            accessibilityRole="button"
-            accessibilityLabel={`Show ${todayTitle(board)}`}
-            onPress={showToday}
-            style={({ pressed }) => [
-              styles.select,
-              styles.showToday,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
+        </Animated.View>
+        {wide ? (
+          <Animated.View style={[styles.beside, side.selectStyle]}>
+            {selectButton}
+          </Animated.View>
+        ) : (
+          selectButton
+        )}
+        {wide && (!panelOpen || today.moving) ? (
+          <Animated.View
+            {...unreachable(panelOpen)}
+            style={[styles.beside, styles.showSpot, side.showStyle]}
           >
-            <Text style={[styles.selectText, { color: theme.textPrimary }]}>
-              {todayTitle(board)}
-            </Text>
-          </Pressable>
+            <Pressable
+              testID="today-show"
+              accessibilityRole="button"
+              accessibilityLabel={`Show ${todayTitle(board)}`}
+              onPress={showToday}
+              style={({ pressed }) => [
+                styles.select,
+                styles.showToday,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
+                  opacity: pressed ? 0.7 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.selectText, { color: theme.textPrimary }]}>
+                {todayTitle(board)}
+              </Text>
+            </Pressable>
+          </Animated.View>
         ) : null}
       </View>
       <View
@@ -893,19 +931,33 @@ export default function HomeScreen() {
           {
             marginBottom: MIDDLE_MARGIN + keyboardInset,
             // On a phone the bubbles use the full width.
-            marginHorizontal: wide ? 0 : -sidePadding,
+            marginHorizontal: wide ? 0 : -layout.screenPadding,
           },
         ]}
         onLayout={(event) => {
           const frame = event.nativeEvent.layout;
-          setMiddleFrame((current) =>
-            sameFrame(current, frame) ? current : frame,
-          );
+          // Only the width changes while Today slides, on every frame, and
+          // even setting the same state again can draw the screen again.
+          if (
+            frame.y !== middleFrame.y ||
+            frame.height !== middleFrame.height
+          ) {
+            setMiddleFrame(frame);
+          }
           if (keyboardInset === 0) setRestingBottom(frame.y + frame.height);
         }}
       >
         <WatchField
           layout={fieldLayout}
+          resize={
+            wide
+              ? {
+                  progress: today.slide,
+                  from: side.out.width,
+                  to: side.into.width,
+                }
+              : undefined
+          }
           offsetX={offsetX}
           offsetY={offsetY}
           query={query}
@@ -915,6 +967,9 @@ export default function HomeScreen() {
           onRecenter={recenter}
           focus={cardFocus}
           focusedId={detailsGoal ? detailsGoal.id : null}
+          focusLifted={details?.fromBubble}
+          leaving={leaving}
+          returned={returned}
           bursting={burst?.ids}
           burstDelay={burst?.delay}
           selecting={selecting}
@@ -942,7 +997,8 @@ export default function HomeScreen() {
         >
           <CreateHost
             onCreate={onCreate}
-            emptyState={active.length === 0}
+            // Taller, so it waits until the last goal has popped in place.
+            emptyState={active.length === 0 && leaving.length === 0}
             onSetUp={askAi && (() => askAi({ kind: 'setup' }))}
             flyTarget={flyTarget}
             inputRef={createInput}
@@ -962,7 +1018,7 @@ export default function HomeScreen() {
           </View>
         ) : null}
       </View>
-    </View>
+    </Animated.View>
   );
 
   const taskboard = (
@@ -973,6 +1029,7 @@ export default function HomeScreen() {
       onFinish={onFinishTask}
       onFocus={onFocusStep}
       onOpen={openDetails}
+      bigDoneRef={bigDone}
       footer={
         account || Platform.OS === 'web' ? (
           <View style={styles.footer}>
@@ -1021,9 +1078,11 @@ export default function HomeScreen() {
       {wide ? (
         <View style={styles.row}>
           {goalsColumn}
-          {/* Hidden, not removed, so its folds and a step being ticked stay. */}
+          {/* Hidden, not removed, so its folds and a step being ticked stay. It
+              keeps its size too, or its rows would fly in as it opens. */}
           <Animated.View
             testID="taskboard-panel"
+            {...unreachable(!panelOpen)}
             style={[
               styles.panel,
               {
@@ -1031,21 +1090,17 @@ export default function HomeScreen() {
                 borderColor: theme.border,
                 paddingRight: insets.right,
               },
-              panelFadeStyle,
-              !panelOpen && styles.gone,
+              side.panelStyle,
+              !panelOpen && !today.moving && styles.hidden,
             ]}
           >
             {taskboard}
           </Animated.View>
           <PanelToggle
             open={panelOpen}
-            // Centered on the panel's edge, clear of the bubbles and steps.
-            right={
-              panelOpen
-                ? PANEL_WIDTH - PANEL_TOGGLE / 2
-                : insets.right + TOGGLE_INSET
-            }
-            onPress={panelOpen ? () => setTodayOpen(false) : showToday}
+            slide={today.slide}
+            right={side.toggleRight}
+            onPress={panelOpen ? () => today.setOpen(false) : showToday}
           />
         </View>
       ) : (
@@ -1058,44 +1113,47 @@ export default function HomeScreen() {
           today={taskboard}
         />
       )}
-      <Toast
-        toast={toast}
-        theme={theme}
-        testID="home"
-        style={{
-          bottom: undefined,
-          top: middleFrame.y + middleFrame.height - TOAST_LIFT,
-          right: panelOpen ? PANEL_WIDTH : 0,
-        }}
-        onDone={() => setToast(null)}
-      />
-      {noticeGoal ? (
-        <View
-          pointerEvents="box-none"
-          style={[
-            styles.notice,
-            {
-              top: Math.max(insets.top, middleFrame.y) + 72,
-              right: panelOpen ? PANEL_WIDTH : 0,
-            },
-          ]}
-        >
-          <MissedCard
-            key={noticeGoal.id}
-            goal={noticeGoal}
-            onNewDeadline={() => {
-              setNotices((list) => list.slice(1));
-              openDetails(noticeGoal.id, null, true);
-            }}
-            onDismiss={() => setNotices((list) => list.slice(1))}
-          />
-        </View>
-      ) : null}
+      <Animated.View
+        pointerEvents="box-none"
+        style={[StyleSheet.absoluteFill, wide && side.overGoalsStyle]}
+      >
+        <Toast
+          toast={toast}
+          theme={theme}
+          testID="home"
+          style={{
+            bottom: undefined,
+            top: middleFrame.y + middleFrame.height - TOAST_LIFT,
+          }}
+          onDone={() => setToast(null)}
+        />
+        {noticeGoal ? (
+          <View
+            pointerEvents="box-none"
+            style={[
+              styles.notice,
+              { top: Math.max(insets.top, middleFrame.y) + 72 },
+            ]}
+          >
+            <MissedCard
+              key={noticeGoal.id}
+              goal={noticeGoal}
+              onNewDeadline={() => {
+                setNotices((list) => list.slice(1));
+                openDetails(noticeGoal.id, null, true);
+              }}
+              onDismiss={() => setNotices((list) => list.slice(1))}
+            />
+          </View>
+        ) : null}
+      </Animated.View>
       {details && detailsGoal ? (
         <GoalDetailsCard
           key={details.id}
           goal={detailsGoal}
           origin={details.origin}
+          glided={details.glided}
+          reservedRight={panelOpen ? PANEL_WIDTH : 0}
           focus={cardFocus}
           now={now}
           openDeadline={details.deadline}
@@ -1131,8 +1189,8 @@ export default function HomeScreen() {
           openId={detailsGoal && !detailsGoal.doneAt ? detailsGoal.id : null}
           now={now}
           bottom={insets.bottom + 24}
-          // In line with the card of an open goal, or else with the bubbles.
-          right={panelOpen && !details ? PANEL_WIDTH : 0}
+          // In line with the bubbles, and with the card of an open goal.
+          right={panelOpen ? PANEL_WIDTH : 0}
           onRun={onCommand}
           onAsk={askAi}
           onClose={(last) => {
@@ -1185,25 +1243,37 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
+  // Clipped, as Today waits outside. Not `hidden`: focus could scroll that.
   row: {
     flex: 1,
-    flexDirection: 'row',
+    ...Platform.select({
+      web: { overflow: 'clip' } as object,
+      default: { overflow: 'hidden' },
+    }),
   },
   column: {
     flex: 1,
   },
   panel: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 0,
     width: PANEL_WIDTH,
     borderLeftWidth: StyleSheet.hairlineWidth,
-  },
-  gone: {
-    display: 'none',
   },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
+  },
+  searchNarrow: {
+    paddingRight: CORNER_ROOM,
+  },
+  // The bar's place is set to the point, and the buttons sit beside it.
+  searchWide: {
+    justifyContent: 'flex-start',
   },
   searchBar: {
     flex: 1,
@@ -1220,18 +1290,18 @@ const styles = StyleSheet.create({
     borderRadius: 22,
   },
   selectWide: {
-    width: 80,
+    width: SELECT_WIDTH,
     height: 44,
     borderRadius: 22,
   },
-  selectRoomy: {
+  beside: {
     position: 'absolute',
     top: 4,
   },
-  showToday: {
-    position: 'absolute',
+  showSpot: {
     right: 0,
-    top: 4,
+  },
+  showToday: {
     width: SHOW_TODAY_WIDTH,
     height: 44,
     borderRadius: 22,
@@ -1242,7 +1312,7 @@ const styles = StyleSheet.create({
   },
   hidden: {
     opacity: 0,
-    // Takes the form out of the tab order too.
+    // Takes what is inside out of the tab order too.
     ...Platform.select({ web: { visibility: 'hidden' } as object }),
   },
   footer: {
@@ -1263,6 +1333,7 @@ const styles = StyleSheet.create({
   notice: {
     position: 'absolute',
     left: 0,
+    right: 0,
     paddingHorizontal: layout.screenPadding,
   },
 });

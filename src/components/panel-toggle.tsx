@@ -1,5 +1,9 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Pressable, StyleSheet } from 'react-native';
+import Animated, {
+  type SharedValue,
+  useAnimatedStyle,
+} from 'react-native-reanimated';
 
 import { useTheme } from '@/theme/tokens';
 
@@ -11,49 +15,66 @@ export const PANEL_TOGGLE = 28;
  */
 export function PanelToggle({
   open,
+  slide,
   right,
   onPress,
 }: {
   open: boolean;
-  /** Distance from the window's right side. */
-  right: number;
+  /** 0 to 1 as Today slides in; the arrow rides along and turns around. */
+  slide: SharedValue<number>;
+  /** Distance from the window's right side, with Today out and in. */
+  right: { out: number; into: number };
   onPress(): void;
 }) {
   const theme = useTheme();
+  const rideStyle = useAnimatedStyle(
+    () => ({
+      transform: [{ translateX: (right.out - right.into) * slide.value }],
+    }),
+    [right.out, right.into],
+  );
+  const turnStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${180 * slide.value}deg` }],
+  }));
   return (
-    <Pressable
-      testID={open ? 'today-collapse' : 'today-expand'}
-      accessibilityRole="button"
-      accessibilityLabel={open ? 'Hide Today' : 'Show Today'}
-      aria-expanded={open}
-      hitSlop={{ top: 8, bottom: 8, left: 6, right: 4 }}
-      onPress={onPress}
-      style={({ pressed, hovered }) => [
-        styles.circle,
-        {
-          right,
-          backgroundColor:
-            pressed || hovered ? theme.surfaceMuted : theme.surface,
-          borderColor: theme.border,
-        },
-      ]}
-    >
-      {({ hovered }) => (
-        <Feather
-          name={open ? 'chevron-right' : 'chevron-left'}
-          size={16}
-          color={hovered ? theme.textPrimary : theme.textSecondary}
-        />
-      )}
-    </Pressable>
+    <Animated.View style={[styles.spot, { right: right.out }, rideStyle]}>
+      <Pressable
+        testID={open ? 'today-collapse' : 'today-expand'}
+        accessibilityRole="button"
+        accessibilityLabel={open ? 'Hide Today' : 'Show Today'}
+        aria-expanded={open}
+        hitSlop={{ top: 8, bottom: 8, left: 6, right: 4 }}
+        onPress={onPress}
+        style={({ pressed, hovered }) => [
+          styles.circle,
+          {
+            backgroundColor:
+              pressed || hovered ? theme.surfaceMuted : theme.surface,
+            borderColor: theme.border,
+          },
+        ]}
+      >
+        {({ hovered }) => (
+          <Animated.View style={turnStyle}>
+            <Feather
+              name="chevron-left"
+              size={16}
+              color={hovered ? theme.textPrimary : theme.textSecondary}
+            />
+          </Animated.View>
+        )}
+      </Pressable>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  circle: {
+  spot: {
     position: 'absolute',
     top: '50%',
     marginTop: -PANEL_TOGGLE / 2,
+  },
+  circle: {
     width: PANEL_TOGGLE,
     height: PANEL_TOGGLE,
     borderRadius: PANEL_TOGGLE / 2,

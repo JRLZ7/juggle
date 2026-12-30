@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+import { countShown } from './count-shown';
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => window.localStorage.clear());
@@ -556,6 +558,135 @@ test('Today stays hidden after a reload until it is asked for', async ({
   await expect(panel).toBeVisible();
 });
 
+/** Where Today starts and how wide the bubbles' side is, on every frame. */
+function watchSlide(page: Page, frames: number) {
+  return page.evaluate(async (count) => {
+    const find = (id: string) =>
+      document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+    const seen: { panel: number; arrow: number; bubble: number }[] = [];
+    for (let i = 0; i < count; i++) {
+      await new Promise(requestAnimationFrame);
+      const arrow = document.querySelector(
+        '[data-testid="today-collapse"], [data-testid="today-expand"]',
+      ) as HTMLElement;
+      seen.push({
+        panel: find('taskboard-panel').getBoundingClientRect().x,
+        arrow: arrow.getBoundingClientRect().x,
+        bubble: find('bubble-g1').getBoundingClientRect().x,
+      });
+    }
+    return seen;
+  }, frames);
+}
+
+test('Today slides out with the goals beside it, out of reach, and keeps its folds', async ({
+  page,
+}) => {
+  await seedToday(page);
+  const panel = page.getByTestId('taskboard-panel');
+  await page.getByTestId('if-time-toggle').click();
+  await expect(page.getByTestId('task-b1')).toBeVisible();
+  const canFocus = () =>
+    page.evaluate(() => {
+      const button = document.querySelector(
+        '[data-testid="today-big-done"]',
+      ) as HTMLElement;
+      button.focus();
+      return document.activeElement === button;
+    });
+  expect(await canFocus()).toBe(true);
+  await page.waitForTimeout(600);
+
+  const watching = watchSlide(page, 60);
+  await page.getByTestId('today-collapse').click();
+  await expect(panel).toHaveAttribute('inert');
+  expect(await canFocus()).toBe(false);
+  const seen = await watching;
+  const first = seen[0];
+  const last = seen.at(-1);
+  if (!first || !last) throw new Error('Nothing seen');
+  expect(last.panel - first.panel).toBeCloseTo(340, 0);
+  for (const spot of seen) {
+    // Every part is as far along as the panel.
+    const done = (spot.panel - first.panel) / 340;
+    const arrow = (spot.arrow - first.arrow) / (last.arrow - first.arrow);
+    const bubble = (spot.bubble - first.bubble) / (last.bubble - first.bubble);
+    expect(Math.abs(arrow - done)).toBeLessThan(0.02);
+    expect(Math.abs(bubble - done)).toBeLessThan(0.02);
+  }
+  await expect(panel).toBeHidden();
+  expect(await canFocus()).toBe(false);
+
+  await page.getByTestId('today-expand').click();
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toHaveAttribute('inert');
+  await expect(page.getByTestId('task-b1')).toBeVisible();
+  expect(await canFocus()).toBe(true);
+});
+
+test('Today turns around halfway from where it is', async ({ page }) => {
+  await seedToday(page);
+  const panel = page.getByTestId('taskboard-panel');
+  await expect(panel).toBeVisible();
+  await page.waitForTimeout(600);
+  const start = (await panel.boundingBox())?.x ?? 0;
+  // Pressed in the page, as the arrow is moving.
+  const seen = await page.evaluate(async () => {
+    const press = (id: string) =>
+      (document.querySelector(`[data-testid="${id}"]`) as HTMLElement).click();
+    const at = () =>
+      document
+        .querySelector('[data-testid="taskboard-panel"]')
+        ?.getBoundingClientRect().x ?? 0;
+    const spots = [at()];
+    const from = at();
+    press('today-collapse');
+    while (at() < from + 100) await new Promise(requestAnimationFrame);
+    spots.push(at());
+    press('today-expand');
+    const end = performance.now() + 900;
+    while (performance.now() < end) {
+      await new Promise(requestAnimationFrame);
+      spots.push(at());
+    }
+    return spots;
+  });
+  // It never got all the way out, nor jumped back in.
+  expect(Math.max(...seen)).toBeLessThan(start + 330);
+  expect(seen[2]).toBeGreaterThan(start + 60);
+  expect(seen.at(-1)).toBeCloseTo(start, 0);
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toHaveAttribute('inert');
+});
+
+test('a hidden Today does not slide out again on a reload', async ({
+  page,
+}) => {
+  await seedToday(page);
+  await page.getByTestId('today-collapse').click();
+  await expect(page.getByTestId('taskboard-panel')).toBeHidden();
+  await page.addInitScript(() => {
+    const seen = new Set<string>();
+    Object.assign(window, { seenToday: seen });
+    const look = () => {
+      const panel = document.querySelector('[data-testid="taskboard-panel"]');
+      if (panel) {
+        const { x } = panel.getBoundingClientRect();
+        seen.add(`${getComputedStyle(panel).visibility} ${Math.round(x)}`);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.reload();
+  await expect(page.getByTestId('bubble-g1')).toBeVisible();
+  await page.waitForTimeout(700);
+  const seen = await page.evaluate(() => [
+    ...(window as unknown as { seenToday: Set<string> }).seenToday,
+  ]);
+  expect(seen).toEqual(['hidden 1280']);
+});
+
 test('a chosen focus step moves to the top and stays there', async ({
   page,
 }) => {
@@ -762,4 +893,131 @@ test('select mode focuses several goals, and Escape leaves it', async ({
   await page.getByTestId('select-toggle').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('selection-bar')).toHaveCount(0);
+});
+
+async function deleteFromMenu(page: Page, id: string) {
+  await page
+    .getByTestId(`bubble-${id}`)
+    .click({ button: 'right', force: true });
+  await page.getByTestId('goal-menu-delete').click();
+  await page.getByTestId('confirm-delete').click();
+}
+
+test('a deleted goal pops, then the others move in', async ({ page }) => {
+  await seedToday(page);
+  const pops = await countShown(page, 'pop-g1');
+  await deleteFromMenu(page, 'g1');
+  await expect.poll(pops).toBe(1);
+  await expect(page.getByTestId('pop-g1')).toHaveCount(0);
+  await expect(page.getByTestId('bubble-g1')).toHaveCount(0);
+
+  // The last one pops too, before the empty screen shows.
+  const lastPops = await countShown(page, 'pop-g2');
+  await deleteFromMenu(page, 'g2');
+  await expect.poll(lastPops).toBe(1);
+  await expect(page.getByText('What do you want to pursue?')).toBeVisible();
+  await expect(page.getByTestId('bubble-g2')).toHaveCount(0);
+});
+
+test('undo in the middle of a pop brings the goal back', async ({ page }) => {
+  await seedToday(page);
+  const bubble = page.getByTestId('bubble-g2');
+  const before = await bubble.boundingBox();
+  const pops = await countShown(page, 'pop-g2');
+  await bubble.click({ modifiers: ['Shift'], force: true });
+  await page.getByTestId('selection-delete').click();
+  await page.getByTestId('selection-confirm-delete').click();
+  await page.keyboard.press('u');
+  expect(await pops()).toBe(1);
+  await expect(page.getByTestId('pop-g2')).toHaveCount(0);
+  await expect.poll(() => opacityOf(bubble)).toBe(1);
+  // Past the time the pop would have ended.
+  await page.waitForTimeout(900);
+  expect(await opacityOf(bubble)).toBe(1);
+  expect(await bubble.boundingBox()).toEqual(before);
+  await bubble.click({ force: true });
+  await expect(page.getByTestId('details-card')).toContainText('Read more');
+});
+
+test('a goal marked as done leaves without a pop', async ({ page }) => {
+  await seedToday(page);
+  const pops = await countShown(page, 'pop-g2');
+  await page.keyboard.press('/');
+  await page.keyboard.type('done @ read more');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('done-goals')).toBeVisible();
+  await expect(page.getByTestId('bubble-g2')).toHaveCount(0);
+  expect(await pops()).toBe(0);
+});
+
+test('finishing a step bursts into confetti once, but undoing does not', async ({
+  page,
+}) => {
+  await seedToday(page);
+  const bursts = await countShown(page, 'confetti');
+  await page.getByTestId('task-finish-s2').click();
+  await expect.poll(bursts).toBe(1);
+  await expect(page.getByTestId('task-s2')).toHaveCount(0);
+  await page.getByTestId('home-undo').click();
+  await expect(page.getByTestId('task-s2')).toBeVisible();
+  await expect(page.getByTestId('confetti')).toHaveCount(0);
+  expect(await bursts()).toBe(1);
+
+  await page.getByTestId('today-big-done').click();
+  await expect.poll(bursts).toBe(2);
+  await expect(page.getByTestId('today-big')).toContainText('Pick a domain');
+  await page.keyboard.press('d');
+  await expect.poll(bursts).toBe(3);
+  await expect(page.getByTestId('confetti')).toHaveCount(0);
+
+  // With Today hidden there is no check to burst from.
+  await page.getByTestId('home-undo').click();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('taskboard-panel')).toBeHidden();
+  await page.keyboard.press('d');
+  await expect(page.getByTestId('home-toast')).toContainText('Pick a domain');
+  expect(await bursts()).toBe(3);
+});
+
+test('with reduced motion nothing pops or bursts', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await seedToday(page);
+  const pops = await countShown(page, 'pop-g2');
+  const bursts = await countShown(page, 'confetti');
+  await page.getByTestId('task-finish-s2').click();
+  await expect(page.getByTestId('home-toast')).toContainText('Finished.');
+  await deleteFromMenu(page, 'g2');
+  await expect(page.getByTestId('bubble-g2')).toHaveCount(0);
+  expect(await pops()).toBe(0);
+  expect(await bursts()).toBe(0);
+});
+
+test('the big step on Today takes on the next one without a gap', async ({
+  page,
+}) => {
+  await seedToday(page);
+  const text = page.getByTestId('today-big');
+  const before = await text.textContent();
+  // Once it has faded in with the page. Until that starts it is hidden, but
+  // already at full opacity.
+  await expect(text).toBeVisible();
+  await expect(text.locator('..')).toHaveCSS('opacity', '1');
+  // The lowest it is ever seen at, while the step moves on.
+  const lowest = page.evaluate(async () => {
+    let low = 1;
+    const end = performance.now() + 1200;
+    while (performance.now() < end) {
+      let node = document.querySelector('[data-testid="today-big"]');
+      let opacity = node ? 1 : 0;
+      for (; node; node = node.parentElement) {
+        opacity *= Number(getComputedStyle(node).opacity);
+      }
+      low = Math.min(low, opacity);
+      await new Promise(requestAnimationFrame);
+    }
+    return low;
+  });
+  await page.getByTestId('today-big-done').click();
+  expect(await lowest).toBe(1);
+  expect(await text.textContent()).not.toBe(before);
 });

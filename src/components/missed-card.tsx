@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -9,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import type { Goal } from '@/goals/goals';
+import { DURATION, GLIDE } from '@/theme/motion';
 import { useTheme } from '@/theme/tokens';
 
 /**
@@ -31,8 +31,8 @@ export function MissedCard({
 
   useEffect(() => {
     shown.value = withTiming(1, {
-      duration: reducedMotion ? 150 : 380,
-      easing: Easing.out(Easing.cubic),
+      duration: reducedMotion ? 150 : DURATION.medium,
+      easing: GLIDE,
     });
   }, [shown, reducedMotion]);
 

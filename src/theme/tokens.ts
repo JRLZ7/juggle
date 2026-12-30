@@ -51,6 +51,18 @@ export function withOpacity(hex: string, opacity: number): string {
   return `${hex}${alpha.toString(16).padStart(2, '0')}`;
 }
 
+/** A color this share of the way from one "#RRGGBB" to another. */
+export function mixColors(from: string, to: string, share: number): string {
+  const channel = (at: number) => {
+    const a = Number.parseInt(from.slice(at, at + 2), 16);
+    const b = Number.parseInt(to.slice(at, at + 2), 16);
+    return Math.round(a + (b - a) * share)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${channel(1)}${channel(3)}${channel(5)}`;
+}
+
 const historyGreens = {
   some: { fill: '#4CAF6B', text: '#0B2A16' },
   many: { fill: '#1B6E3A', text: '#FFFFFF' },

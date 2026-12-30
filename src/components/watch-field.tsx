@@ -25,6 +25,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import type { Leaving } from '@/bubbles/use-leaving';
 import {
   FIRST_RING,
   nearestRest,
@@ -36,7 +37,7 @@ import { type Goal, isOverdue, matchesQuery } from '@/goals/goals';
 import { type DayCount, todayCount } from '@/goals/plan';
 import { useTheme } from '@/theme/tokens';
 
-import { Bubble } from './bubble';
+import { Bubble, type Resize } from './bubble';
 import { DRAG_DISTANCE, menuOnRelease } from './menu-on-release';
 
 /** Size of a first-ring bubble: the middle one and both sides just fit. */
@@ -95,13 +96,18 @@ function ringDiameter(width: number, height: number): number {
  */
 export function layoutWatch(
   ranked: readonly Goal[],
-  size: { width: number; height: number },
+  size: {
+    width: number;
+    height: number;
+    /** Arranges the bubbles as if the field were this wide. */
+    gridWidth?: number;
+  },
   now: Date,
 ): WatchLayout {
-  const { width, height } = size;
-  const diameter = ringDiameter(width, height);
+  const { width, height, gridWidth = width } = size;
+  const diameter = ringDiameter(gridWidth, height);
   const pitch = diameter * FIRST_RING;
-  const cells = spiralCells(ranked.length, pitch, width / 2, height / 2);
+  const cells = spiralCells(ranked.length, pitch, gridWidth / 2, height / 2);
   let boundsX = 0;
   let boundsY = 0;
   const bubbles = ranked.map((goal, index) => {
@@ -176,6 +182,7 @@ export function offsetToCenter(
  */
 export function WatchField({
   layout,
+  resize,
   offsetX,
   offsetY,
   query,
@@ -185,6 +192,9 @@ export function WatchField({
   onRecenter,
   focus,
   focusedId = null,
+  focusLifted = false,
+  leaving = [],
+  returned,
   bursting = [],
   burstDelay = 0,
   selecting = false,
@@ -192,6 +202,8 @@ export function WatchField({
   onToggle,
 }: {
   layout: WatchLayout;
+  /** The width while something slides in beside the field. */
+  resize?: Resize;
   offsetX: SharedValue<number>;
   offsetY: SharedValue<number>;
   query: string;
@@ -199,9 +211,15 @@ export function WatchField({
   onOpenMenu(id: string): void;
   onFrame(frame: Frame): void;
   onRecenter(): void;
-  /** 0 to 1 while a details card opens from the bubble with focusedId. */
+  /** 0 to 1 while the details card of the goal with focusedId opens. */
   focus?: SharedValue<number>;
   focusedId?: string | null;
+  /** The card grew from that bubble, not from a row of Today. */
+  focusLifted?: boolean;
+  /** Goals no longer in the layout, whose bubbles pop or fade in place. */
+  leaving?: readonly Leaving[];
+  /** Goals that just came back, whose bubbles appear softly. */
+  returned?: ReadonlySet<string>;
   /** Goals whose missed-deadline burst is playing. */
   bursting?: readonly string[];
   burstDelay?: number;
@@ -239,11 +257,15 @@ export function WatchField({
 
   // The size comes from layout; the window position from a measurement, so
   // a details card can grow from a bubble wherever the field sits.
+  const placed = useRef(false);
   const onLayout = (event: LayoutChangeEvent) => {
-    const frame = event.nativeEvent.layout;
-    onFrame(frame);
+    // Stands in until the first measurement. After that it would only
+    // swap the two places back and forth on every change of size.
+    if (!placed.current) onFrame(event.nativeEvent.layout);
     fieldRef.current?.measureInWindow?.((x, y, w, h) => {
-      if (w > 0 && h > 0) onFrame({ x, y, width: w, height: h });
+      if (!(w > 0 && h > 0)) return;
+      placed.current = true;
+      onFrame({ x, y, width: w, height: h });
     });
   };
 
@@ -398,11 +420,28 @@ export function WatchField({
     lastTap.current = now;
   };
 
-  const focused = layout.bubbles.find((b) => b.id === focusedId);
-  const focusCenter = focused
-    ? { x: focused.x, y: focused.y, id: focused.id }
-    : null;
-  const viewport = { halfWidth, halfHeight };
+  // Leaving bubbles stay where they were last drawn, whatever moves next.
+  const drawn = useRef<(WatchBubble & { leaving?: Leaving })[]>([]);
+  drawn.current = [
+    ...layout.bubbles,
+    ...leaving.flatMap((entry) => {
+      const last = drawn.current.find(({ id }) => id === entry.goal.id);
+      return last ? [{ ...last, leaving: entry }] : [];
+    }),
+  ];
+
+  const focused = drawn.current.find((b) => b.id === focusedId);
+  // Once a goal is marked as done in its card, the others stay stepped back
+  // from where it was until the card closes.
+  const lastFocused = useRef<{ x: number; y: number; id: string } | null>(null);
+  if (focused) {
+    lastFocused.current = { x: focused.x, y: focused.y, id: focused.id };
+  }
+  const focusCenter =
+    lastFocused.current?.id === focusedId
+      ? { ...lastFocused.current, lifted: focusLifted }
+      : null;
+  const viewport = { halfWidth, halfHeight, resize };
 
   return (
     <View
@@ -423,7 +462,7 @@ export function WatchField({
             style={[StyleSheet.absoluteFill, styles.background]}
           />
           {width > 0 && height > 0
-            ? layout.bubbles.map((bubble) => (
+            ? drawn.current.map((bubble) => (
                 <Bubble
                   key={bubble.id}
                   goal={bubble.goal}
@@ -437,6 +476,8 @@ export function WatchField({
                   matches={matchesQuery(bubble.goal, query)}
                   overdue={bubble.overdue}
                   today={bubble.today}
+                  leaving={bubble.leaving}
+                  returned={returned?.has(bubble.id)}
                   bursting={bursting.includes(bubble.id)}
                   burstDelay={burstDelay}
                   focus={focus}

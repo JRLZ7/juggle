@@ -19,6 +19,8 @@ import {
 import type { Goal } from '@/goals/goals';
 import { layout, useTheme } from '@/theme/tokens';
 
+import { confettiFrom } from './confetti';
+
 const START = '/';
 
 /** A command that was run, and how to take it back. */
@@ -58,6 +60,8 @@ export function CommandBar({
 }) {
   const theme = useTheme();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  // Where it says what was done.
+  const line = useRef<ComponentRef<typeof View>>(null);
   const [text, setText] = useState(START);
   const [picked, setPicked] = useState<Picked>({});
   // The suggestion chosen with the arrows; none until one is pressed.
@@ -114,6 +118,10 @@ export function CommandBar({
       onClose(null);
       onAsk?.(plan.ask);
       return;
+    }
+    if (plan.finishes) {
+      const { tint, what } = plan.finishes;
+      confettiFrom(line.current, tint, what);
     }
     const undo = onRun(plan);
     cursor.current = START.length;
@@ -199,6 +207,7 @@ export function CommandBar({
           ) : null}
           {status ? (
             <View
+              ref={line}
               style={[
                 styles.status,
                 suggestions.length > 0 && {

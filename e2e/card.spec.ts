@@ -1,5 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
+import { countShown } from './count-shown';
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => window.localStorage.clear());
@@ -300,8 +302,10 @@ test('finishing the last step asks what is next, and the goal can be done', asyn
   await expect(page.getByTestId('goal-done-card')).toHaveCount(0);
   await card(page).getByTestId('big-step-done').click();
 
+  const showers = await countShown(page, 'confetti-shower');
   await page.getByTestId('goal-done').click();
   await expect(card(page)).toContainText('Goal done');
+  await expect.poll(showers).toBe(1);
   await page.getByTestId('details-close').click();
   await expect(card(page)).toHaveCount(0);
   const bubble = page.getByRole('button', {
@@ -319,4 +323,166 @@ test('finishing the last step asks what is next, and the goal can be done', asyn
   await expect(card(page)).toHaveCount(0);
   await expect(bubble).toBeVisible();
   await expect(page.getByTestId('done-goals')).toHaveCount(0);
+});
+
+/** The middle of an element, and its width, once it has stopped moving. */
+async function settled(page: Page, testID: string) {
+  const place = async () => {
+    const box = await page.getByTestId(testID).boundingBox();
+    return box && { x: box.x + box.width / 2, width: box.width };
+  };
+  let last = await place();
+  let before: typeof last;
+  do {
+    before = last;
+    // Longer than the slow start of a move.
+    await page.waitForTimeout(300);
+    last = await place();
+  } while (last?.x !== before?.x || last?.width !== before?.width);
+  if (!last) throw new Error(`No ${testID}`);
+  return last;
+}
+
+test('an open goal is centered beside Today, and glides when Today goes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openNewGoal(page, 'Learn guitar');
+  const field = await settled(page, 'bubble-field');
+  expect((await settled(page, 'details-card')).x).toBeCloseTo(field.x, 0);
+
+  // At the narrowest width with Today there is still room around it.
+  await page.setViewportSize({ width: 900, height: 800 });
+  const narrow = await settled(page, 'details-card');
+  const panel = await page.getByTestId('taskboard-panel').boundingBox();
+  const right = narrow.x + narrow.width / 2;
+  expect(narrow.x - narrow.width / 2).toBeGreaterThan(16);
+  expect(right).toBeLessThan((panel?.x ?? 0) - 16);
+
+  // Any narrower and Today is a page of its own.
+  const seen = page.evaluate(async () => {
+    const lefts = new Set<number>();
+    const end = performance.now() + 1500;
+    while (performance.now() < end) {
+      const node = document.querySelector('[data-testid="details-card"]');
+      const box = node?.getBoundingClientRect();
+      if (box) lefts.add(Math.round(box.x + box.width / 2));
+      await new Promise(requestAnimationFrame);
+    }
+    return lefts.size;
+  });
+  await page.setViewportSize({ width: 898, height: 800 });
+  expect(await seen).toBeGreaterThan(5);
+  expect((await settled(page, 'details-card')).x).toBeCloseTo(449, 0);
+});
+
+test('with Today hidden an open goal is centered in the window', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByTestId('today-collapse').click();
+  await openNewGoal(page, 'Learn guitar');
+  expect((await settled(page, 'details-card')).x).toBeCloseTo(640, 0);
+});
+
+test('a bubble keeps its caption as it opens into a card and closes again', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const now = new Date().toISOString();
+    const step = { createdAt: now, order: 0, due: now };
+    localStorage.setItem(
+      'juggle.goals.v1',
+      JSON.stringify([
+        {
+          id: 'g1',
+          text: 'Learn guitar',
+          createdAt: now,
+          deadline: null,
+          tint: 'purple',
+          pinned: true,
+          steps: [
+            { ...step, id: 's1', text: 'Tune it' },
+            { ...step, id: 's2', text: 'Learn a chord', order: 1 },
+          ],
+        },
+      ]),
+    );
+  });
+  await page.reload();
+  const bubble = page.getByTestId('bubble-g1');
+  await expect(bubble).toHaveText('Learn guitarFocus · 0/2');
+
+  /** Watches every frame of what `act` starts, while the card is small. */
+  const watch = async (act: () => Promise<void>) => {
+    const frames = page.evaluate(async () => {
+      const find = (id: string) =>
+        document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      const shown = (node?: HTMLElement | null) =>
+        node ? Number(getComputedStyle(node).opacity) : 0;
+      const texts = new Set<string>();
+      const end = performance.now() + 1500;
+      while (performance.now() < end) {
+        const circle = find('bubble-g1');
+        const card = find('details-card');
+        const face = find('details-face');
+        const small =
+          !card ||
+          card.offsetWidth < 1.02 * (circle?.parentElement?.offsetWidth ?? 0);
+        if (small) {
+          // Either of the two is fully there at any time.
+          if (shown(circle?.parentElement) === 1)
+            texts.add(circle?.textContent ?? '');
+          else if (shown(face) === 1) texts.add(face?.textContent ?? '');
+          else texts.add('nothing');
+        }
+        await new Promise(requestAnimationFrame);
+      }
+      return [...texts];
+    });
+    await act();
+    return frames;
+  };
+
+  expect(await watch(() => bubble.click())).toEqual([
+    'Learn guitarFocus · 0/2',
+  ]);
+  // The card shrinks back into the bubble as it is by then.
+  await card(page).getByTestId('big-step-done').click();
+  await expect(page.getByTestId('details-face')).toHaveText(
+    'Learn guitarFocus · 1/2',
+  );
+  expect(await watch(() => page.getByTestId('details-close').click())).toEqual([
+    'Learn guitarFocus · 1/2',
+  ]);
+  await expect(card(page)).toHaveCount(0);
+});
+
+test('ticking a step in the card bursts into confetti, and can be taken back', async ({
+  page,
+}) => {
+  await openNewGoal(page, 'Learn guitar');
+  const add = page.getByTestId('step-add-input');
+  for (const step of ['Tune it', 'Learn a chord', 'Play a song']) {
+    await add.fill(step);
+    await add.press('Enter');
+  }
+  const bursts = await countShown(page, 'confetti');
+  const row = card(page)
+    .getByTestId('step-row')
+    .filter({ hasText: 'Learn a chord' });
+  const check = row.getByTestId('step-check');
+  await check.click();
+  await check.click();
+  await expect(check).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByTestId('confetti')).toHaveCount(0);
+  await expect(row).toBeVisible();
+  expect(await bursts()).toBe(1);
+
+  await check.click();
+  await expect(row).toHaveCount(0);
+  await card(page).getByTestId('big-step-done').click();
+  await expect(card(page).getByTestId('big-step')).toContainText('Play a song');
+  expect(await bursts()).toBe(3);
+  await expect(page.getByTestId('confetti')).toHaveCount(0);
 });
