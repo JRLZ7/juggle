@@ -302,8 +302,10 @@ test('finishing the last step asks what is next, and the goal can be done', asyn
   await expect(page.getByTestId('goal-done-card')).toHaveCount(0);
   await card(page).getByTestId('big-step-done').click();
 
+  const showers = await countShown(page, 'confetti-shower');
   await page.getByTestId('goal-done').click();
   await expect(card(page)).toContainText('Goal done');
+  await expect.poll(showers).toBe(1);
   await page.getByTestId('details-close').click();
   await expect(card(page)).toHaveCount(0);
   const bubble = page.getByRole('button', {

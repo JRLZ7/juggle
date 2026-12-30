@@ -146,6 +146,8 @@ export function DetailsContent({
   const onFocusStep = done ? undefined : focusStep;
   // The goal just before it was marked as done, to undo exactly that.
   const beforeDone = useRef<Goal | undefined>(undefined);
+  // A goal's confetti starts from the middle here, where it has room.
+  const heading = useRef<ComponentRef<typeof View>>(null);
   // Edits are built from the latest goal, even from a timer.
   const goalRef = useRef(goal);
   goalRef.current = goal;
@@ -366,6 +368,7 @@ export function DetailsContent({
   };
 
   const markDone = () => {
+    confettiFrom(heading.current, goal.tint, 'goal');
     Keyboard.dismiss();
     beforeDone.current = goalRef.current;
     setJustFinished(null);
@@ -682,7 +685,7 @@ export function DetailsContent({
   const mainHeader = (
     <GestureDetector gesture={headerGesture}>
       <View style={styles.header}>
-        <View style={styles.titleBlock}>
+        <View ref={heading} style={styles.titleBlock}>
           <View style={styles.titleRow}>
             <GoalCheck
               done={done}
