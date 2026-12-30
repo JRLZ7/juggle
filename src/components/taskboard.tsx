@@ -31,6 +31,7 @@ import {
   spareSections,
   type TodayBoard,
 } from '@/goals/plan';
+import { DURATION, GLIDE } from '@/theme/motion';
 import { useTheme } from '@/theme/tokens';
 
 import { BigStepCard } from './big-step';
@@ -40,8 +41,9 @@ import { Tumbleweed } from './tumbleweed';
 
 /** How long a ticked circle shows its check before the step moves on. */
 const FINISH_MS = 420;
-/** Rows gliding to their new places. */
-const MOVE_MS = 240;
+/** Rows gliding to their new places, and new ones fading in. */
+const MOVE = LinearTransition.duration(DURATION.short).easing(GLIDE);
+const APPEAR = FadeIn.duration(DURATION.short).easing(GLIDE);
 const CIRCLE = 26;
 const DOT = 8;
 
@@ -102,7 +104,7 @@ export function Taskboard({
   const allDone =
     free && finishedToday([...ifTime.map(({ goal }) => goal), ...done], now);
   const empty = free && !allDone && ifTime.length === 0;
-  const move = reducedMotion ? undefined : LinearTransition.duration(MOVE_MS);
+  const move = reducedMotion ? undefined : MOVE;
 
   const row = ({ goal, step }: BoardRow, quiet = false) => (
     <Animated.View key={step?.id ?? `add-${goal.id}`} layout={move}>
@@ -149,7 +151,7 @@ export function Taskboard({
           {big ? (
             <Animated.View
               key={`big-${big.step.id}`}
-              entering={reducedMotion ? undefined : FadeIn.duration(MOVE_MS)}
+              entering={reducedMotion ? undefined : APPEAR}
               style={styles.big}
             >
               <BigStepCard
@@ -442,7 +444,7 @@ function Fold({
     <View testID={testID}>
       {/* Only the title glides: on web a moving section would stretch. */}
       <Animated.View
-        layout={reducedMotion ? undefined : LinearTransition.duration(MOVE_MS)}
+        layout={reducedMotion ? undefined : MOVE}
         style={styles.foldTitleRow}
       >
         <Pressable
@@ -470,9 +472,7 @@ function Fold({
         </Pressable>
       </Animated.View>
       {open ? (
-        <Animated.View
-          entering={reducedMotion ? undefined : FadeIn.duration(MOVE_MS)}
-        >
+        <Animated.View entering={reducedMotion ? undefined : APPEAR}>
           {children}
         </Animated.View>
       ) : null}

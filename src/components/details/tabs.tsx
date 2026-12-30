@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 
+import { DURATION, GLIDE } from '@/theme/motion';
 import type { Theme } from '@/theme/tokens';
 
 export type DetailsTab = 'plan' | 'history' | 'notes';
@@ -17,7 +17,6 @@ const TABS: { key: DetailsTab; label: string }[] = [
   { key: 'history', label: 'History' },
   { key: 'notes', label: 'Notes' },
 ];
-const SLIDE_MS = 200;
 
 /** The tab beside this one, or null past either end. */
 export function tabBeside(tab: DetailsTab, by: 1 | -1): DetailsTab | null {
@@ -42,8 +41,8 @@ export function Tabs({
     at.value = reducedMotion
       ? index
       : withTiming(index, {
-          duration: SLIDE_MS,
-          easing: Easing.out(Easing.cubic),
+          duration: DURATION.short,
+          easing: GLIDE,
         });
   }, [at, index, reducedMotion]);
   const thumbStyle = useAnimatedStyle(() => ({

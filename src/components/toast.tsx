@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   type StyleProp,
@@ -7,12 +7,22 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { useKeys } from '@/shortcuts/use-keys';
 import { hasKeyboard } from '@/shortcuts/use-shortcuts';
+import { DURATION, GLIDE } from '@/theme/motion';
 import { type Theme, withOpacity } from '@/theme/tokens';
 
+/** Once it is fully there. */
 const TOAST_MS = 4000;
+/** How far it slides up as it appears. */
+const SLIDE = 14;
 
 export interface ToastState {
   id: number;
@@ -42,29 +52,57 @@ export function Toast({
   doneRef.current = onDone;
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => doneRef.current(), TOAST_MS);
+    const timer = setTimeout(
+      () => doneRef.current(),
+      DURATION.short + TOAST_MS,
+    );
     return () => clearTimeout(timer);
   }, [toast]);
-  if (!toast) return null;
+
+  // The last one stays drawn while it slides away.
+  const [drawn, setDrawn] = useState(toast);
+  if (toast && toast !== drawn) setDrawn(toast);
+  const leaving = toast === null;
+  const shown = useSharedValue(0);
+  useEffect(() => {
+    const glide = { duration: DURATION.short, easing: GLIDE };
+    shown.value = leaving
+      ? withTiming(0, glide, (finished) => {
+          'worklet';
+          if (finished) scheduleOnRN(setDrawn, null);
+        })
+      : withTiming(1, glide);
+  }, [leaving, shown]);
+  const slide = useAnimatedStyle(() => ({
+    opacity: shown.value,
+    transform: [{ translateY: (1 - shown.value) * SLIDE }],
+  }));
+
+  const current = toast ?? drawn;
+  if (!current) return null;
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, style]}>
-      <View
+    <View
+      aria-hidden={leaving}
+      pointerEvents={leaving ? 'none' : 'box-none'}
+      style={[styles.wrap, style]}
+    >
+      <Animated.View
         testID={`${testID}-toast`}
         accessibilityRole="alert"
-        style={[styles.toast, { backgroundColor: theme.primaryFill }]}
+        style={[styles.toast, { backgroundColor: theme.primaryFill }, slide]}
       >
         <Text
           numberOfLines={1}
           style={[styles.text, { color: theme.onPrimary }]}
         >
-          {toast.text}
+          {current.text}
         </Text>
-        {toast.undo ? (
+        {current.undo ? (
           <Pressable
             testID={`${testID}-undo`}
             accessibilityRole="button"
             onPress={() => {
-              toast.undo?.();
+              current.undo?.();
               onDone();
             }}
             hitSlop={10}
@@ -86,7 +124,7 @@ export function Toast({
             ) : null}
           </Pressable>
         ) : null}
-      </View>
+      </Animated.View>
     </View>
   );
 }

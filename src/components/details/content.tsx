@@ -43,6 +43,7 @@ import { goalBigStep, goalPlan } from '@/goals/plan';
 import { planChips } from '@/goals/plan-chips';
 import { parseStep } from '@/goals/step-parse';
 import { isTyping, useShortcuts } from '@/shortcuts/use-shortcuts';
+import { DURATION, GLIDE } from '@/theme/motion';
 import type { Theme } from '@/theme/tokens';
 import { QuietButton } from '../quiet-button';
 import { AddEntryButton, EntryForm } from './entry-form';
@@ -88,7 +89,8 @@ const BUCKETS: { key: Bucket; title: string }[] = [
 const KEYBOARD_MS = 250;
 /** How long a step just added may take to change the height of the plan. */
 const ADDED_MS = 250;
-const PAGE_MS = 260;
+const APPEAR = FadeIn.duration(DURATION.short).easing(GLIDE);
+const PAGE_IN = SlideInRight.duration(DURATION.short).easing(GLIDE);
 /** The card grows to at least this while a step's panel is open. */
 const PANEL_MIN_HEIGHT = 560;
 /** A change that lands this soon after a submit may still hold its text. */
@@ -1114,8 +1116,7 @@ export function DetailsContent({
     ) : (
       <PageHeader title="History" theme={theme} onBack={back} />
     );
-  const entering =
-    page === 'main' ? FadeIn.duration(PAGE_MS) : SlideInRight.duration(PAGE_MS);
+  const entering = page === 'main' ? APPEAR : PAGE_IN;
 
   return (
     <View style={styles.root}>
@@ -1753,7 +1754,7 @@ function HowDidItGo({
   };
   return (
     <Animated.View
-      entering={FadeIn.duration(200)}
+      entering={APPEAR}
       style={[styles.howBox, { backgroundColor: theme.surfaceMuted }]}
     >
       <Text
