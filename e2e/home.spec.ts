@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+import { countShown } from './count-shown';
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => window.localStorage.clear());
@@ -762,4 +764,101 @@ test('select mode focuses several goals, and Escape leaves it', async ({
   await page.getByTestId('select-toggle').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('selection-bar')).toHaveCount(0);
+});
+
+async function deleteFromMenu(page: Page, id: string) {
+  await page
+    .getByTestId(`bubble-${id}`)
+    .click({ button: 'right', force: true });
+  await page.getByTestId('goal-menu-delete').click();
+  await page.getByTestId('confirm-delete').click();
+}
+
+test('a deleted goal pops, then the others move in', async ({ page }) => {
+  await seedToday(page);
+  const pops = await countShown(page, 'pop-g1');
+  await deleteFromMenu(page, 'g1');
+  await expect.poll(pops).toBe(1);
+  await expect(page.getByTestId('pop-g1')).toHaveCount(0);
+  await expect(page.getByTestId('bubble-g1')).toHaveCount(0);
+
+  // The last one pops too, before the empty screen shows.
+  const lastPops = await countShown(page, 'pop-g2');
+  await deleteFromMenu(page, 'g2');
+  await expect.poll(lastPops).toBe(1);
+  await expect(page.getByText('What do you want to pursue?')).toBeVisible();
+  await expect(page.getByTestId('bubble-g2')).toHaveCount(0);
+});
+
+test('undo in the middle of a pop brings the goal back', async ({ page }) => {
+  await seedToday(page);
+  const bubble = page.getByTestId('bubble-g2');
+  const before = await bubble.boundingBox();
+  const pops = await countShown(page, 'pop-g2');
+  await bubble.click({ modifiers: ['Shift'], force: true });
+  await page.getByTestId('selection-delete').click();
+  await page.getByTestId('selection-confirm-delete').click();
+  await page.keyboard.press('u');
+  expect(await pops()).toBe(1);
+  await expect(page.getByTestId('pop-g2')).toHaveCount(0);
+  await expect.poll(() => opacityOf(bubble)).toBe(1);
+  // Past the time the pop would have ended.
+  await page.waitForTimeout(900);
+  expect(await opacityOf(bubble)).toBe(1);
+  expect(await bubble.boundingBox()).toEqual(before);
+  await bubble.click({ force: true });
+  await expect(page.getByTestId('details-card')).toContainText('Read more');
+});
+
+test('a goal marked as done leaves without a pop', async ({ page }) => {
+  await seedToday(page);
+  const pops = await countShown(page, 'pop-g2');
+  await page.keyboard.press('/');
+  await page.keyboard.type('done @ read more');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('done-goals')).toBeVisible();
+  await expect(page.getByTestId('bubble-g2')).toHaveCount(0);
+  expect(await pops()).toBe(0);
+});
+
+test('finishing a step bursts into confetti once, but undoing does not', async ({
+  page,
+}) => {
+  await seedToday(page);
+  const bursts = await countShown(page, 'confetti');
+  await page.getByTestId('task-finish-s2').click();
+  await expect.poll(bursts).toBe(1);
+  await expect(page.getByTestId('task-s2')).toHaveCount(0);
+  await page.getByTestId('home-undo').click();
+  await expect(page.getByTestId('task-s2')).toBeVisible();
+  await expect(page.getByTestId('confetti')).toHaveCount(0);
+  expect(await bursts()).toBe(1);
+
+  await page.getByTestId('today-big-done').click();
+  await expect.poll(bursts).toBe(2);
+  await expect(page.getByTestId('today-big')).toContainText('Pick a domain');
+  await page.keyboard.press('d');
+  await expect.poll(bursts).toBe(3);
+  await expect(page.getByTestId('confetti')).toHaveCount(0);
+
+  // With Today hidden there is no check to burst from.
+  await page.getByTestId('home-undo').click();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('taskboard-panel')).toBeHidden();
+  await page.keyboard.press('d');
+  await expect(page.getByTestId('home-toast')).toContainText('Pick a domain');
+  expect(await bursts()).toBe(3);
+});
+
+test('with reduced motion nothing pops or bursts', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await seedToday(page);
+  const pops = await countShown(page, 'pop-g2');
+  const bursts = await countShown(page, 'confetti');
+  await page.getByTestId('task-finish-s2').click();
+  await expect(page.getByTestId('home-toast')).toContainText('Finished.');
+  await deleteFromMenu(page, 'g2');
+  await expect(page.getByTestId('bubble-g2')).toHaveCount(0);
+  expect(await pops()).toBe(0);
+  expect(await bursts()).toBe(0);
 });

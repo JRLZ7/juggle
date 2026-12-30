@@ -1,5 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
+import { countShown } from './count-shown';
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => window.localStorage.clear());
@@ -319,4 +321,33 @@ test('finishing the last step asks what is next, and the goal can be done', asyn
   await expect(card(page)).toHaveCount(0);
   await expect(bubble).toBeVisible();
   await expect(page.getByTestId('done-goals')).toHaveCount(0);
+});
+
+test('ticking a step in the card bursts into confetti, and can be taken back', async ({
+  page,
+}) => {
+  await openNewGoal(page, 'Learn guitar');
+  const add = page.getByTestId('step-add-input');
+  for (const step of ['Tune it', 'Learn a chord', 'Play a song']) {
+    await add.fill(step);
+    await add.press('Enter');
+  }
+  const bursts = await countShown(page, 'confetti');
+  const row = card(page)
+    .getByTestId('step-row')
+    .filter({ hasText: 'Learn a chord' });
+  const check = row.getByTestId('step-check');
+  await check.click();
+  await check.click();
+  await expect(check).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByTestId('confetti')).toHaveCount(0);
+  await expect(row).toBeVisible();
+  expect(await bursts()).toBe(1);
+
+  await check.click();
+  await expect(row).toHaveCount(0);
+  await card(page).getByTestId('big-step-done').click();
+  await expect(card(page).getByTestId('big-step')).toContainText('Play a song');
+  expect(await bursts()).toBe(3);
+  await expect(page.getByTestId('confetti')).toHaveCount(0);
 });
