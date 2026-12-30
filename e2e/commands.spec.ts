@@ -1,5 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
+import { countShown } from './count-shown';
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => window.localStorage.clear());
@@ -41,11 +43,18 @@ test('plans and finishes a goal by typing commands', async ({ page }) => {
   await expect(page.getByTestId('taskboard-panel')).toContainText('buy shoes');
 
   // The line stays for the next command, and takes the last one back.
+  const steps = await countShown(page, 'confetti');
+  const goals = await countShown(page, 'confetti-shower');
   await run(page, 'done shoes');
+  await expect.poll(steps).toBe(1);
   await page.getByTestId('command-undo').click();
   await expect(input(page)).toBeFocused();
   await run(page, 'done shoes');
+  await run(page, 'done @ marathon');
+  await expect.poll(goals).toBe(1);
+  expect(await steps()).toBe(2);
   await run(page, 'delete @ guitar');
+  expect(await goals()).toBe(1);
   await expect(bubble(page, 'Learn guitar')).toHaveCount(0);
 
   // Undo is still there after it closes.

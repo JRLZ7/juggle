@@ -19,6 +19,7 @@ import {
   openSteps,
   renameGoal,
   type Step,
+  type TintName,
   updateGoal,
   validateGoalText,
 } from '@/goals/goals';
@@ -97,6 +98,8 @@ export interface Plan {
   danger?: boolean;
   /** Asks the person's AI app instead of changing something here. */
   ask?: AiAsk;
+  /** What it finishes, to celebrate. */
+  finishes?: { what: 'step' | 'goal'; tint: TintName };
   run(goals: readonly Goal[], now: Date): Goal[];
 }
 
@@ -309,6 +312,7 @@ function goalPlan(
       return {
         preview: `Mark the goal "${goal.text}" as done`,
         done: `"${goal.text}" is done`,
+        finishes: { what: 'goal', tint: goal.tint },
         run: (goals, now) => finishGoal(goals, goal.id, now),
       };
     case 'focus':
@@ -339,6 +343,7 @@ function stepPlan(
       return {
         preview: `Finish ${where}`,
         done: `Finished ${where}`,
+        finishes: { what: 'step', tint: goal.tint },
         run: edit(goal.id, (latest) =>
           latest.steps?.some((entry) => entry.id === step.id)
             ? edits.finishStep(latest, step, newGoalId())
