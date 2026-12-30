@@ -52,3 +52,6 @@ blob-report/
 
 # controller workspace
 .superpowers/
+
+# Vercel
+.vercel/
