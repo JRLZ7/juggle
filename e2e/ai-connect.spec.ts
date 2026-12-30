@@ -210,9 +210,11 @@ test('says so when a request is over or broken', async ({ page }) => {
   await account(page);
   await signIn(page);
   await page.goto('/oauth/consent?authorization_id=old');
-  await expect(page.getByTestId('consent-problem')).toContainText(
+  await expect(page.getByTestId('consent-card-problem')).toContainText(
     'Start again from your AI app',
   );
+  await page.getByTestId('consent-home').click();
+  await expect(page.getByTestId('taskboard')).toBeVisible();
   await page.goto('/oauth/consent');
   await expect(page.getByTestId('consent-card')).toContainText(
     'Start again from your AI app',
@@ -237,4 +239,26 @@ test('says so when the project is not set up for AI apps', async ({ page }) => {
   await page.getByTestId('account-open').click();
   await page.getByTestId('account-ai').click();
   await expect(page.getByTestId('ai-problem')).toContainText('not set up');
+});
+
+test('someone signing in can read what is kept, and come back', async ({
+  page,
+}) => {
+  await account(page);
+  await page.getByTestId('account-open').click();
+  await page.getByTestId('privacy-link').click();
+  await expect(page.getByTestId('privacy')).toContainText('When you sign in');
+  await page.getByTestId('privacy-back').click();
+  await expect(page.getByTestId('taskboard')).toBeVisible();
+  // Opened on its own, there is nothing to go back to.
+  await page.goto('/privacy');
+  await page.getByTestId('privacy-back').click();
+  await expect(page.getByTestId('taskboard')).toBeVisible();
+});
+
+test('a wrong address leads back to the goals', async ({ page }) => {
+  await page.goto('/nope');
+  await expect(page.getByTestId('not-found')).toBeVisible();
+  await page.getByTestId('not-found-home').click();
+  await expect(page.getByTestId('taskboard')).toBeVisible();
 });
