@@ -144,7 +144,7 @@ export function CreateForm({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           maxLength={MAX_GOAL_LENGTH}
-          placeholder="Learn CUDA basics"
+          placeholder="Run a half marathon"
           placeholderTextColor={theme.textMuted}
           accessibilityLabel="New goal"
           returnKeyType="done"
