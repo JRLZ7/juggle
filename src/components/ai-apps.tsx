@@ -252,7 +252,8 @@ export function AiApps({
 
       <View style={styles.words}>
         <Text style={[styles.hint, { color: theme.textSecondary }]}>
-          In your AI app, add a custom connector with this address:
+          In your AI app’s settings, find Connectors and add a custom one. Name
+          it Juggle, and paste this address:
         </Text>
         <View style={[styles.address, { backgroundColor: theme.surfaceMuted }]}>
           <Text
@@ -275,6 +276,9 @@ export function AiApps({
             </Pressable>
           ) : null}
         </View>
+        <Text style={[styles.hint, { color: theme.textSecondary }]}>
+          It then brings you to Juggle to say yes.
+        </Text>
       </View>
       <View style={styles.actions}>
         {changes.length > 0 ? (
