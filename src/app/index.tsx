@@ -90,6 +90,7 @@ import {
 import { useSyncedGoals } from '@/sync/use-synced-goals';
 import { DURATION, GLIDE_ON } from '@/theme/motion';
 import { layout, useTheme } from '@/theme/tokens';
+import { useWidget } from '@/widget/use-widget';
 
 // Loaded only in development, so sample data stays out of release builds.
 const DevTools = __DEV__
@@ -171,10 +172,12 @@ export default function HomeScreen() {
     update,
     missed,
     replace,
+    saved,
     account,
     aiNews,
     swaps,
   } = useSyncedGoals();
+  useWidget({ goals, ready, replace, saved });
   const [accountOpen, setAccountOpen] = useState<'account' | 'ai' | null>(null);
   const [asking, setAsking] = useState<AiAsk | 'menu' | null>(null);
   const [aiPlace, setAiPlace] = useAiPlace();
