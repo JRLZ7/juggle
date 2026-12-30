@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -14,11 +14,11 @@ import Animated, {
 
 import { CENTER_SCALE, placeBubble } from '@/bubbles/watch';
 import type { Goal } from '@/goals/goals';
-import { type DayCount, dayProgress } from '@/goals/plan';
+import type { DayCount } from '@/goals/plan';
 import { useTheme } from '@/theme/tokens';
 
+import { BubbleFace } from './bubble-face';
 import { menuTriggerProps, type PressLike } from './goal-menu';
-import { ProgressRing } from './progress-ring';
 
 const FADE_MS = 350;
 /** How long a bubble takes to glide to a new spot in the layout. */
@@ -29,10 +29,6 @@ const MIN_FONT_SIZE = 11;
 const MAX_FONT_SIZE = 15;
 /** Label size as a share of the bubble. */
 const FONT_SHARE = 0.125;
-/** Size of the line under the label, as a share of the label's. */
-const CAPTION_SHARE = 0.85;
-/** Share of the diameter the label may use, so short words stay whole. */
-const TEXT_WIDTH_RATIO = 0.82;
 
 /** How far other bubbles move away from an opened one. */
 const FOCUS_PUSH = 60;
@@ -119,11 +115,6 @@ export function Bubble({
   // big one stays sharp.
   const box = diameter * CENTER_SCALE;
   const fontSize = bubbleFontSize(diameter) * CENTER_SCALE;
-  const captionSize = fontSize * CAPTION_SHARE;
-  // A caption takes the room of the third line.
-  const status = overdue ? 'Overdue' : goal.pinned ? 'Focus' : null;
-  const count = today.total > 0 ? `${today.done}/${today.total}` : null;
-  const labelLines = status || count ? 2 : 3;
   const opacity = useSharedValue(matches ? 1 : FADED_OPACITY);
   // The grid position glides when the layout changes; a new bubble starts in
   // place.
@@ -327,51 +318,15 @@ export function Bubble({
             },
           ]}
         >
-          <ProgressRing
+          <BubbleFace
+            goal={goal}
             size={box}
-            color={tint.line}
-            fill={selected ? tint.fill : theme.surface}
-            progress={dayProgress(today)}
+            fontSize={fontSize}
+            overdue={overdue}
+            today={today}
+            selected={selected}
+            countTestID={`today-count-${goal.id}`}
           />
-          <Text
-            numberOfLines={labelLines}
-            style={[
-              styles.label,
-              {
-                color: selected ? tint.text : theme.textPrimary,
-                maxWidth: box * TEXT_WIDTH_RATIO,
-                fontSize,
-                lineHeight: Math.round(fontSize * 1.3),
-              },
-            ]}
-          >
-            {goal.text}
-          </Text>
-          {status || count ? (
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.caption,
-                {
-                  color: selected ? tint.text : theme.textSecondary,
-                  fontSize: captionSize,
-                  lineHeight: Math.round(captionSize * 1.3),
-                },
-              ]}
-            >
-              {status ? (
-                <Text
-                  style={overdue && !selected ? { color: theme.danger } : null}
-                >
-                  {status}
-                </Text>
-              ) : null}
-              {status && count ? ' · ' : null}
-              {count ? (
-                <Text testID={`today-count-${goal.id}`}>{count}</Text>
-              ) : null}
-            </Text>
-          ) : null}
         </Pressable>
         {selected ? (
           <View
@@ -450,10 +405,6 @@ const styles = StyleSheet.create({
   },
   circle: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 6,
     overflow: 'hidden',
     userSelect: 'none',
   },
@@ -462,14 +413,6 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  label: {
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  caption: {
-    marginTop: 4,
-    fontWeight: '500',
   },
   particle: {
     position: 'absolute',
