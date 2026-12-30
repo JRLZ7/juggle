@@ -148,9 +148,10 @@ export function Taskboard({
             { paddingBottom: insetBottom + 12 },
           ]}
         >
+          {/* One card that takes on the next step, so there is never a gap. */}
           {big ? (
             <Animated.View
-              key={`big-${big.step.id}`}
+              key="big"
               entering={reducedMotion ? undefined : APPEAR}
               style={styles.big}
             >

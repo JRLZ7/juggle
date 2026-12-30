@@ -991,3 +991,31 @@ test('with reduced motion nothing pops or bursts', async ({ page }) => {
   expect(await pops()).toBe(0);
   expect(await bursts()).toBe(0);
 });
+
+test('the big step on Today takes on the next one without a gap', async ({
+  page,
+}) => {
+  await seedToday(page);
+  const text = page.getByTestId('today-big');
+  const before = await text.textContent();
+  // Once it has faded in with the page.
+  await expect(text.locator('..')).toHaveCSS('opacity', '1');
+  // The lowest it is ever seen at, while the step moves on.
+  const lowest = page.evaluate(async () => {
+    let low = 1;
+    const end = performance.now() + 1200;
+    while (performance.now() < end) {
+      let node = document.querySelector('[data-testid="today-big"]');
+      let opacity = node ? 1 : 0;
+      for (; node; node = node.parentElement) {
+        opacity *= Number(getComputedStyle(node).opacity);
+      }
+      low = Math.min(low, opacity);
+      await new Promise(requestAnimationFrame);
+    }
+    return low;
+  });
+  await page.getByTestId('today-big-done').click();
+  expect(await lowest).toBe(1);
+  expect(await text.textContent()).not.toBe(before);
+});
