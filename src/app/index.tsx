@@ -1,4 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   type ComponentRef,
   useCallback,
@@ -603,6 +604,14 @@ export default function HomeScreen() {
     },
     [cancelOpening, centerOn, offsetX, offsetY, reducedMotion],
   );
+
+  // The widget opens the goal of the step it shows.
+  const { goal: asked } = useLocalSearchParams<{ goal?: string }>();
+  useEffect(() => {
+    if (!asked || !ready || !fieldReady) return;
+    router.setParams({ goal: undefined });
+    if (goals.some(({ id }) => id === asked)) openDetails(asked);
+  }, [asked, ready, fieldReady, goals, openDetails]);
 
   /** The card shrinks back into its bubble, in the middle of the field. */
   const onClosing = () => {
