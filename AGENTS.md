@@ -39,3 +39,19 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand - configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Working with subagents
+
+Learned from the traces of earlier versions. Quality stays the same; the waste goes.
+
+1. **Preferences first.** For a visual change, show a small live demo and let the person pick before anything is built in the app.
+2. **Test in layers.** A subagent runs lint, types and only the tests for what it changed. The main session runs the full set once, after combining the work.
+3. **At most two subagents that need a browser or simulator at a time.** Up to five is fine for research and reading.
+4. **Split by file, not by feature.** If two pieces need the same file, do the shared part first or give both to one subagent.
+5. **Fix known test problems before starting.** Never tell a subagent to expect a failure.
+6. **Do small jobs directly.** A subagent has to read the code from scratch, so it must save more than that costs.
+7. **Review once, at the end.** Add reviews only for risky work: sign-in, the database, permissions, deleting.
+
+Never skip looking at an animation frame by frame: tests do not notice when something looks or runs badly.
+
+To test a second copy of the project (a git worktree outside this folder), set `E2E_PORT` so it starts its own server.
