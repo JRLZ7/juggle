@@ -10,12 +10,27 @@
     "plugins": [
       ["expo-router", { "sitemap": false }],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      ["expo-notifications", { "enableRemoteNotifications": false }],
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "NextStep",
+              "displayName": "Next step",
+              "description": "What to do now, and a quick way to tick it off.",
+              "ios": { "supportedFamilies": ["systemSmall", "systemMedium"] }
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
     },
     "ios": {
+      "bundleIdentifier": "com.jrlz7.juggle",
       "supportsTablet": true
     },
     "android": {
