@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react-native';
 import {
@@ -352,7 +353,8 @@ describe('HomeScreen', () => {
       await localGoalStore.save(pair);
       await renderHome();
       await fireEvent.press(screen.getByTestId('bubble-cuda'));
-      expect(screen.getByTestId('details-card')).toBeOnTheScreen();
+      // A bubble that is not in the middle glides there first.
+      expect(await screen.findByTestId('details-card')).toBeOnTheScreen();
     });
 
     it('closes the menu of a deleted goal', async () => {
@@ -672,11 +674,11 @@ describe('HomeScreen', () => {
         window: Dimensions.get('window'),
         screen: Dimensions.get('screen'),
       };
-      const panelDisplay = () =>
+      const panelHidden = () =>
         StyleSheet.flatten(
           screen.getByTestId('taskboard-panel', { includeHiddenElements: true })
             .props.style,
-        ).display;
+        ).opacity === 0;
 
       beforeEach(() => {
         const size = { width: 1280, height: 800, scale: 1, fontScale: 1 };
@@ -690,18 +692,20 @@ describe('HomeScreen', () => {
       it('hides Today, remembers it, and brings it back', async () => {
         await localGoalStore.save(withSteps());
         await renderHome();
-        expect(panelDisplay()).not.toBe('none');
+        expect(panelHidden()).toBe(false);
         expect(screen.queryByTestId('today-expand')).toBeNull();
         await fireEvent.press(screen.getByTestId('if-time-toggle'));
 
         await fireEvent.press(screen.getByTestId('today-collapse'));
-        expect(panelDisplay()).toBe('none');
+        // Out of reach at once, and gone when it has slid out.
+        expect(screen.queryByTestId('taskboard-panel')).toBeNull();
+        await waitFor(() => expect(panelHidden()).toBe(true));
         expect(screen.getByTestId('today-expand')).toBeOnTheScreen();
         expect(screen.getByTestId('today-show')).toHaveTextContent('Today (2)');
         expect(await AsyncStorage.getItem(PANEL_KEY)).toBe('closed');
 
         await fireEvent.press(screen.getByTestId('today-expand'));
-        expect(panelDisplay()).not.toBe('none');
+        expect(panelHidden()).toBe(false);
         expect(screen.queryByTestId('today-expand')).toBeNull();
         expect(await AsyncStorage.getItem(PANEL_KEY)).toBe('open');
         // The section opened before is still open.
@@ -712,7 +716,7 @@ describe('HomeScreen', () => {
         await AsyncStorage.setItem(PANEL_KEY, 'closed');
         await localGoalStore.save(withSteps());
         await renderHome();
-        expect(panelDisplay()).toBe('none');
+        expect(panelHidden()).toBe(true);
         expect(screen.getByTestId('today-expand')).toBeOnTheScreen();
       });
 
@@ -720,7 +724,7 @@ describe('HomeScreen', () => {
         await AsyncStorage.setItem(PANEL_KEY, '{"open":');
         await localGoalStore.save(withSteps());
         await renderHome();
-        expect(panelDisplay()).not.toBe('none');
+        expect(panelHidden()).toBe(false);
       });
     });
   });

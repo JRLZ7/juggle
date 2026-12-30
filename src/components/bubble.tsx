@@ -52,9 +52,18 @@ export function bubbleFontSize(diameter: number): number {
   );
 }
 
+/** A field changing width: `from` at progress 0, `to` at progress 1. */
+export interface Resize {
+  progress: SharedValue<number>;
+  from: number;
+  to: number;
+}
+
 export interface Viewport {
   halfWidth: number;
   halfHeight: number;
+  /** Takes over from halfWidth, so the bubbles move without a new layout. */
+  resize?: Resize;
 }
 
 export function Bubble({
@@ -181,10 +190,14 @@ export function Bubble({
   const focusX = focusCenter?.x ?? 0;
   const focusY = focusCenter?.y ?? 0;
   const hasFocus = focusCenter != null;
-  const { halfWidth, halfHeight } = viewport;
+  const { halfHeight, resize } = viewport;
+  const halfFrom = resize ? resize.from / 2 : viewport.halfWidth;
+  const halfTo = resize ? resize.to / 2 : halfFrom;
+  const resizing = resize?.progress;
   const calm = reducedMotion;
 
   const animatedStyle = useAnimatedStyle(() => {
+    const halfWidth = halfFrom + (halfTo - halfFrom) * (resizing?.value ?? 0);
     const sx = gridX.value + offsetX.value;
     const sy = gridY.value + offsetY.value;
     const spot = placeBubble(sx, sy, halfWidth, halfHeight, pitch, diameter);
@@ -228,7 +241,8 @@ export function Bubble({
     radius,
     diameter,
     pitch,
-    halfWidth,
+    halfFrom,
+    halfTo,
     halfHeight,
     isFocused,
     isLifted,
@@ -241,6 +255,7 @@ export function Bubble({
   // The ring and particles of the burst follow the bubble but are not faded
   // with it.
   const burstFrameStyle = useAnimatedStyle(() => {
+    const halfWidth = halfFrom + (halfTo - halfFrom) * (resizing?.value ?? 0);
     const sx = gridX.value + offsetX.value;
     const sy = gridY.value + offsetY.value;
     const spot = placeBubble(sx, sy, halfWidth, halfHeight, pitch, diameter);
@@ -252,7 +267,7 @@ export function Bubble({
         { scale: Math.max(spot.scale, 0.6) / CENTER_SCALE },
       ],
     };
-  }, [radius, diameter, pitch, halfWidth, halfHeight]);
+  }, [radius, diameter, pitch, halfFrom, halfTo, halfHeight]);
   const ringStyle = useAnimatedStyle(() => ({
     opacity: 0.7 * (1 - burst.value),
     transform: [{ scale: 1 + 0.9 * burst.value }],

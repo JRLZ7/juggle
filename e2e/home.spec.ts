@@ -556,6 +556,135 @@ test('Today stays hidden after a reload until it is asked for', async ({
   await expect(panel).toBeVisible();
 });
 
+/** Where Today starts and how wide the bubbles' side is, on every frame. */
+function watchSlide(page: Page, frames: number) {
+  return page.evaluate(async (count) => {
+    const find = (id: string) =>
+      document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+    const seen: { panel: number; arrow: number; bubble: number }[] = [];
+    for (let i = 0; i < count; i++) {
+      await new Promise(requestAnimationFrame);
+      const arrow = document.querySelector(
+        '[data-testid="today-collapse"], [data-testid="today-expand"]',
+      ) as HTMLElement;
+      seen.push({
+        panel: find('taskboard-panel').getBoundingClientRect().x,
+        arrow: arrow.getBoundingClientRect().x,
+        bubble: find('bubble-g1').getBoundingClientRect().x,
+      });
+    }
+    return seen;
+  }, frames);
+}
+
+test('Today slides out with the goals beside it, out of reach, and keeps its folds', async ({
+  page,
+}) => {
+  await seedToday(page);
+  const panel = page.getByTestId('taskboard-panel');
+  await page.getByTestId('if-time-toggle').click();
+  await expect(page.getByTestId('task-b1')).toBeVisible();
+  const canFocus = () =>
+    page.evaluate(() => {
+      const button = document.querySelector(
+        '[data-testid="today-big-done"]',
+      ) as HTMLElement;
+      button.focus();
+      return document.activeElement === button;
+    });
+  expect(await canFocus()).toBe(true);
+  await page.waitForTimeout(600);
+
+  const watching = watchSlide(page, 60);
+  await page.getByTestId('today-collapse').click();
+  await expect(panel).toHaveAttribute('inert');
+  expect(await canFocus()).toBe(false);
+  const seen = await watching;
+  const first = seen[0];
+  const last = seen.at(-1);
+  if (!first || !last) throw new Error('Nothing seen');
+  expect(last.panel - first.panel).toBeCloseTo(340, 0);
+  for (const spot of seen) {
+    // Every part is as far along as the panel.
+    const done = (spot.panel - first.panel) / 340;
+    const arrow = (spot.arrow - first.arrow) / (last.arrow - first.arrow);
+    const bubble = (spot.bubble - first.bubble) / (last.bubble - first.bubble);
+    expect(Math.abs(arrow - done)).toBeLessThan(0.02);
+    expect(Math.abs(bubble - done)).toBeLessThan(0.02);
+  }
+  await expect(panel).toBeHidden();
+  expect(await canFocus()).toBe(false);
+
+  await page.getByTestId('today-expand').click();
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toHaveAttribute('inert');
+  await expect(page.getByTestId('task-b1')).toBeVisible();
+  expect(await canFocus()).toBe(true);
+});
+
+test('Today turns around halfway from where it is', async ({ page }) => {
+  await seedToday(page);
+  const panel = page.getByTestId('taskboard-panel');
+  await expect(panel).toBeVisible();
+  await page.waitForTimeout(600);
+  const start = (await panel.boundingBox())?.x ?? 0;
+  // Pressed in the page, as the arrow is moving.
+  const seen = await page.evaluate(async () => {
+    const press = (id: string) =>
+      (document.querySelector(`[data-testid="${id}"]`) as HTMLElement).click();
+    const at = () =>
+      document
+        .querySelector('[data-testid="taskboard-panel"]')
+        ?.getBoundingClientRect().x ?? 0;
+    const spots = [at()];
+    const from = at();
+    press('today-collapse');
+    while (at() < from + 100) await new Promise(requestAnimationFrame);
+    spots.push(at());
+    press('today-expand');
+    const end = performance.now() + 900;
+    while (performance.now() < end) {
+      await new Promise(requestAnimationFrame);
+      spots.push(at());
+    }
+    return spots;
+  });
+  // It never got all the way out, nor jumped back in.
+  expect(Math.max(...seen)).toBeLessThan(start + 330);
+  expect(seen[2]).toBeGreaterThan(start + 60);
+  expect(seen.at(-1)).toBeCloseTo(start, 0);
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toHaveAttribute('inert');
+});
+
+test('a hidden Today does not slide out again on a reload', async ({
+  page,
+}) => {
+  await seedToday(page);
+  await page.getByTestId('today-collapse').click();
+  await expect(page.getByTestId('taskboard-panel')).toBeHidden();
+  await page.addInitScript(() => {
+    const seen = new Set<string>();
+    Object.assign(window, { seenToday: seen });
+    const look = () => {
+      const panel = document.querySelector('[data-testid="taskboard-panel"]');
+      if (panel) {
+        const { x } = panel.getBoundingClientRect();
+        seen.add(`${getComputedStyle(panel).visibility} ${Math.round(x)}`);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.reload();
+  await expect(page.getByTestId('bubble-g1')).toBeVisible();
+  await page.waitForTimeout(700);
+  const seen = await page.evaluate(() => [
+    ...(window as unknown as { seenToday: Set<string> }).seenToday,
+  ]);
+  expect(seen).toEqual(['hidden 1280']);
+});
+
 test('a chosen focus step moves to the top and stays there', async ({
   page,
 }) => {
