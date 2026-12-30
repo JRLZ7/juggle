@@ -86,8 +86,16 @@ export function supabaseCloud(client: SupabaseClient): Cloud {
   };
 }
 
-/** Where AI apps connect to, in the same project. */
-export const AI_ADDRESS = url ? `${url}/functions/v1/mcp` : null;
+/**
+ * Where AI apps connect to: the website, which passes it on (`vercel.ts`), or
+ * the project itself. AI apps name the connection after this address.
+ */
+const site = process.env.EXPO_PUBLIC_SITE_URL?.replace(/\/$/, '');
+export const AI_ADDRESS = url
+  ? site
+    ? `${site}/mcp`
+    : `${url}/functions/v1/mcp`
+  : null;
 
 /**
  * Opens Google's sign-in. The website leaves for it and comes back, to

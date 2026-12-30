@@ -148,9 +148,7 @@ test('an AI app only reads, unless the person lets it change things', async ({
   await page.goto('/');
   await page.getByTestId('account-open').click();
   await page.getByTestId('account-ai').click();
-  await expect(page.getByTestId('ai-address')).toContainText(
-    '/functions/v1/mcp',
-  );
+  await expect(page.getByTestId('ai-address')).toContainText('/mcp');
   const change = page.getByRole('switch', { name: 'Let it make changes' });
   await expect(change).not.toBeChecked();
   const remove = page.getByRole('switch', { name: 'Let it delete goals' });
